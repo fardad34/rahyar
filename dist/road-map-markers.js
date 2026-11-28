@@ -82,11 +82,16 @@ async function refreshRoadMapMarkers() {
       }));
   }
   const data = await roadMarkerCache.get(cell);
-  const points=data.points;
+  const points=data.points.filter(point=>point.kind!=='junction'||globalThis.rahyarShowJunctions===true);
   if (activeRoadMarkerCell !== cell) return;
   const closest = points.sort((a,b)=>Math.hypot(a.lat-lat,a.lon-lng)-Math.hypot(b.lat-lat,b.lon-lng)).slice(0,60);
   showRoadMapMarkers(closest);updateKilometreMarker(data.milestones);const status=document.getElementById('nav-road-data-status');if(status)status.textContent=data.unavailable?'Road data service is unavailable. Signals/cameras/milestones cannot be confirmed; retrying later.':'OpenStreetMap: '+closest.length+' mapped road symbols and '+data.milestones.length+' milestone records nearby. Missing records do not mean no cameras or restrictions exist.';
 }
+
+globalThis.rahyarRefreshJunctions=()=>{
+ activeRoadMarkerCell='';
+ refreshRoadMapMarkers();
+};
 
 function scheduleRoadMapMarkers() {
   if (roadMarkerTimer) return;

@@ -138,11 +138,46 @@ function replaceProviderSection(base,section,alternative){
  if(start>0&&!prefix||end<steps.length-1&&!suffix)return null;
  return joinVehicleSections([prefix,alternative,suffix].filter(Boolean).map(route=>({route,leg:0})),1);
 }
+// An out-and-back branch traverses the same corridor in opposite directions.
+const routeRetraceCache=new WeakMap();
+function routeRetracesItself(line){
+ if(!routeRetraceCache.has(line))routeRetraceCache.set(line,hasReversedCorridor(line));
+ return routeRetraceCache.get(line);
+}
+function hasReversedCorridor(line){
+ const samples=new Map(),cellSize=.001,step=100;
+ const gridScale=Math.max(.15,Math.cos((line[0]?.[1]||0)*Math.PI/180));
+ let along=0,matched=0;
+ for(let i=1;i<line.length;i++){
+  const [ax,ay]=line[i-1],[bx,by]=line[i],meters=hav(line[i-1],line[i]);
+  if(meters<1)continue;
+  const latitudeScale=Math.cos((ay+by)*Math.PI/360);
+  const dx=(bx-ax)*latitudeScale,dy=by-ay,length=Math.hypot(dx,dy);
+  const nx=dx/length,ny=dy/length,count=Math.ceil(meters/step);
+  for(let j=0;j<count;j++){
+   const f=(j+.5)/count,p=[ax+(bx-ax)*f,ay+(by-ay)*f];
+   const x=Math.floor(p[0]*gridScale/cellSize),y=Math.floor(p[1]/cellSize);
+   const at=along+meters*f;
+   let opposite=false;
+   for(let u=-1;u<=1&&!opposite;u++)for(let v=-1;v<=1&&!opposite;v++){
+    const nearby=samples.get((x+u)+','+(y+v));
+    opposite=!!nearby?.some(q=>at-q.at>250&&nx*q.nx+ny*q.ny<-.8&&hav(p,q.p)<65);
+   }
+   matched=opposite?matched+meters/count:Math.max(0,matched-meters/count);
+   if(matched>=900)return true;
+   const key=x+','+y;
+   if(!samples.has(key))samples.set(key,[]);
+   samples.get(key).push({p,at,nx,ny});
+  }
+  along+=meters;
+ }
+ return false;
+}
 function distinctVehicleAlternatives(primary,candidates,count=2){
  const key=p=>p[0].toFixed(5)+','+p[1].toFixed(5);
  const segments=route=>{const line=route.geometry.coordinates,set=new Set();for(let i=1;i<line.length;i++)set.add(key(line[i-1])+'>'+key(line[i]));return set;};
  const novel=(route,known)=>{const line=route.geometry.coordinates;let total=0;for(let i=1;i<line.length;i++)if(!known.has(key(line[i-1])+'>'+key(line[i])))total+=hav(line[i-1],line[i]);return total;};
- const seen=new Set([JSON.stringify(primary.geometry.coordinates)]),remaining=candidates.filter(r=>{const k=JSON.stringify(r.geometry.coordinates);if(seen.has(k))return false;seen.add(k);return true;}),chosen=[],known=[segments(primary)];
+ const seen=new Set([JSON.stringify(primary.geometry.coordinates)]),remaining=candidates.filter(r=>{const k=JSON.stringify(r.geometry.coordinates);if(seen.has(k)||routeRetracesItself(r.geometry.coordinates))return false;seen.add(k);return true;}),chosen=[],known=[segments(primary)];
  while(remaining.length&&chosen.length<count){remaining.sort((a,b)=>Math.min(...known.map(s=>novel(b,s)))-Math.min(...known.map(s=>novel(a,s)))||a.duration-b.duration);const route=remaining.shift();chosen.push(route);known.push(segments(route));}
  return chosen;
 }
@@ -182,7 +217,7 @@ async function requestUpcomingCorridors(base,origin,request,{fromDistance=0,ahea
  const incoming=line=>{const b=line.at(-1);for(let i=line.length-2;i>=0;i--)if(hav(line[i],b)>5)return [line[i],b];return null;};
  const aligned=(a,b)=>{const x=incoming(a),y=incoming(b);if(!x||!y)return false;const scale=Math.cos(x[1][1]*Math.PI/180),dx=(x[1][0]-x[0][0])*scale,dy=x[1][1]-x[0][1],ex=(y[1][0]-y[0][0])*scale,ey=y[1][1]-y[0][1];return (dx*ex+dy*ey)/(Math.hypot(dx,dy)*Math.hypot(ex,ey)||1)>.5;};
  for(const route of local){
-  const line=route.geometry?.coordinates;if(!line?.length||hav(line.at(-1),boundary.point)>.5){stats.endpointRejected++;continue;}if(!aligned(line,boundary.incoming)){stats.directionRejected++;continue;}
+  const line=route.geometry?.coordinates;if(!line?.length||routeRetracesItself(line)||hav(line.at(-1),boundary.point)>.5){stats.endpointRejected++;continue;}if(!aligned(line,boundary.incoming)){stats.directionRejected++;continue;}
   const memory=typeof window!=='undefined'?window.RahyarRouteMemory:null;if(memory&&!memory.different(route,source)){stats.sharedRejected++;continue;}
   const sections=[{route,leg:0}],tail=stepRoute(boundary.tailSteps||legs[boundary.leg].steps.slice(boundary.index));if(!tail)continue;sections.push({route:tail,leg:0});
   let valid=true;for(let i=boundary.leg+1;i<legs.length;i++){const next=stepRoute(legs[i].steps||[]);if(!next){valid=false;break;}sections.push({route:next,leg:i-boundary.leg});}if(!valid)continue;

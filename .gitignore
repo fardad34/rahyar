@@ -21,3 +21,5 @@ dist/vendor/leaflet/
 
 # Generated online recovery entry; build from canonical index.html.
 dist/road-test.html
+
+/dist/vendor/rahyar-trip-pdf.js

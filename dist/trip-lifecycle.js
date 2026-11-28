@@ -17,7 +17,11 @@
   if(document.visibilityState!=='visible')return;
   if(intent&&(watch!==null||coords.length>1))attachLiveWatch();
   navigationMap?.resize();map?.invalidateSize({pan:false});
-  if(coords.length>1)window.RahyarMapRecovery?.(true);
+  if(coords.length>1){
+   window.RahyarMapRecovery?.(true);
+   if(typeof recoverNavigationAfterWake==='function')recoverNavigationAfterWake();
+   if(typeof refreshRoadContext==='function')refreshRoadContext(session,routeRevision);
+  }
  }
  document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='hidden'){window.rahyarCheckpointTrip?.().catch(()=>{});return;}
@@ -43,7 +47,7 @@
  window.rahyarRestoreUpgradeSession=()=>{
   let resume=false;
   try{const saved=JSON.parse(sessionStorage.getItem(upgradeKey)||'null');resume=intent&&(!saved||(Date.now()-saved.at<120000&&saved.destination===dest?.coord?.join(',')));sessionStorage.removeItem(upgradeKey);}catch{}
-  if(resume){attachLiveWatch();if(typeof discoverCities==='function')discoverCities(session,routeRevision);if(typeof scanFacilities==='function')scanFacilities(session,routeRevision);message('Updated. Your active route is retained; reconnecting GPS.');}
+  if(resume){attachLiveWatch();if(typeof refreshRoadContext==='function')refreshRoadContext(session,routeRevision);if(typeof discoverCities==='function')discoverCities(session,routeRevision);if(typeof scanFacilities==='function')scanFacilities(session,routeRevision);message('Updated. Your active route is retained; reconnecting GPS.');}
  };
  if(coords.length>1)window.rahyarRestoreUpgradeSession();
  window.rahyarUpgradeApp=async()=>{

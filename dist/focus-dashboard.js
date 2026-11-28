@@ -81,8 +81,11 @@ function refreshFocusSummary(loadForecasts=false){
     const label=text=>{const node=document.createElement('div');node.className='focus-section-label';node.textContent=text;box.append(node)};
     const row=(city,kind)=>{const el=document.createElement('div');
       el.className='focus-place-row '+kind;
-      const name=document.createElement('strong'),distance=document.createElement('strong'),etaBox=document.createElement('div'),eta=document.createElement('strong'),zone=document.createElement('small'),weather=document.createElement('div');
+      const name=document.createElement('button'),distance=document.createElement('strong'),etaBox=document.createElement('div'),eta=document.createElement('strong'),zone=document.createElement('small'),weather=document.createElement('div');
+      name.type='button';
       name.className='focus-place-name';
+      name.onclick=()=>showWatchlistPlace(city);
+      el.onclick=e=>{if(!e.target.closest('button'))showWatchlistPlace(city);};
       name.textContent=city.en||city.name;
       distance.className='focus-place-distance';
       const unit=document.createElement('small');

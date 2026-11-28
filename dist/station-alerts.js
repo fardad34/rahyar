@@ -101,14 +101,43 @@ function updateStationWarning() {
   detail.textContent='Within '+distance+' · '+status+'. Follow posted signs.';
   notice.dataset.status=observation?.status||'unknown';
   notice.dataset.leaving='false';
-  notice.replaceChildren(lamps,name,detail);
+  const actions=document.createElement('div');
+  actions.className='station-warning-actions';
+  const feedback=document.createElement('small');
+  feedback.setAttribute('role','status');
+  for(const [state,label] of [['open','Report open'],['closed','Report closed']]){
+    const button=document.createElement('button');
+    button.type='button';button.textContent=label;
+    button.onclick=async()=>{
+      if(Math.abs(station.at-progress)>1500||!lastPos||hav(lastPos,station.coord)>1500){
+        feedback.textContent='Report when you can see the station within 1.5 km.';
+        return;
+      }
+      const controls=[...actions.querySelectorAll('button')];
+      controls.forEach(control=>control.disabled=true);
+      clearTimeout(stationNoticeTimer);
+      try{
+        const result=await window.rahyarSubmitStation(station,state);
+        feedback.textContent=result.queued?'Observation queued offline.':'Observation shared.';
+      }catch(error){feedback.textContent=error.message;}
+      finally{
+        controls.forEach(control=>control.disabled=false);
+        if(notice.contains(actions))dismissStationWarning(notice);
+      }
+    };
+    actions.append(button);
+  }
+  notice.replaceChildren(lamps,name,detail,actions,feedback);
+  dismissStationWarning(notice);
+  if(typeof speakNavigationText==='function')speakNavigationText(message);
+}
+
+function dismissStationWarning(notice){
   clearTimeout(stationNoticeTimer);
   stationNoticeTimer=setTimeout(()=>{
     notice.dataset.leaving='true';
     stationNoticeTimer=setTimeout(()=>notice.replaceChildren(),350);
   },12000);
-  if(typeof speakNavigationText==='function')speakNavigationText(message);
-
 }
 
 function nextAlertStation() {

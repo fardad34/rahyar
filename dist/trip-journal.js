@@ -1,19 +1,30 @@
 'use strict';
 // Append-only local journey history, explicit sharing and opt-in owner/admin diagnostics.
 (() => {
- const M=window.RahyarTripModel,key='rahyar.journal.active',syncKey='rahyar.journal.sync';let build='unknown',active=null,pendingRoute=null,restorePromise=Promise.resolve(),db,opening,dirty=false,syncing=false,admin=false,loaded=false;
+ const M=window.RahyarTripModel,key='rahyar.journal.active',syncKey='rahyar.journal.sync';let build='unknown',active=null,pendingRoute=null,restorePromise=Promise.resolve(),dirty=false,syncing=false,admin=false,loaded=false;
  const id=()=>crypto.randomUUID(),el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined){e.dataset.rahyarText='';e.dataset.originalLabel=text;e.textContent=window.rahyarText?.(text)||text;}return e;};
- function openDB(){return opening||=(new Promise((resolve,reject)=>{const r=indexedDB.open('rahyar.journal.v1',2);r.onupgradeneeded=()=>{const store=r.result.objectStoreNames.contains('trips')?r.transaction.objectStore('trips'):r.result.createObjectStore('trips',{keyPath:'id'});if(!store.indexNames.contains('date'))store.createIndex('date','startedAt');if(!store.indexNames.contains('pending'))store.createIndex('pending','syncPending');const cursor=store.openCursor();cursor.onsuccess=()=>{const c=cursor.result;if(c){const v=c.value;v.syncPending=v.dirtyCloud&&v.status!=='active'?1:0;c.update(v);c.continue();}};};r.onsuccess=()=>{db=r.result;resolve(db);};r.onerror=r.onblocked=()=>reject(Error('Trip history storage unavailable'));}));}
- async function store(trip){trip.syncPending=trip.dirtyCloud&&trip.status!=='active'?1:0;const d=await openDB();await new Promise((resolve,reject)=>{const t=d.transaction('trips','readwrite');t.objectStore('trips').put(trip);t.oncomplete=resolve;t.onerror=t.onabort=()=>reject(Error('Trip history storage is full or unavailable'));});}
- async function all(){const d=await openDB();return new Promise((resolve,reject)=>{const r=d.transaction('trips').objectStore('trips').index('date').getAll();r.onsuccess=()=>resolve(r.result.reverse());r.onerror=reject;});}
+ const transaction=createTripDatabase('rahyar.journal.v1',2,'trips',request=>{
+    const store=request.result.objectStoreNames.contains('trips')?request.transaction.objectStore('trips'):request.result.createObjectStore('trips',{keyPath:'id'});
+    if(!store.indexNames.contains('date'))store.createIndex('date','startedAt');
+    if(!store.indexNames.contains('pending'))store.createIndex('pending','syncPending');
+    const cursor=store.openCursor();
+    cursor.onsuccess=()=>{const c=cursor.result;if(c){const v=c.value;v.syncPending=v.dirtyCloud&&v.status!=='active'?1:0;c.update(v);c.continue();}};
+   });
+ async function store(trip){
+  trip.syncPending=trip.dirtyCloud&&trip.status!=='active'?1:0;
+  await transaction('readwrite',table=>table.put(trip));
+ }
+ async function all(){
+  return (await transaction('readonly',table=>table.index('date').getAll())).reverse();
+ }
  async function checkpoint(){if(!active||!dirty)return;const value=structuredClone(active);dirty=false;try{localStorage.setItem(key,value.id);await store(value);}catch(e){dirty=true;status(e.message);}}
- function status(text){const e=document.getElementById('journal-status');if(e)e.textContent=text;}
+ function status(text){const detail=$('trip-journal-detail');const e=detail?.open?$('journal-detail-status'):$('journal-status');if(e)e.textContent=text;}
  async function visibleTrips(){const u=window.RahyarCloud?.user?.id||null;return (await all()).filter(t=>(t.ownerId||null)===u);}
  function client(){return window.RahyarCloud?.client();}
  async function role(){const c=client(),u=window.RahyarCloud?.user;if(!c||!u)return false;const r=await c.rpc('rahyar_claim_admin');admin=r.data===true;return admin;}
  async function sync(){
   if(syncing||!navigator.onLine||!window.RahyarCloud?.user)return;syncing=true;
-  try{const d=await openDB();const rows=await new Promise((resolve,reject)=>{const r=d.transaction('trips').objectStore('trips').index('pending').getAll(1);r.onsuccess=()=>resolve(r.result);r.onerror=reject;});for(const t of rows.filter(t=>t.status!=='active'&&t.dirtyCloud&&t.ownerId===window.RahyarCloud.user.id)){
+  try{const rows=await transaction('readonly',table=>table.index('pending').getAll(1));for(const t of rows.filter(t=>t.status!=='active'&&t.dirtyCloud&&t.ownerId===window.RahyarCloud.user.id)){
    const {error}=await client().from('rahyar_trip_journals').upsert({id:t.id,user_id:window.RahyarCloud.user.id,started_at:t.startedAt,ended_at:t.endedAt,status:t.status,debug_consent:t.debugConsent===true,data:M.shareSnapshot(t)});
    if(error){status('Server sync pending: '+error.message);break;}t.dirtyCloud=false;await store(t);status('Report synchronized privately. Only opted-in diagnostics are visible to the administrator.');
   }}finally{syncing=false;}
@@ -41,7 +52,22 @@
  }
  function title(trip){return (trip.origin.label||'Origin')+' → '+(trip.destination.addressLabel||trip.destination.name);}
  function download(name,value){const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));a.download=name;$('nav-shell').append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
- async function printTrips(rows){const frame=el('iframe');frame.title='Printable trip reports';frame.style.cssText='position:fixed;width:1px;height:1px;left:-9999px';$('nav-shell').append(frame);const d=frame.contentDocument;d.open();d.write('<!doctype html><html><head><title>Rahyar trip reports</title><style>body{font:14px sans-serif;margin:24px}article{break-after:page}svg{width:100%;max-height:330px}h2{font-size:18px}p{overflow-wrap:anywhere}@media print{button{display:none}}</style></head><body></body></html>');d.close();for(const t of rows){const a=d.createElement('article');a.append(el('h2',title(t)),el('p',new Date(t.startedAt).toLocaleString()+' · '+t.status),el('p','Planned: '+(t.plannedMeters/1000).toFixed(1)+' km / '+(t.plannedMeters/1609.344).toFixed(1)+' mi. Driven GPS: '+(t.actualMeters/1000).toFixed(1)+' km / '+(t.actualMeters/1609.344).toFixed(1)+' mi.'),d.importNode(routeSVG(t),true),el('p','Purple: original suggestion. Orange: recorded GPS track. Unobserved periods are not invented. Truck legality is not certified.'));d.body.append(a);}frame.contentWindow.focus();frame.contentWindow.print();setTimeout(()=>frame.remove(),60000);}
+ async function printTrips(rows){
+  const frame=el('iframe');frame.title='Printable trip reports';frame.style.cssText='position:fixed;width:1px;height:1px;left:-9999px';
+  $('nav-shell').append(frame);
+  const doc=frame.contentDocument;
+  doc.open();
+  doc.write('<!doctype html><html><head><title>Rahyar trip reports</title><style>body{font:14px sans-serif;margin:24px}article:not(:last-child){break-after:page}svg{width:100%;max-height:330px}h2{font-size:18px}p{overflow-wrap:anywhere}</style></head><body></body></html>');
+  doc.close();
+  for(const trip of rows){
+   const article=doc.createElement('article');
+   article.append(el('h2',title(trip)),doc.importNode(routeSVG(trip),true),
+    el('p','Purple: planned route · Orange: recorded GPS track'),
+    ...tripFacts(trip).map(([label,value])=>el('p',label+' — '+value)));
+   doc.body.append(article);
+  }
+  frame.contentWindow.focus();frame.contentWindow.print();setTimeout(()=>frame.remove(),60000);
+ }
  function button(text,action){const b=el('button',text);b.type='button';b.className='secondary';b.onclick=()=>{try{const result=action();result?.catch?.(e=>status(e.message));}catch(e){status(e.message);}};return b;}
  async function createShare(trip){
   if(!window.RahyarCloud?.user){status('Sign in and verify your email, then save a phone number before sharing.');return;}
@@ -50,20 +76,127 @@
   if(navigator.share)try{await navigator.share({title:'Rahyar trip',url:url.href});return;}catch{}
   try{await navigator.clipboard.writeText(url.href);status('Share link copied. Recipient must register and verify email/save phone.');}catch{status(url.href);}
  }
+ function tripFacts(trip){
+  const date=value=>value?new Date(value).toLocaleString():'—';
+  const elapsed=Math.max(0,Math.floor(((trip.endedAt?Date.parse(trip.endedAt):Date.now())-Date.parse(trip.startedAt))/60000));
+  return [
+   ['Departure',date(trip.startedAt)],['Origin',trip.origin.label||trip.origin.coord.join(', ')],
+   ['Arrival',date(trip.status==='completed'?trip.endedAt:null)],['Destination',trip.destination.addressLabel||trip.destination.name],
+   ['Distance driven',(trip.actualMeters/1000).toFixed(1)+' km / '+(trip.actualMeters/1609.344).toFixed(1)+' mi'],['Elapsed time',Math.floor(elapsed/60)+' h '+elapsed%60+' min'],
+   ['Trip status',({completed:'Completed',cancelled:'Incomplete · stopped',active:'In progress'})[trip.status]],
+   ...(trip.status==='cancelled'?[['Stopped',date(trip.endedAt)]]:[])
+  ];
+ }
+ async function prepareTripPDF(trip){
+  const {makeTripPDF}=await import('./vendor/rahyar-trip-pdf.js');
+  const canvas=document.createElement('canvas');canvas.width=960;canvas.height=1090;
+  const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
+  const mapImage=new Image();
+  const svg=new XMLSerializer().serializeToString(routeSVG(trip));
+  const imageURL=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  try{
+   mapImage.src=imageURL;await mapImage.decode();context.drawImage(mapImage,32,95,896,396);
+  }finally{URL.revokeObjectURL(imageURL);}
+  context.fillStyle='#172736';context.font='bold 36px sans-serif';context.fillText('Rahyar · Trip report',40,64);
+  context.font='22px sans-serif';context.fillText('Purple: planned route    Orange: recorded GPS track',40,530);
+  let y=592;
+  for(const [label,value] of tripFacts(trip)){
+   context.font='bold 21px sans-serif';context.fillText(label,40,y);
+   context.font='23px sans-serif';context.fillText(value,250,y,668);
+   y+=55;
+  }
+  return new File([makeTripPDF(canvas)],'rahyar-trip-'+trip.id+'.pdf',{type:'application/pdf'});
+ }
+ function showDetails(trip){
+  const detail=$('trip-journal-detail');
+  const card=el('article');card.className='journal-card';
+  const facts=el('dl');facts.className='journal-facts';
+  for(const [label,value] of tripFacts(trip))facts.append(el('dt',label),el('dd',value));
+  const feedback=el('p');feedback.id='journal-detail-status';feedback.setAttribute('role','status');
+  const sharePDF=button('Share PDF',()=>{});
+  sharePDF.onclick=async()=>{
+   if(!sharePDF.file){
+    sharePDF.disabled=true;sharePDF.textContent='Preparing PDF…';
+    try{sharePDF.file=await prepareTripPDF(trip);sharePDF.textContent='Share prepared PDF';}
+    catch{feedback.textContent='Could not prepare the PDF. Try Print / Save PDF.';sharePDF.textContent='Share PDF';}
+    finally{sharePDF.disabled=false;}
+    return;
+   }
+   const file=sharePDF.file;
+   if(navigator.canShare?.({files:[file]})){
+    try{await navigator.share({title:'Rahyar trip report',files:[file]});return;}
+    catch(error){if(error.name==='AbortError')return;}
+   }
+   const url=URL.createObjectURL(file),link=el('a');link.href=url;link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+  };
+  card.append(el('h2',title(trip)),routeSVG(trip),el('p','Purple: planned route · Orange: recorded GPS track'),facts,
+   button('View both routes on live map',()=>{detail.close();showOnMap(trip);}),
+   button('Print / Save PDF',()=>printTrips([trip])),sharePDF,
+   button('Share as a suggested Rahyar route',()=>createShare(trip)),
+   button('JSON / developer export',()=>download('rahyar-trip-'+trip.id+'.json',M.shareSnapshot(trip))),feedback);
+  const diagnostics=el('details');diagnostics.append(el('summary','Diagnostics'));
+  diagnostics.append(button('Send this report for debugging',async()=>{
+   if(!window.RahyarCloud?.user){status('Sign in first. Your local report is preserved.');return;}
+   if(!confirm('Share this report and its exact locations with the administrator for debugging?'))return;
+   trip.debugConsent=true;trip.dirtyCloud=true;await store(trip);status('Debug report queued; synchronizing…');await sync();
+  }));
+  card.append(diagnostics);
+  detail.replaceChildren(button('Close report',()=>detail.close()),card);
+  if(!detail.open)detail.showModal();
+ }
+ function tripRow(trip,index){
+  const row=el('div');row.className='journal-row';
+  const time=el('time',new Date(trip.startedAt).toLocaleString());time.dateTime=trip.startedAt;
+  const control=button('Show',()=>showDetails(trip));
+  control.setAttribute('aria-label','Show trip '+(index+1)+' to '+trip.destination.name);
+  row.append(el('span',String(index+1)),time,el('strong',trip.destination.addressLabel||trip.destination.name),control);
+  return row;
+ }
+ let listRevision=0;
  async function show(page=0){
-  const dialog=$('trip-journal-dialog');if(!dialog.open)dialog.showModal();await checkpoint();const list=$('journal-list');list.replaceChildren();const from=$('journal-from').value,to=$('journal-to').value;await pull(page*25,25,from,to);const d=await openDB(),owner=window.RahyarCloud?.user?.id||null;const rows=await new Promise((resolve,reject)=>{const out=[];let skipped=0;const r=d.transaction('trips').objectStore('trips').index('date').openCursor(null,'prev');r.onerror=reject;r.onsuccess=()=>{const c=r.result;if(!c){resolve(out);return;}const t=c.value,day=new Date(t.startedAt).toLocaleDateString('en-CA');if((t.ownerId||null)===owner&&(!from||day>=from)&&(!to||day<=to)){if(skipped++>=page*25)out.push(t);}if(out.length===26){resolve(out);return;}c.continue();};});const hasNext=rows.length>25||(rows.length===25&&!!window.RahyarCloud?.user);if(rows.length>25)rows.pop();
-  for(const trip of rows){const row=el('details');row.className='journal-row';const summary=el('summary');summary.append(el('time',new Date(trip.startedAt).toLocaleString()),el('strong',trip.destination.addressLabel||trip.destination.name));summary.firstChild.dateTime=trip.startedAt;const card=el('article');card.className='journal-card';card.append(el('h3',title(trip)),el('p',trip.status),el('p','Planned '+(trip.plannedMeters/1000).toFixed(1)+' km / '+(trip.plannedMeters/1609.344).toFixed(1)+' mi · Driven '+(trip.actualMeters/1000).toFixed(1)+' km / '+(trip.actualMeters/1609.344).toFixed(1)+' mi'),routeSVG(trip),button('View both routes on live map',()=>showOnMap(trip)),button('JSON / developer export',()=>download('rahyar-trip-'+trip.id+'.json',M.shareSnapshot(trip))),button('Print / Save PDF',()=>printTrips([trip])),button('Share registered-user link',()=>createShare(trip)),button('Send this report for debugging',async()=>{if(!window.RahyarCloud?.user){status('Sign in first. Your local report is preserved.');return;}if(!confirm('Share this report and its exact locations with the administrator for debugging?'))return;trip.debugConsent=true;trip.dirtyCloud=true;await store(trip);status('Debug report queued; synchronizing…');await sync();}));row.append(summary,card);list.append(row);}
-  if(page)list.append(button('Previous 25',()=>show(page-1)));if(hasNext)list.append(button('Next 25',()=>show(page+1)));
-  if(!rows.length)list.append(el('p','No recorded trips yet. GPS recording starts with your next live trip.'));
-  status((await role())?'Administrator · app access unrestricted; service quotas still apply.':'Private trip history · no artificial record-count cap; device/server capacity applies.');if(navigator.storage?.estimate){const estimate=await navigator.storage.estimate();$('journal-status').textContent+=' Device storage: '+((estimate.usage||0)/1048576).toFixed(1)+' MB used of '+((estimate.quota||0)/1048576).toFixed(0)+' MB available quota. Server Free quotas apply.';}
+  const revision=++listRevision;
+  const dialog=$('trip-journal-dialog');if(!dialog.open)dialog.showModal();
+  const list=$('journal-list');list.replaceChildren(el('p','Loading trips…'));
+  const from=$('journal-from').value,to=$('journal-to').value;
+  const pageSize=25;
+  const showLocal=async()=>{
+   const rows=(await visibleTrips()).filter(t=>{
+    const date=new Date(t.startedAt);
+    const after=!from||date>=new Date(from+'T00:00:00');
+    const before=!to||date<new Date(to+'T23:59:59.999');
+    return after&&before;
+   });
+   if(revision!==listRevision||!dialog.open)return;
+   const offset=page*pageSize;
+   list.replaceChildren(...rows.slice(offset,offset+pageSize).map((trip,i)=>tripRow(trip,offset+i)));
+   if(page)list.append(button('Previous 25',()=>show(page-1)));
+   if(rows.length>offset+pageSize||cloudCount===pageSize)list.append(button('Next 25',()=>show(page+1)));
+   if(!rows.length)list.append(el('p','No recorded trips for these dates.'));
+  };
+  let cloudCount=0;
+  await checkpoint();
+  await showLocal().catch(error=>status(error.message));
+  try{cloudCount=await pull(page*pageSize,pageSize,from,to);if(cloudCount)await showLocal();}
+  catch{status('Cloud history unavailable. Saved device trips remain available.');}
  }
  async function shared(){const match=location.hash.match(/^#trip=([a-f0-9-]{36})$/i);if(!match)return;const c=client(),u=window.RahyarCloud?.user;if(!c||!u){status('Sign in to open this shared trip.');return;}
-  const {data}=await c.auth.getSession();const response=await fetch('/api/shared-trip?id='+match[1],{headers:{Authorization:'Bearer '+data.session.access_token}});const rows=await response.json();if(!response.ok||!rows.length){status('Shared trip unavailable. Verify email and save your phone, or ask the owner for an active link.');return;}if(rows[0].payload.collection){if(!Array.isArray(rows[0].payload.trips)||!rows[0].payload.trips.every(M.validReport)){status('Invalid shared report collection.');return;}const d=$('trip-journal-dialog');d.showModal();const list=$('journal-list');list.replaceChildren(el('h3','Shared trip collection'));for(const t of rows[0].payload.trips||[]){const card=el('article');card.append(el('h3',title(t)),routeSVG(t),button('Navigate to destination',()=>{if(watch!==null&&!confirm('Replace active destination?'))return;d.close();setSearchedDestination(t.destination,true);}));list.append(card);}return;}localStorage.removeItem('rahyar.pendingSharedTrip');const trip=rows[0].payload;if(!M.validReport(trip)){status('Shared report format is not supported.');return;}const place={...trip.destination,coord:trip.destination.coord};const d=$('trip-journal-dialog');d.showModal();$('journal-list').replaceChildren(el('h3',title(trip)),routeSVG(trip),el('p','Shared history is not proof of current road access.'),button('Navigate to shared destination',()=>{if(watch!==null&&!confirm('Replace the destination and recalculate with your current vehicle?'))return;d.close();setSearchedDestination(place,true);}));
+  const {data}=await c.auth.getSession();const response=await fetch('/api/shared-trip?id='+match[1],{headers:{Authorization:'Bearer '+data.session.access_token}});const rows=await response.json();if(!response.ok||!rows.length){status('Shared trip unavailable. Verify email and save your phone, or ask the owner for an active link.');return;}if(rows[0].payload.collection){if(!Array.isArray(rows[0].payload.trips)||!rows[0].payload.trips.every(M.validReport)){status('Invalid shared report collection.');return;}const d=$('trip-journal-dialog');if(!d.open)d.showModal();const list=$('journal-list');list.replaceChildren(el('h3','Shared trip collection'));for(const t of rows[0].payload.trips||[]){const card=el('article');card.append(el('h3',title(t)),routeSVG(t),button('Navigate to destination',()=>{if(watch!==null&&!confirm('Replace active destination?'))return;d.close();setSearchedDestination(t.destination,true);}));list.append(card);}return;}localStorage.removeItem('rahyar.pendingSharedTrip');const trip=rows[0].payload;if(!M.validReport(trip)){status('Shared report format is not supported.');return;}const place={...trip.destination,coord:trip.destination.coord};const d=$('trip-journal-dialog');if(!d.open)d.showModal();
+  const line=trip.planned.length>3?trip.planned:trip.trace.map(fix=>fix.coord);
+  const points=[.25,.5,.75].map(f=>line[Math.floor((line.length-1)*f)]).filter(point=>point&&hav(point,place.coord)>5000);
+  $('journal-list').replaceChildren(el('h3',title(trip)),routeSVG(trip),
+   button('Use as a suggested route',()=>{
+    if(!confirm('Recalculate the suggested corridor using your current vehicle and routing data?'))return;
+    d.close();setSearchedDestination(place,true,points);
+   }));
  }
- async function init(){if(loaded)return;loaded=true;fetch('/api/health').then(r=>r.json()).then(h=>{build=h.commit||'unknown';}).catch(()=>{});const dialog=el('dialog');dialog.id='trip-journal-dialog';dialog.className='nav-feature-dialog';const h=el('div');h.className='nav-dialog-heading';h.append(el('h2','Trip reports'),button('Close',()=>dialog.close()));dialog.append(h);const filters=el('div');filters.append(el('label','From '));const from=el('input');from.type='date';from.id='journal-from';filters.append(from,el('label',' To '));const to=el('input');to.type='date';to.id='journal-to';filters.append(to,button('Filter',show),button('Export all JSON',async()=>download('rahyar-all-trips.json',(await exportable()).map(M.shareSnapshot))),button('Print all / PDF',async()=>printTrips(await exportable())),button('Share all reports',async()=>createShare(await exportable())));dialog.append(filters,el('p','GPS tracks are recorded on this device. Signed-in trips sync privately to your account; enable the checkbox below only to share precise locations with the administrator for debugging.'));const consent=el('label');const box=el('input');box.type='checkbox';box.checked=localStorage.getItem(M.consentKey(window.RahyarCloud?.user?.id))==='true';box.onchange=()=>{localStorage.setItem(M.consentKey(window.RahyarCloud?.user?.id),String(box.checked));if(active){active.debugConsent=box.checked;dirty=true;checkpoint();}};consent.append(box,document.createTextNode(' Allow the administrator to inspect future/current uploaded reports for debugging, including exact locations. Other reports remain private.'));dialog.append(consent);const phone=el('input');phone.type='tel';phone.id='journal-phone';phone.placeholder='+16045551234';dialog.append(el('p','Save phone after verifying your email. No SMS service is enabled.'),phone,button('Save phone',async()=>{if(!window.RahyarCloud?.user){status('Sign in first.');return;}const {error}=await client().from('rahyar_trip_contacts').upsert({user_id:window.RahyarCloud.user.id,phone:phone.value.trim()});status(error?error.message:'Phone saved (not SMS verified).');}),button('Sync private reports',sync),button('Import my device guest reports',async()=>{const u=window.RahyarCloud?.user;if(!u){status('Sign in first.');return;}if(!confirm('Import this device’s guest journeys into your account? Continue only if these journeys are yours.'))return;for(const t of (await all()).filter(t=>!t.ownerId)){t.ownerId=u.id;t.dirtyCloud=true;await store(t);}await sync();await show();}),button('Revoke my shared links',async()=>{const u=window.RahyarCloud?.user;if(!u||!confirm('Revoke all your shared trip links? Your private reports remain saved.'))return;const {error}=await client().from('rahyar_trip_shares').update({revoked:true}).eq('user_id',u.id);status(error?error.message:'Shared links revoked.');}),button('Administrator debug inbox',async()=>{if(!await role()){status('Administrator access required.');return;}const {data,error}=await client().from('rahyar_trip_journals').select('data').eq('debug_consent',true).order('started_at',{ascending:false}).limit(50);if(error){status(error.message);return;}$('journal-list').replaceChildren(...data.filter(row=>M.validReport(row.data)).map(row=>{const card=el('article');card.append(el('h3',title(row.data)),routeSVG(row.data),button('Developer JSON',()=>download('rahyar-debug-'+row.data.id+'.json',row.data)));return card;}));status('Latest 50 opted-in reports. Export individual reports for developer review.');}),button('Open shared link',shared));const st=el('p');st.id='journal-status';st.setAttribute('role','status');const list=el('div');list.id='journal-list';dialog.append(st,list);document.body.append(dialog);
+ async function init(){if(loaded)return;loaded=true;fetch('/api/health').then(r=>r.json()).then(h=>{build=h.commit||'unknown';}).catch(()=>{});const dialog=el('dialog');dialog.id='trip-journal-dialog';dialog.className='nav-feature-dialog';const h=el('div');h.className='nav-dialog-heading';h.append(el('h2','Trip reports'),button('Close',()=>dialog.close()));dialog.append(h);const filters=el('div');filters.append(el('label','From '));const from=el('input');from.type='date';from.id='journal-from';filters.append(from,el('label',' To '));const to=el('input');to.type='date';to.id='journal-to';filters.append(to,button('Filter',()=>show()),button('Export all JSON',async()=>download('rahyar-all-trips.json',(await exportable()).map(M.shareSnapshot))),button('Print all / PDF',async()=>printTrips(await exportable())),button('Share all reports',async()=>createShare(await exportable())));dialog.append(filters,el('p','GPS tracks are recorded on this device. Signed-in trips sync privately to your account; enable the checkbox below only to share precise locations with the administrator for debugging.'));const consent=el('label');const box=el('input');box.type='checkbox';box.checked=localStorage.getItem(M.consentKey(window.RahyarCloud?.user?.id))==='true';box.onchange=()=>{localStorage.setItem(M.consentKey(window.RahyarCloud?.user?.id),String(box.checked));if(active){active.debugConsent=box.checked;dirty=true;checkpoint();}};consent.append(box,document.createTextNode(' Allow the administrator to inspect future/current uploaded reports for debugging, including exact locations. Other reports remain private.'));dialog.append(consent);const phone=el('input');phone.type='tel';phone.id='journal-phone';phone.placeholder='+16045551234';dialog.append(el('p','Save phone after verifying your email. No SMS service is enabled.'),phone,button('Save phone',async()=>{if(!window.RahyarCloud?.user){status('Sign in first.');return;}const {error}=await client().from('rahyar_trip_contacts').upsert({user_id:window.RahyarCloud.user.id,phone:phone.value.trim()});status(error?error.message:'Phone saved (not SMS verified).');}),button('Sync private reports',sync),button('Import my device guest reports',async()=>{const u=window.RahyarCloud?.user;if(!u){status('Sign in first.');return;}if(!confirm('Import this device’s guest journeys into your account? Continue only if these journeys are yours.'))return;for(const t of (await all()).filter(t=>!t.ownerId)){t.ownerId=u.id;t.dirtyCloud=true;await store(t);}await sync();await show();}),button('Revoke my shared links',async()=>{const u=window.RahyarCloud?.user;if(!u||!confirm('Revoke all your shared trip links? Your private reports remain saved.'))return;const {error}=await client().from('rahyar_trip_shares').update({revoked:true}).eq('user_id',u.id);status(error?error.message:'Shared links revoked.');}),button('Administrator debug inbox',async()=>{if(!await role()){status('Administrator access required.');return;}const {data,error}=await client().from('rahyar_trip_journals').select('data').eq('debug_consent',true).order('started_at',{ascending:false}).limit(50);if(error){status(error.message);return;}$('journal-list').replaceChildren(...data.filter(row=>M.validReport(row.data)).map(row=>{const card=el('article');card.append(el('h3',title(row.data)),routeSVG(row.data),button('Developer JSON',()=>download('rahyar-debug-'+row.data.id+'.json',row.data)));return card;}));status('Latest 50 opted-in reports. Export individual reports for developer review.');}),button('Open shared link',shared));const st=el('p');st.id='journal-status';st.setAttribute('role','status');const list=el('div');list.id='journal-list';const accountOptions=el('details');accountOptions.append(el('summary','Account and report tools'));
+  for(const child of Array.from(dialog.children).slice(2))accountOptions.append(child);
+  dialog.append(st,list,accountOptions);
+  const detail=el('dialog');detail.id='trip-journal-detail';detail.className='nav-feature-dialog nav-fullscreen-dialog';
+  document.body.append(dialog,detail);
   const settings=el('button','Trip reports & sharing');settings.type='button';settings.className='secondary';settings.id='open-trip-journal';settings.onclick=()=>show().catch(e=>status(e.message));$('app-settings').append(settings);
   restorePromise=(async()=>{try{const activeId=localStorage.getItem(key);if(activeId){active=(await all()).find(t=>t.id===activeId&&t.status==='active')||null;}}catch(e){status(e.message);}})();await restorePromise;
-  setInterval(checkpoint,10000);setInterval(()=>sync().catch(e=>status(e.message)),60000);window.addEventListener('pagehide',checkpoint);window.addEventListener('online',()=>sync().catch(e=>status(e.message)));window.addEventListener('hashchange',shared);window.rahyarApplyLanguage?.();document.addEventListener('rahyar:auth',()=>{box.checked=localStorage.getItem(M.consentKey(window.RahyarCloud?.user?.id))==='true';role().catch(()=>{});sync().catch(e=>status(e.message));const pending=localStorage.getItem('rahyar.pendingSharedTrip');if(pending&&!location.hash.startsWith('#trip='))location.hash='#trip='+pending;if(location.hash.startsWith('#trip='))shared().catch(e=>status(e.message));});if(location.hash.startsWith('#trip=')){const token=location.hash.slice(6);if(/^[a-f0-9-]{36}$/i.test(token))localStorage.setItem('rahyar.pendingSharedTrip',token);const prompt=()=>{dialog.showModal();status('Sign in or register with a verified email and save your phone to open this shared trip.');$('journal-list').replaceChildren(button('Sign in / register',()=>{dialog.close();$('open-account').click();}));};if(!document.body.classList.contains('notice-required'))prompt();else{const observe=new MutationObserver(()=>{if(!document.body.classList.contains('notice-required')){observe.disconnect();prompt();}});observe.observe(document.body,{attributes:true,attributeFilter:['class']});}}
+  setInterval(checkpoint,10000);setInterval(()=>sync().catch(e=>status(e.message)),60000);window.addEventListener('pagehide',()=>checkpoint());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')checkpoint();else if($('trip-journal-dialog').open)show().catch(e=>status(e.message));});window.addEventListener('online',()=>sync().catch(e=>status(e.message)));window.addEventListener('hashchange',shared);window.rahyarApplyLanguage?.();document.addEventListener('rahyar:auth',()=>{box.checked=localStorage.getItem(M.consentKey(window.RahyarCloud?.user?.id))==='true';role().catch(()=>{});sync().catch(e=>status(e.message));const pending=localStorage.getItem('rahyar.pendingSharedTrip');if(pending&&!location.hash.startsWith('#trip='))location.hash='#trip='+pending;if(location.hash.startsWith('#trip='))shared().catch(e=>status(e.message));});if(location.hash.startsWith('#trip=')){const token=location.hash.slice(6);if(/^[a-f0-9-]{36}$/i.test(token))localStorage.setItem('rahyar.pendingSharedTrip',token);const prompt=()=>{dialog.showModal();status('Sign in or register with a verified email and save your phone to open this shared trip.');$('journal-list').replaceChildren(button('Sign in / register',()=>{dialog.close();$('open-account').click();}));};if(!document.body.classList.contains('notice-required'))prompt();else{const observe=new MutationObserver(()=>{if(!document.body.classList.contains('notice-required')){observe.disconnect();prompt();}});observe.observe(document.body,{attributes:true,attributeFilter:['class']});}}
  }
  let offeredId=null;
  async function offer(origin){

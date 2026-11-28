@@ -73,10 +73,10 @@ function updateRegionPanel(){
   const next=currentRegion?borderCrossings.find(c=>c.at>progress-50&&c.from.code===currentRegion.code):null;
   if(next){const stale=watch!==null&&(!gpsTime||Date.now()-gpsTime>25000);
     $('border-target').textContent='TO '+next.to.name.toUpperCase();
-    $('border-distance').textContent=stale?'—':fa(roadDistance(next.at-progress));
+    $('border-distance').textContent=stale?'…':fa(roadDistance(next.at-progress));
     $('border-note').textContent=stale?'Waiting for fresh GPS; previous border distance is not a live measurement.':'Approx. road distance to the boundary on this route.'}
   else{$('border-target').textContent='NEXT PROVINCE / STATE / COUNTRY';
-    $('border-distance').textContent='—';
+    $('border-distance').textContent=coords.length&&!currentRegion?'…':'—';
     $('border-note').textContent=!coords.length?'Start a trip to calculate the next boundary.':currentRegion?'No mapped province/state crossing before your destination.':'Boundary data or current location unavailable.'}
 
 }
@@ -115,7 +115,7 @@ function resetRoadContext(){
 }
 async function refreshRoadContext(token,revision){
   const current=()=>token===session&&revision===routeRevision;
-  try{await loadRegions();
+  try{await Promise.all([loadRegions(lastPos||coords[0]),loadRegions(dest?.coord)]);
     if(!current())return;
     calculateBorderCrossings();
     updateRegionPanel();

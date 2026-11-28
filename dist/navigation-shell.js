@@ -20,8 +20,34 @@
   }searchPanel.querySelector('.searchrow').after(quick);
   const toggleSearch=show=>{searchPanel.hidden=!show;searchToggle.setAttribute('aria-expanded',String(show));if(show){$('query').focus();sheet.setState('collapsed');}};
   const searchToggle=button('search','Search destinations',()=>toggleSearch(searchPanel.hidden));searchToggle.id='nav-search-toggle';
-  const vehicle=button('truck','Vehicle selection',()=>toggleSearch(searchPanel.hidden));vehicle.id='nav-vehicle';header.append(vehicle);
+  const vehicle=button('truck','Vehicle selection',()=>vehicleDialog.showModal());vehicle.id='nav-vehicle';header.append(vehicle);
   function featureDialog(id,title,content){const d=node('dialog','nav-feature-dialog','<div class="nav-dialog-heading"><h2>'+title+'</h2></div>');d.id=id;const close=button('close','Close '+title,()=>d.close());d.firstElementChild.append(close);if(content)d.append(content);document.body.append(d);return d;}
+  const cards=document.querySelector('.vehicle-cards');
+  const vehicleDialog=featureDialog('nav-vehicle-dialog','Choose your vehicle',cards);
+  const vehicleStatus=node('p','nav-vehicle-status');
+  vehicleDialog.append(vehicleStatus);
+  const truckConfig=button('settings','Truck configuration',()=>{vehicleDialog.close();openTruckSettings();});
+  truckConfig.append(document.createTextNode('Truck configuration'));vehicleDialog.append(truckConfig);
+  const vehiclePicker=$('route-vehicle');
+  try{
+   const savedVehicle=localStorage.getItem('rahyar.selectedVehicle');
+   if(['auto','truck'].includes(savedVehicle)){vehiclePicker.value=savedVehicle;vehiclePicker.dispatchEvent(new Event('change'));}
+  }catch{}
+  cards.addEventListener('click',e=>{
+   const card=e.target.closest('.vehicle-card');
+   if(!card||card.disabled)return;
+   try{localStorage.setItem('rahyar.selectedVehicle',card.dataset.vehicle);}catch{}
+   vehicleDialog.close();
+  },true);
+  vehicleDialog.addEventListener('close',()=>{try{localStorage.setItem('rahyar.vehiclePromptSeen','1');}catch{}});
+  function promptVehicle(){
+   if(document.body.classList.contains('notice-required'))return;
+   firstVehicleObserver.disconnect();
+   try{if(!localStorage.getItem('rahyar.vehiclePromptSeen')&&!localStorage.getItem('rahyar.selectedVehicle')&&watch===null)vehicleDialog.showModal();}catch{}
+  }
+  const firstVehicleObserver=new MutationObserver(promptVehicle);
+  firstVehicleObserver.observe(document.body,{attributes:true,attributeFilter:['class']});
+  queueMicrotask(promptVehicle);
   const menu=node('div','nav-menu-list');const menuDialog=featureDialog('nav-menu-dialog','Your road, your way',menu);
   function menuItem(name,label,action){const b=node('button','nav-menu-item',icon(name)+'<span>'+label+'</span>');b.type='button';b.onclick=event=>{event.stopPropagation();menuDialog.close();action();};menu.append(b);}
   const cloudDialog=featureDialog('nav-cloud-dialog','Account & driver reports',$('cloud-panel'));const cloudOpen=()=>{cloudDialog.showModal();$('cloud-panel').open=true;};$('open-account').onclick=cloudOpen;
@@ -42,13 +68,27 @@
   menuItem('close','Exit',()=>window.rahyarExitApp?.());
   const extraDialog=featureDialog('nav-extra-dialog','Road alerts & carrier reviews',$('tools-menu'));menuItem('report','Official alerts & carrier reviews',()=>{extraDialog.showModal();$('tools-menu').open=true;});
   const turn=node('section','nav-turn',icon('arrow'));turn.id='nav-turn';turn.setAttribute('aria-label','Next maneuver');turn.append($('focus-guidance'));shell.append(turn);const roadPill=$('focus-current-road');roadPill.classList.add('nav-road-pill');const roadSlot=node('div','nav-road-slot');roadSlot.id='nav-road-slot';roadSlot.append(roadPill);shell.append(roadSlot);
-  function layoutRoadSlot(){const sheet=$('nav-trip-sheet'),km=$('nav-km-marker');const box=sheet?.getBoundingClientRect();const docked=box&&box.left<innerWidth*.25&&box.right<innerWidth*.75;const left=docked?box.right+12:12;const marker=km&&!km.hidden?km.getBoundingClientRect():null;const right=marker?Math.max(12,innerWidth-marker.left+12):96;roadSlot.hidden=(!docked&&sheet?.dataset.state!=='collapsed')||innerWidth-right-left<60;roadSlot.style.left=left+'px';roadSlot.style.right=right+'px';roadSlot.style.bottom=docked?'calc(16px + env(safe-area-inset-bottom,0px))':'calc(120px + env(safe-area-inset-bottom,0px))';}
+  function layoutRoadSlot(){const sheet=$('nav-trip-sheet'),km=$('nav-km-marker');const box=sheet?.getBoundingClientRect();if(box)document.documentElement.style.setProperty('--station-sheet-edge',box.right+'px');const docked=box&&box.left<innerWidth*.25&&box.right<innerWidth*.75;const left=docked?box.right+12:12;const marker=km&&!km.hidden?km.getBoundingClientRect():null;const right=marker?Math.max(12,innerWidth-marker.left+12):96;roadSlot.hidden=(!docked&&sheet?.dataset.state!=='collapsed')||innerWidth-right-left<60;roadSlot.style.left=left+'px';roadSlot.style.right=right+'px';roadSlot.style.bottom=docked?'calc(16px + env(safe-area-inset-bottom,0px))':'calc(120px + env(safe-area-inset-bottom,0px))';}
   window.rahyarLayoutRoadSlot=layoutRoadSlot;window.addEventListener('resize',layoutRoadSlot);
   const speeds=node('aside','nav-speeds');speeds.setAttribute('aria-label','Speed information');const current=node('div','nav-current-speed','<span class="nav-speed-caption">LIMIT</span>');current.append($('hud-road-limit'));const upcoming=node('div','nav-upcoming-speed');upcoming.append($('hud-upcoming'));const actual=node('div','nav-actual-speed','<span class="nav-speed-caption">SPEED</span>');actual.append($('hud-car-speed'),$('hud-car-unit'));speeds.append(actual,current,upcoming);shell.append(speeds);
   const rail=node('nav','nav-map-controls');rail.setAttribute('aria-label','Map controls');const layersDialog=featureDialog('nav-layers-dialog','Map appearance');
   for(const [name,label,change]of [['plus','Zoom in',1],['minus','Zoom out',-1]]){const zoom=button(name,label,()=>{if(navigationReady)navigationMap.easeTo({zoom:navigationMap.getZoom()+change,duration:200});else if(map)map.setZoom(map.getZoom()+change);});zoom.append(document.createTextNode(label));layersDialog.append(zoom);}
   for(const id of ['map-night','map-satellite','map-traffic','map-dimension','focus-orientation','fit'])layersDialog.append($(id));const dataStatus=node('p','nav-road-data-status','Road data: waiting for mapped signals, junctions, cameras and kilometre markers. Coverage is incomplete.');dataStatus.id='nav-road-data-status';layersDialog.append(dataStatus);const audioMap=button('voice','Voice & alert sound',audioOpen);audioMap.append(document.createTextNode('Voice & alert sound'));layersDialog.append(audioMap);layersDialog.append(node('p','nav-truck-data-note','Verified truck-permitted road highlighting is unavailable: the current map data cannot confirm all vehicle restrictions. The green route uses truck costing, not a legal-access certification.'));
   for(const id of ['traffic-legend','route-type','map-status','map-render-status'])layersDialog.append($(id));
+  menuItem('layers','Display',()=>layersDialog.showModal());
+  const colorLabel=node('label','nav-display-field','Route color');
+  const routeColor=node('select');routeColor.setAttribute('aria-label','Route color');
+  for(const [value,label] of [['green','Green'],['blue','Blue'],['lavender','Light purple'],['purple','Dark purple'],['orange','Orange'],['teal','Teal']])routeColor.append(new Option(label,value));
+  routeColor.value=routeLineColor;colorLabel.append(routeColor);
+  const widthLabel=node('label','nav-display-field','Route thickness');
+  const width=node('input');width.type='range';width.min='4';width.max='16';width.value=String(routeLineWidth);
+  widthLabel.append(width);routeColor.onchange=width.oninput=()=>setRouteLineStyle(routeColor.value,Number(width.value));
+  const junctionLabel=node('label','nav-display-field','Show road junction markers');
+  const junction=node('input');junction.type='checkbox';
+  try{junction.checked=localStorage.getItem('rahyar.show-junctions')==='1';}catch{}
+  window.rahyarShowJunctions=junction.checked;
+  junction.onchange=()=>{window.rahyarShowJunctions=junction.checked;try{localStorage.setItem('rahyar.show-junctions',junction.checked?'1':'0');}catch{}window.rahyarRefreshJunctions?.();};
+  junctionLabel.append(junction);layersDialog.append(colorLabel,widthLabel,junctionLabel);
   const leafletAttribution=map?.attributionControl?.getContainer();
   if(leafletAttribution){
    const credits=node('details','nav-map-credits','<summary aria-label="Map attribution" title="Map attribution">ⓘ</summary>');
@@ -56,30 +96,18 @@
    credits.append(leafletAttribution);
   }
   const voiceControl=button('voice','Voice guidance',audioOpen);const dimension=button('cube','Switch 2D or 3D map',()=>{ $('map-dimension').click(); });dimension.id='nav-dimension-toggle';const zoomGroup=node('div','nav-zoom-group');for(const [name,label,change]of [['plus','Zoom in',1],['minus','Zoom out',-1]])zoomGroup.append(button(name,label,()=>{if(navigationReady)navigationMap.easeTo({zoom:navigationMap.getZoom()+change,duration:200});else if(map)map.setZoom(map.getZoom()+change);}));dimension.hidden=true;rail.append(button('layers','Map layers',()=>layersDialog.showModal()),button('locate','Recenter on vehicle',()=>recenterOnVehicle()),zoomGroup);
-  const rightRail=node('nav','nav-right-controls');rightRail.setAttribute('aria-label','Navigation controls');const compass=button('compass','Map orientation',()=> $('focus-orientation').click());const alternatives=button('route','Route alternatives',()=>{sheet.setState('full');$('route-choices').scrollIntoView({block:'nearest'});});rightRail.append(compass,searchToggle,voiceControl);shell.append(rightRail);
+  const rightRail=node('nav','nav-right-controls');rightRail.setAttribute('aria-label','Navigation controls');const alternatives=button('route','Route alternatives',()=>{sheet.setState('full');$('route-choices').scrollIntoView({block:'nearest'});});rightRail.append(searchToggle,voiceControl);shell.append(rightRail);
   rightRail.append(...rail.children);rail.hidden=true;
   const report=$('report-open');report.innerHTML=icon('report');report.className='nav-icon nav-report';report.setAttribute('aria-label','Report road condition');rightRail.append(report);shell.append(rail);
   for(const el of document.querySelectorAll('[data-report]')){const kind=el.dataset.report;el.innerHTML=icon(kind==='weigh'?'weigh':kind);el.setAttribute('aria-label',({police:'Police',closed:'Road closed',construction:'Construction',weigh:'Weigh station open or closed'})[kind]);el.title=el.getAttribute('aria-label');}
   const trip=node('section','nav-trip-sheet');trip.id='nav-trip-sheet';trip.setAttribute('aria-label','Trip details');
   const handle=node('button','nav-sheet-handle','<span></span>');handle.type='button';handle.id='nav-sheet-handle';handle.setAttribute('aria-label','Expand trip details');handle.setAttribute('aria-controls','nav-sheet-body');const collapse=button('chevron','Collapse trip panel',()=>sheet.setState('collapsed'));collapse.id='nav-sheet-close';trip.append(handle,collapse);
   const summary=node('div','nav-trip-overview','<div class="nav-trip-time"><strong id="nav-remaining-time">Ready to go</strong><span id="nav-trip-meta">Choose your next destination</span></div><div class="nav-trip-destination">'+icon('pin')+'<span id="nav-destination">The road ahead</span></div>');const go=button('route','Start or resume this trip',()=>{toggleSearch(false);$('start').click();});go.id='nav-go';summary.append(go);trip.append(summary);
-  let weatherCity=null;
   const weatherDialog=featureDialog('nav-weather-dialog','Live weather map');
-  const weatherLayer=node('select','nav-weather-layer');weatherLayer.setAttribute('aria-label','Weather layer');
-  for(const [value,label] of [['rain','Precipitation'],['clouds','Clouds'],['wind','Wind'],['temp','Temperature']])weatherLayer.append(new Option(label,value));
-  const weatherFrame=node('iframe','nav-weather-frame');weatherFrame.title='Windy live weather map';
-  function loadWeatherMap(){
-   if(!weatherCity)return;
-   const [lon,lat]=weatherCity.coord;
-   const url=new URL('https://embed.windy.com/embed2.html');
-   url.search=new URLSearchParams({lat,lon,zoom:7,overlay:weatherLayer.value,level:'surface',product:'ecmwf',marker:'true',detailLat:lat,detailLon:lon});
-   weatherFrame.src=url.href;
-  }
-  weatherLayer.onchange=loadWeatherMap;
-  weatherDialog.append(weatherLayer,weatherFrame);
-  weatherDialog.addEventListener('close',()=>weatherFrame.removeAttribute('src'));
-  const weatherBadge=button('layers','Open live weather map',()=>{loadWeatherMap();weatherDialog.showModal();});
+  const weatherBadge=button('layers','Open live weather map',()=>{});
+  weatherBadge.innerHTML='<span aria-hidden="true">⛅</span><span class="nav-weather-caption"></span>';
   weatherBadge.id='nav-weather-badge';weatherBadge.classList.add('nav-weather-badge');weatherBadge.hidden=true;
+  const refreshWeather=setupNavigationWeather(weatherDialog,weatherBadge);
   const destination=summary.querySelector('.nav-trip-destination');
   const destinationInfo=node('div','nav-destination-info');
   destination.replaceWith(destinationInfo);destinationInfo.append(destination,weatherBadge);
@@ -94,9 +122,12 @@
   const states=['collapsed','half','full'];handle.onclick=()=>sheet.setState(states[(states.indexOf(sheet.state)+1)%3]);handle.onkeydown=e=>{if(['ArrowUp','ArrowDown','Home','End'].includes(e.key)){e.preventDefault();sheet.setState(e.key==='Home'?'collapsed':e.key==='End'?'full':states[Math.max(0,Math.min(2,states.indexOf(sheet.state)+(e.key==='ArrowUp'?1:-1)))]);}};
   let drag=null;handle.onpointerdown=e=>{drag={y:e.clientY,height:trip.getBoundingClientRect().height,moved:false};handle.setPointerCapture(e.pointerId);trip.classList.add('dragging');};handle.onpointermove=e=>{if(!drag)return;const dy=drag.y-e.clientY;if(Math.abs(dy)>5)drag.moved=true;trip.style.height=Math.max(112,Math.min(innerHeight-(innerHeight<550?220:300),drag.height+dy))+'px';};handle.onpointerup=e=>{if(!drag)return;const distance=drag.y-e.clientY,moved=drag.moved;drag=null;trip.classList.remove('dragging');if(moved){handle.onclick=null;sheet.setState(states[Math.max(0,Math.min(2,states.indexOf(sheet.state)+(distance>30?1:distance< -30?-1:0)))]);setTimeout(()=>handle.onclick=()=>sheet.setState(states[(states.indexOf(sheet.state)+1)%3]),0);}else sheet.setState(sheet.state);};summary.addEventListener('pointerdown',e=>{if(!e.target.closest('button'))handle.onpointerdown(e);});handle.onpointercancel=()=>{drag=null;trip.classList.remove('dragging');sheet.setState(sheet.state);};window.addEventListener('resize',()=>sheet.setState(sheet.state));
   for(const b of document.querySelectorAll('.vehicle-card')){const label=b.dataset.vehicle==='truck'?'Semi-truck':'Car';b.setAttribute('aria-label',label);b.title=label;b.innerHTML='<img class="vehicle-graphic" src="navigation-icons/'+(b.dataset.vehicle==='truck'?'truck':'car')+'-side-3d.svg" alt="">';}
-  const endControl=button('close','End trip',()=>{if(coords.length||watch!==null){endTrip();sheet.setState('collapsed');}});endControl.id='nav-end-trip';endControl.classList.add('nav-end-trip');document.querySelector('.vehicle-cards').after(endControl);
+  const endControl=button('close','End trip',()=>{if(coords.length||watch!==null){endTrip();sheet.setState('collapsed');}});endControl.id='nav-end-trip';endControl.classList.add('nav-end-trip');searchPanel.querySelector('.searchrow').before(endControl);
   document.querySelector('.destination-history summary').textContent='Favorites & recent destinations';
   const status=node('div','nav-status');status.append($('message'));shell.append(status);
+  const mapFallback=node('div','nav-map-fallback');mapFallback.hidden=true;
+  const retryMap=button('layers','Retry 3D map',()=>$('map-dimension').click());retryMap.append(document.createTextNode('Retry 3D map'));
+  mapFallback.append(document.createTextNode('2D map active · '),retryMap);shell.append(mapFallback);
   const oldHeader=document.querySelector('body > .wrap > header')||document.querySelector('body > header');if(oldHeader)oldHeader.hidden=true;
   const nightStyle=()=>{if(!navigationReady||!navigationNight||navigationSatellite)return;for(const layer of navigationMap.getStyle().layers){try{if(layer.type==='background')navigationMap.setPaintProperty(layer.id,'background-color','#122431');else if(layer.type==='fill'&&/water/.test(layer.id))navigationMap.setPaintProperty(layer.id,'fill-color','#0b1c2a');else if(layer.type==='line'&&/road|motorway|transport/.test(layer.id))navigationMap.setPaintProperty(layer.id,'line-color','#526778');else if(layer.type==='symbol'&&layer.layout?.['text-field']){navigationMap.setPaintProperty(layer.id,'text-color','#d3e0ea');navigationMap.setPaintProperty(layer.id,'text-halo-color','#122431');}}catch{}}};navigationMap?.on('style.load',nightStyle);if(navigationReady)nightStyle();
   searchPanel.hidden=false;const showPinSearch=()=>{if(watch===null)toggleSearch(true);};map?.on('click',showPinSearch);navigationMap?.on('click',showPinSearch);
@@ -112,16 +143,10 @@
     vehicle.dataset.vehicle=selected;
     vehicle.innerHTML='<img class="vehicle-graphic" src="navigation-icons/'+(selected==='truck'?'truck':'car')+'-side-3d.svg" alt=""><span>'+(selected==='truck'?'Truck':'Car')+'</span>';
    }
-   dimension.setAttribute('aria-pressed',String(navigationPitch));dimension.innerHTML='<span class="nav-dimension-label">'+(navigationPitch?'3D':'2D')+'</span>';compass.setAttribute('aria-pressed',String(mapHeadingUp));alternatives.disabled=!valid;
-   if(!weatherDialog.open){
-    weatherCity=valid?(cityTargets.find(c=>!c.final&&c.at>=progress)||{...dest,at:routeLength}):null;
-    const cached=weatherCity&&forecastCache.get(forecastKey(weatherCity));
-    const forecast=cached&&forecastAt(cached.data,arrivalFor(weatherCity));
-    weatherBadge.hidden=!weatherCity;
-    const label=forecast&&!forecast.outside?formatTemperature(forecast.temp):'Weather';
-    if(weatherBadge.textContent!==label)weatherBadge.textContent=label;
-    if(weatherCity)weatherBadge.setAttribute('aria-label','Open live weather map for '+weatherCity.name);
-   }
+   dimension.setAttribute('aria-pressed',String(navigationPitch));dimension.innerHTML='<span class="nav-dimension-label">'+(navigationPitch?'3D':'2D')+'</span>';alternatives.disabled=!valid;
+   if(vehicleDialog.open)vehicleStatus.textContent=vehiclePicker.disabled?'Pause the trip to change the vehicle.':'';
+   refreshWeather();
+   mapFallback.hidden=!navigationMap||!navigationFailed;retryMap.disabled=navigationContextLost;
    enabled.checked=spokenAlerts;voiceControl.setAttribute('aria-pressed',String(spokenAlerts));current.title=$('hud-limit-source').textContent;current.classList.toggle('unknown',$('hud-road-limit').textContent==='—');actual.classList.toggle('over-limit',$('hud-car-ring').classList.contains('over-limit'));
    const next=routeManeuvers.find(step=>step.at>=progress-12);turn.firstElementChild.querySelector('path').setAttribute('d',next?.direction==='right'?'M5 21V13a5 5 0 0 1 5-5h9m-5-5 5 5-5 5':next?.direction==='left'?'M19 21V13a5 5 0 0 0-5-5H5m5-5-5 5 5 5':paths.arrow);
    for(const d of [$('hud-upcoming'),...document.querySelectorAll('.nav-feature-dialog')])if(d.tagName==='DIALOG'&&d.open)d.classList.add('nav-open');

@@ -1,6 +1,7 @@
 'use strict';
 const {buildSync}=require('esbuild');
 buildSync({entryPoints:['src/cloud-client.js'],bundle:true,platform:'browser',format:'iife',target:['safari16'],outfile:'dist/vendor/rahyar-cloud.js',minify:true,legalComments:'eof'});
+buildSync({entryPoints:['src/trip-pdf.js'],bundle:true,platform:'browser',format:'esm',target:['safari16'],outfile:'dist/vendor/rahyar-trip-pdf.js',minify:true,legalComments:'eof'});
 console.log('Built shared reporting client; existing application remains classic JavaScript.');
 
 const {readdirSync,statSync,writeFileSync,readFileSync}=require('node:fs');

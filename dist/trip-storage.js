@@ -9,15 +9,14 @@
   catch{try{localStorage.removeItem(fallbackKey);}catch{}$('offline-status').textContent='Persistent route backup is unavailable. Keep this tab open; Safari storage may be full or restricted.';}
  }
  function readMirror(){try{return JSON.parse(localStorage.getItem(fallbackKey)||'null');}catch{return null;}}
- const db=new Promise((resolve,reject)=>{const request=indexedDB.open('rahyar.trips.v1',1);request.onupgradeneeded=()=>request.result.createObjectStore('trips');request.onsuccess=()=>resolve(request.result);request.onerror=request.onblocked=()=>reject(Error('Trip storage unavailable'));});
- async function transaction(mode,operation){const d=await db;return new Promise((resolve,reject)=>{const t=d.transaction('trips',mode);const request=operation(t.objectStore('trips'));let value;request.onsuccess=()=>{value=request.result;};t.oncomplete=()=>resolve(value);t.onerror=t.onabort=()=>reject(Error('Could not save route on this device'));});}
+ const transaction=createTripDatabase('rahyar.trips.v1',1,'trips',request=>request.result.createObjectStore('trips'));
  function draw(position){
   const canvas=$('offline-route-canvas'),ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#f2f5fa';ctx.fillRect(0,0,canvas.width,canvas.height);if(!snapshot)return;
   const line=snapshot.route.geometry.coordinates;
   const bounds=line.reduce((b,p)=>[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(b[2],p[0]),Math.max(b[3],p[1])],[180,90,-180,-90]);
   const k=Math.cos((bounds[1]+bounds[3])/2*Math.PI/180),w=Math.max(.0001,(bounds[2]-bounds[0])*k),h=Math.max(.0001,bounds[3]-bounds[1]),scale=Math.min(650/w,330/h);
   const xy=p=>[35+(p[0]-bounds[0])*k*scale,365-(p[1]-bounds[1])*scale];
-  ctx.beginPath();line.forEach((p,i)=>{const [x,y]=xy(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.strokeStyle='#8538d1';ctx.lineWidth=5;ctx.stroke();
+  ctx.beginPath();line.forEach((p,i)=>{const [x,y]=xy(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.strokeStyle=routeLineStyle().color;ctx.lineWidth=routeLineStyle().weight;ctx.stroke();
   if(position){const [x,y]=xy(position);ctx.beginPath();ctx.arc(x,y,8,0,Math.PI*2);ctx.fillStyle='#176cbd';ctx.fill();}
  }
  async function render(){
@@ -96,6 +95,8 @@
   if(hav(dest.coord,snapshot.destination.coord)>5)return;
   try{
    activeRouteVehicle=snapshot.vehicle;
+   $('route-vehicle').value=snapshot.vehicle;
+   $('route-vehicle').dispatchEvent(new Event('change'));
    prepare(snapshot.route.geometry.coordinates,snapshot.route.distance);
    buildTravelProfile(snapshot.route);routeManeuvers=buildRouteManeuvers(snapshot.route);
    progress=Math.max(0,Math.min(routeLength,snapshot.progress||0));const departureTime=new Date(snapshot.departure?.time||snapshot.savedAt);tripDeparture={place:snapshot.departure?.place||{coord:snapshot.origin},time:Number.isFinite(departureTime.getTime())?departureTime:new Date()};activeTruckProfile=snapshot.profile;
@@ -110,5 +111,5 @@
   }catch{$('offline-status').textContent='Saved route preview could not be restored. Start a fresh trip.';}
  }
  new MutationObserver(()=>{if(!document.body.classList.contains('notice-required'))queueMicrotask(restorePreview);}).observe(document.body,{attributes:true,attributeFilter:['class']});
- Promise.race([db.then(()=>transaction('readonly',s=>s.get('last'))).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),1800))]).then(value=>{const fallback=readMirror();return !value||(fallback?.updatedAt||fallback?.savedAt||0)>(value.updatedAt||value.savedAt||0)?fallback:value;}).then(value=>{if(value?.version===1&&value.route?.geometry?.coordinates?.length>1&&value.destination?.coord){snapshot=value;render();restorePreview();}}).catch(()=>{$('offline-status').textContent='Saved trip storage is unavailable in this browser.';});
+ Promise.race([transaction('readonly',s=>s.get('last')).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),1800))]).then(value=>{const fallback=readMirror();return !value||(fallback?.updatedAt||fallback?.savedAt||0)>(value.updatedAt||value.savedAt||0)?fallback:value;}).then(value=>{if(value?.version===1&&value.route?.geometry?.coordinates?.length>1&&value.destination?.coord){snapshot=value;render();restorePreview();}}).catch(()=>{$('offline-status').textContent='Saved trip storage is unavailable in this browser.';});
 })();
