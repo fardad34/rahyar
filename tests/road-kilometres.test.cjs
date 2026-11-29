@@ -19,3 +19,18 @@ test('measures use the provincial reference, matched highway and point on the ro
  assert.equal(result[1],null);
  assert.equal(result[2],122);
 });
+
+test('Saskatchewan Highway 1 keeps its Manitoba reference even when a new trip starts at the same GPS fix',()=>{
+ const reference=JSON.parse(fs.readFileSync('dist/sk-highway-1-reference.json','utf8'));
+ const hav=(a,b)=>Math.hypot((a[0]-b[0])*71500,(a[1]-b[1])*111000);
+ let km=0,index=0;
+ while(km<100000){index++;km+=hav(reference.coordinates[index-1],reference.coordinates[index]);}
+ const badge={};
+ const context=vm.createContext({badge,reference,regionAt:()=>({code:'CA-SK'}),hav,lastPos:reference.coordinates[index],progress:182000,routeRoads:[{at:0,road:'Trans-Canada Highway · 1'}]});
+ vm.runInContext(fs.readFileSync('dist/road-kilometres.js','utf8'),context);
+ vm.runInContext('skHighwayReference=reference;updateProvinceReference(badge)',context);
+ const before=badge.textContent;
+ assert.match(before,/^≈ 10\d\.\d km · MB$/);
+ vm.runInContext('progress=0;routeRoads=[];updateProvinceReference(badge)',context);
+ assert.equal(badge.textContent,before);
+});

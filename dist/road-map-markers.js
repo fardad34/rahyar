@@ -131,4 +131,6 @@ function updateKilometreMarker(points){
  const current=lastPos&&points.map(p=>({...p,d:typeof hav==='function'?hav(lastPos,p.coord):Infinity})).filter(p=>p.d<=100).sort((a,b)=>a.d-b.d)[0];
  badge.hidden=!lastPos||watch===null;if(!current){badge.textContent='km —';badge.title='Road kilometre unavailable for this road or position';}if(current){badge.textContent=current.label;badge.title=current.source+' · nearby mapped marker, not trip distance';}
  if(typeof refreshOfficialKilometre==='function')refreshOfficialKilometre(badge,current);
+ const summary=document.getElementById('region-road-km');
+ if(summary){summary.textContent=badge.hidden?'—':badge.textContent;summary.title=badge.title;}
 }

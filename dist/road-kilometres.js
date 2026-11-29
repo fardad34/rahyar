@@ -61,7 +61,7 @@ function roadLineMeasure(record,coord,measured){
   if(Math.abs(Math.abs(record.to-record.from)*1000-along)>Math.max(250,along*.25))return null;
   best.km=record.from+(record.to-record.from)*best.along/along;
  }
- return Number.isFinite(best.km)?best:null;
+ return Number.isFinite(best.km)||(!measured&&record.from===undefined&&record.to===undefined)?best:null;
 }
 function pointRoadMeasure(points,coord){
  const nearby=points.filter(p=>Number.isFinite(p.km)&&p.km>=0).map(p=>({...p,off:hav(p.coord,coord)})).sort((a,b)=>a.off-b.off);
@@ -91,8 +91,25 @@ function selectRoadMeasure(records,source,coord,refs){
  }
  return best;
 }
+let skHighwayReference,skHighwayRequest,skHighwayRetryAt=0;
+function updateProvinceReference(badge){
+ const refs=liveRoadNumbers();
+ if(regionAt(lastPos)?.code!=='CA-SK'||(refs.length&&!refs.includes('1')))return false;
+ if(!skHighwayReference&&!skHighwayRequest&&Date.now()>=skHighwayRetryAt){
+  skHighwayRequest=getJSON('sk-highway-1-reference.json',{},8000)
+   .then(reference=>{if(!reference.coordinates?.length)throw Error('Highway reference unavailable');skHighwayReference=reference;})
+   .catch(()=>{skHighwayRetryAt=Date.now()+45000;})
+   .finally(()=>{skHighwayRequest=null;updateKilometreMarker(lastKilometreMarkers);});
+ }
+ const measure=skHighwayReference&&roadLineMeasure({paths:[skHighwayReference.coordinates]},lastPos,false);
+ if(!refs.length&&(!measure||measure.off>35))return false;
+ badge.textContent=measure?'≈ '+(measure.along/1000).toFixed(1)+' km · MB':'km — · MB';
+ badge.title='SK Highway 1 · distance along highway from the Manitoba–Saskatchewan boundary · © OpenStreetMap contributors';
+ return true;
+}
 function refreshOfficialKilometre(badge,fallback){
- if(!lastPos||watch===null||guidanceOffRoute)return;
+ if(!lastPos||watch===null)return;
+ if(updateProvinceReference(badge)||guidanceOffRoute)return;
  const region=regionAt(lastPos)?.code,source=kilometreSources[region],refs=liveRoadNumbers();
  if(!source||!refs.length)return;
  const cell=lastPos.map(n=>Math.floor(n/.02)*.02+.01);
@@ -109,6 +126,6 @@ function refreshOfficialKilometre(badge,fallback){
  if(!entry.records||fallback&&fallback.d<=30)return;
  const measure=selectRoadMeasure(entry.records,source,lastPos,refs);
  if(!measure||measure.km<0)return;
- badge.textContent='≈ '+measure.km.toFixed(1)+' km'+(measure.section!=null&&!source.hideSection?' · '+measure.section:'');
+ badge.textContent='Ref. ≈ '+measure.km.toFixed(1)+' km'+(measure.section!=null&&!source.hideSection?' · '+measure.section:'');
  badge.title=source.name+' · Highway '+measure.ref+(measure.section!=null?' · reference section '+measure.section:'')+' · approximate position';
 }
