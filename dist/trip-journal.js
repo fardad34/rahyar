@@ -207,6 +207,16 @@
    try{const canadaOnly=regionAt(origin)?.country==='CA'&&(regionAt(dest.coord)?.country||dest.country)==='CA';const routes=await requestRoadRoutes([origin,...points,dest.coord],0,undefined,gpsTravelHeading,canadaOnly);if(captured!==session||!routes.length)return;pendingVia={name:'Previous driver corridor (revalidated)',points,memoryRoute:true};displayRouteChoices(routes,0);activateRoute(routes[0],pendingVia,lastPos||origin,session);marker.remove();}catch(error){message(truckRouteErrorMessage(error),true);}
   });b.className='route-map-label';const marker=new maplibregl.Marker({element:b,offset:[0,-75]}).setLngLat(origin).addTo(navigationMap);
  }
- window.RahyarJournal={begin,routeSelected,record,finish,checkpoint,show:()=>show().catch(e=>status(e.message)),shared,all,role,offer,get active(){return active;}};
+ async function preferredPoints({origin,destination,vehicle,profile}){
+  const trip=(await visibleTrips()).find(t=>M.reusable(t,origin,destination,vehicle,profile));
+  if(!trip)return null;
+  const points=[];
+  for(const fraction of [.2,.4,.6,.8]){
+   const coord=trip.trace[Math.floor((trip.trace.length-1)*fraction)].coord;
+   if(hav(coord,origin)>1500&&hav(coord,destination)>1500&&points.every(point=>hav(point,coord)>2000))points.push(coord);
+  }
+  return points.length?{points}:null;
+ }
+ window.RahyarJournal={preferredPoints,begin,routeSelected,record,finish,checkpoint,show:()=>show().catch(e=>status(e.message)),shared,all,role,offer,get active(){return active;}};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

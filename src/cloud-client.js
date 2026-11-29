@@ -18,7 +18,7 @@ async function fetchReports(){
  state.reports=data;message(data.length===500?'Showing 500 most recent reports in this area. Narrow the map for more.':'Shared reports connected · '+state.queue.length+' queued');notify();
 }
 async function connectReports(){
- if(state.user){const phone=state.user.user_metadata?.contact_phone;if(typeof phone==='string'&&/^\+[1-9][0-9]{7,14}$/.test(phone))await state.client.from('rahyar_trip_contacts').upsert({user_id:state.user.id,phone});document.dispatchEvent(new CustomEvent('rahyar:auth'));}
+ if(state.user){const phone=state.user.user_metadata?.contact_phone;if(typeof phone==='string'&&/^\+[1-9][0-9]{7,14}$/.test(phone))await state.client.from('rahyar_trip_contacts').upsert({user_id:state.user.id,phone});}document.dispatchEvent(new CustomEvent('rahyar:auth'));
  if(state.channel){await state.client.removeChannel(state.channel);state.channel=null;}
  if(!state.user){state.reports=[];notify();return;}
  state.channel=state.client.channel('rahyar-road-reports').on('postgres_changes',{event:'*',schema:'public',table:'rahyar_road_reports'},()=>fetchReports()).subscribe(status=>{

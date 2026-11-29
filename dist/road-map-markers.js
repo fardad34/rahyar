@@ -52,7 +52,7 @@ function showRoadMapMarkers(points) {
 async function refreshRoadMapMarkers() {
   const visibleMap=navigationReady&&!navigationFailed?navigationMap:map;
   if (!visibleMap || visibleMap.getZoom() < (watch!==null?11:14)) {
-    if (activeRoadMarkerCell) showRoadMapMarkers([]);updateKilometreMarker([]);
+    if (activeRoadMarkerCell&&watch===null) showRoadMapMarkers([]);updateKilometreMarker([]);
     activeRoadMarkerCell = '';
     return;
   }
@@ -84,6 +84,7 @@ async function refreshRoadMapMarkers() {
   const data = await roadMarkerCache.get(cell);
   const points=data.points.filter(point=>point.kind!=='junction'||globalThis.rahyarShowJunctions===true);
   if (activeRoadMarkerCell !== cell) return;
+  if(data.unavailable){updateKilometreMarker(lastKilometreMarkers);return;}
   const closest = points.sort((a,b)=>Math.hypot(a.lat-lat,a.lon-lng)-Math.hypot(b.lat-lat,b.lon-lng)).slice(0,60);
   showRoadMapMarkers(closest);updateKilometreMarker(data.milestones);const status=document.getElementById('nav-road-data-status');if(status)status.textContent=data.unavailable?'Road data service is unavailable. Signals/cameras/milestones cannot be confirmed; retrying later.':'OpenStreetMap: '+closest.length+' mapped road symbols and '+data.milestones.length+' milestone records nearby. Missing records do not mean no cameras or restrictions exist.';
 }

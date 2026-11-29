@@ -23,3 +23,5 @@ dist/vendor/leaflet/
 dist/road-test.html
 
 /dist/vendor/rahyar-trip-pdf.js
+
+/dist/vendor/seelane-beta.js

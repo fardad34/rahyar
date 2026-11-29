@@ -1,0 +1,61 @@
+import {createClient} from '@supabase/supabase-js';
+
+const $=id=>document.getElementById(id);
+const message=text=>{$('status').textContent=text;};
+let client;
+const access='/.netlify/functions/seelane-access';
+async function initialize(){
+ const config=await fetch('/.netlify/functions/config',{cache:'no-store'}).then(response=>response.json());
+ if(!config.url||!config.publishableKey)throw Error('Sign-in service unavailable.');
+ client=createClient(config.url,config.publishableKey);
+ const {data}=await client.auth.getSession();
+ if(data.session){
+  $('beta-email').value=data.session.user.email||'';
+  message('Signed in. Enter your invitation code, then activate.');
+  await manage('list',{},true);
+ }
+}
+async function manage(action,params={},quiet=false){
+ const {data,error}=await client.rpc('seelane_beta_manage',{action,...params});
+ if(error){if(!quiet)message(error.message);return;}
+ $('beta-management').hidden=false;
+ if(action==='issue'){
+  const file=new Blob(['SeeLane private tester invitations\n\n'+data.map((row,index)=>(index+1)+'. '+row.code).join('\n')+'\n'],{type:'text/plain'});
+  const url=URL.createObjectURL(file),link=document.createElement('a');
+  link.href=url;link.download='seelane-private-invitations.txt';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+  await manage('list');return;
+ }
+ const list=$('beta-list');list.replaceChildren();
+ for(const row of data){
+  const item=document.createElement('li');
+  item.textContent='…'+row.label+' · '+(row.revoked?'revoked':row.used?'activated':'available')+' ';
+  if(!row.revoked){
+   const revoke=document.createElement('button');revoke.textContent='Revoke';
+   revoke.onclick=()=>manage('revoke',{invite_id:row.id}).catch(error=>message(error.message));item.append(revoke);
+  }
+  list.append(item);
+ }
+}
+$('beta-issue').onclick=()=>manage('issue',{amount:Number($('beta-count').value)}).catch(error=>message(error.message));
+$('beta-form').onsubmit=async event=>{
+ event.preventDefault();
+ if(!client){message('Sign-in service unavailable.');return;}
+ try{
+  if(event.submitter?.value==='email'){
+   const {error}=await client.auth.signInWithOtp({email:$('beta-email').value.trim(),options:{emailRedirectTo:new URL('/beta.html',location.origin).href}});
+   if(error)throw error;
+   message('Open the sign-in link in the same browser and enter the invitation code there.');return;
+  }
+  const {data}=await client.auth.getSession();
+  if(!data.session||data.session.user.email?.toLowerCase()!==$('beta-email').value.trim().toLowerCase()){
+   message('Send a sign-in link first and open it in this browser.');return;
+  }
+  const response=await fetch(access,{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({code:$('beta-code').value})});
+  const output=await response.json();
+  if(!output.allowed)throw Error(output.error||'Activation unsuccessful.');
+  $('beta-code').value='';
+  location.replace('/');
+ }catch(error){message(error.message);}
+};
+initialize().catch(error=>message(error.message));

@@ -2,7 +2,7 @@
 const ROOT = new URL(self.registration.scope),
   ORIGIN = ROOT.origin;
 const PREFIX = 'rahyar-sw-v1-',
-  REV = '20261129-road-reference-eta';
+  REV = '20261129-seelane';
 const CACHES = {
   shell: PREFIX + 'shell-' + REV,
   data: PREFIX + 'data-' + REV,
@@ -11,6 +11,9 @@ const CACHES = {
 };
 const OPTIONAL = [
   'app-icon-512.png',
+  'seelane-mark.png',
+  'seelane-icon-192.png',
+  'seelane-icon-512.png',
   'vendor/rahyar-trip-pdf.js',
   'truck-position.svg',
   'trailer-icons/a-train.svg',

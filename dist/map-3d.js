@@ -67,6 +67,11 @@ function resumeMapAfterGesture(){
     if(trip===session&&!pickingMapPin&&(watchlistPlace||watch!==null&&lastPos))recenterOnVehicle();
   },7000);
 }
+function recoverGpsOnRecenter(){
+ if(lastPos&&gpsTime&&Date.now()-gpsTime<15000){clearGpsMessage();return;}
+ if(watch!==null&&navigator.geolocation)attachGpsWatch();
+ else if(!lastPos||$('message').dataset.gps)previewCurrentLocation();
+}
 function recenterOnVehicle(){
   clearTimeout(recenterTimer);
   watchlistMapPin?.remove();watchlistMapPin=null;watchlistPlace=null;

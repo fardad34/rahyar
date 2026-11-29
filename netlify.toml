@@ -54,3 +54,23 @@ from = "/api/bc-road-kilometres"
 to = "/.netlify/functions/bc-road-kilometres"
 status = 200
 force = true
+
+[[edge_functions]]
+function = "seelane-beta"
+path = "/"
+
+[[edge_functions]]
+function = "seelane-beta"
+path = "/index.html"
+
+[[edge_functions]]
+function = "seelane-beta"
+path = "/road-test.html"
+
+[[edge_functions]]
+function = "seelane-beta"
+path = "/api/route"
+
+[[edge_functions]]
+function = "seelane-beta"
+path = "/.netlify/functions/route"

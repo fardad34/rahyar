@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Rahyar \u2014 The road ahead",
-  "short_name": "Rahyar",
+  "name": "SeeLane \u2014 The road ahead",
+  "short_name": "SeeLane",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -13,12 +13,12 @@
   "theme_color": "#0b1116",
   "icons": [
     {
-      "src": "app-icon-192.png",
+      "src": "seelane-icon-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "app-icon-512.png",
+      "src": "seelane-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

@@ -140,7 +140,8 @@ function selectedVia() {
   return via && hav(via.coord,dest.coord)>1000 ? via : null;
 }
 
-function message(text,error=false){$('message').textContent=text;$('message').className=error?'error':''}
+function message(text,error=false){$('message').textContent=text;$('message').className=error?'error':'';delete $('message').dataset.gps;}
+function clearGpsMessage(){if($('message').dataset.gps)message('');}
 function hav(a,b){const r=Math.PI/180,dy=(b[1]-a[1])*r,dx=(b[0]-a[0])*r;
   return 6371000*2*Math.atan2(Math.sqrt(Math.sin(dy/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin(dx/2)**2),Math.sqrt(1-(Math.sin(dy/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin(dx/2)**2)))}
 function prepare(line,length){coords=line;
@@ -413,7 +414,11 @@ async function calculate(c,token,heading) {
     }
     const canadaOnly=startCountry==='CA'&&destinationCountry==='CA';
     const suggested=!via?bcHighwayOption(c,dest.coord):null;
-    const preference=!via&&!coords.length&&!guidanceOffRoute?window.RahyarRouteMemory?.find({origin:c,destination:dest.coord,vehicle:activeRouteVehicle,profile:activeTruckProfile}):null;
+    const tripQuery={origin:c,destination:dest.coord,vehicle:activeRouteVehicle,profile:activeTruckProfile};
+    const eligibleForPreference=!via&&!coords.length&&!guidanceOffRoute;
+    const preference=eligibleForPreference?(await Promise.race([window.RahyarJournal?.preferredPoints(tripQuery).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),1200))])
+      ||window.RahyarRouteMemory?.find(tripQuery)):null;
+    if(token!==session)return;
     const [routes,extra,remembered]=await Promise.all([
       requestRoadRoutes(points,undefined,undefined,heading,canadaOnly).catch(error=>{if(preference)return [];throw error;}),
       suggested?requestRoadRoutes([c,...suggested.points,dest.coord],0,15000,heading,canadaOnly).catch(()=>[]):[],
@@ -430,6 +435,7 @@ async function calculate(c,token,heading) {
         if(alternate){alternate.highwayName=suggested.name;alternate.highwayVia=suggested;routes.push(alternate)}
       }
     }
+    if(remembered?.length&&window.RahyarRouteOptions?.blocked?.(remembered[0]))remembered.length=0;
     if(!routes.length&&!remembered?.length)throw Error('No route returned');
     if(routes.length>1)routes.splice(1,routes.length-1,...distinctVehicleAlternatives(routes[0],routes.slice(1),2));
     if(remembered?.length){const preferred=window.RahyarRouteMemory.throughRoute(remembered[0]);
@@ -475,6 +481,7 @@ function onPosition(p,token) {
   timingSnapshot=gpsTime;
   lastSpeedMps=Number.isFinite(p.coords.speed)?p.coords.speed:null;
   lastAccuracyMeters=p.coords.accuracy;
+  clearGpsMessage();
   updateGpsStatus('GPS connected · Accuracy '+nearDistance(lastAccuracyMeters));
 
 
@@ -545,7 +552,7 @@ function endTrip(arrived=false){
   window.rahyarSetTripIntent?.(false);
   stopWatch();
   tripEndState=arrived?'Arrived at your destination':'Trip ended';
-  if(arrived)speakNavigation('reached');
+  if(arrived){speakNavigation('reached');window.RahyarPlaceGraphics?.arrival(dest?.coord);}
   else window.speechSynthesis?.cancel();
   coords=[];targets=[];routeLength=0;progress=0;routeManeuvers=[];routeRoads=[];guidanceOffRoute=false;
   resetRoadContext();
@@ -817,9 +824,9 @@ function updateGpsStatus(text,error=false){
   if(error)$('gps-help').open=true;
 }
 function gpsError(e){
-  const text=e.code===1?"Location permission denied. Open in Safari or Chrome and set Location to Allow in site settings.":e.code===2?"Location unavailable. Turn on Location Services on your phone and try again.":"GPS timed out. Try again outdoors.";
+  const text=e.code===1?"Location permission denied. Open in Safari or Chrome and set Location to Allow in site settings.":e.code===2?"GPS signal temporarily unavailable. Waiting for a fresh location.":"GPS timed out. Try again outdoors.";
   if(!coords.length)$('trip-summary-empty').textContent='Waiting for GPS to calculate your route.';
-  updateGpsStatus(text,true);message(text,true);$('status').textContent="GPS unavailable";$('hero-state').textContent="No GPS";
+  updateGpsStatus(text,true);message(text,true);$('message').dataset.gps=String(e.code);$('status').textContent="GPS unavailable";$('hero-state').textContent="No GPS";
 }
 let tripDeparture=null;
 let travelDistances=[0],travelSeconds=[0],timingSnapshot=Date.now(),weatherObserver;

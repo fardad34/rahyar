@@ -94,6 +94,7 @@ function updateRouteGuidance() {
   let distance = '';
   let symbol = '';
   let currentRoad = '';
+  let exitNumber = '';
   if (isDemo) instruction = 'Demo map · Start a live trip for turn guidance';
   else if(watch===null&&coords.length&&document.body.classList.contains('navigation-redesign')) instruction='Saved route · Start to resume GPS guidance';
   else if (watch !== null) {
@@ -110,6 +111,7 @@ function updateRouteGuidance() {
       instruction = next?.instruction || 'Follow the highlighted route';
       if (next) {
         symbol = next.symbol;
+        exitNumber=next.speech?.exit||'';
         const remaining = Math.max(0, next.at - progress);
         distance = remaining < 200
           ? usesMiles(currentCountry) ? integer(remaining * 3.28084) + ' ft' : integer(remaining) + ' m'
@@ -122,7 +124,16 @@ function updateRouteGuidance() {
   } else if (dest) instruction = 'Start the live trip for turn guidance';
 
   const label = $('focus-guidance-instruction');
-  if (label.textContent !== instruction) label.textContent = instruction;
+  if (label.textContent !== instruction || (label.dataset&&label.dataset.exitNumber!==exitNumber)) {
+    const start=exitNumber?instruction.indexOf('exit '+exitNumber):-1;
+    if(start>=0&&label.replaceChildren){
+      const at=start+5,number=document.createElement('strong');
+      number.className='seelane-inline-exit';
+      number.textContent=exitNumber;
+      label.replaceChildren(instruction.slice(0,at),number,instruction.slice(at+exitNumber.length));
+    }else label.textContent=instruction;
+    if(label.dataset)label.dataset.exitNumber=exitNumber;
+  }
   $('focus-guidance-distance').textContent = distance;
   const road = $('focus-current-road');
   road.textContent = currentRoadLabelText(currentRoad);

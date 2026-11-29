@@ -86,10 +86,11 @@ function updateStationWarning() {
   if (!stage) return;
   for(const threshold of [1,3,10,30])if(threshold>=stage)stages.add(threshold);
   displayedStation={at:station.at,revision:routeRevision};
-  const observation = currentStationObservation(station);
+  const government=isGovernmentFacility(station);
+  const observation = government?currentStationObservation(station):null;
   const status = observation && observation.status!=='unknown' ? 'Drivers report '+observation.status+'; not official' : 'Current status unknown';
   const distance = usesMiles(currentCountry)?(stage/1.609344).toFixed(1)+' mi':stage+' km';
-  const message = 'Inspection station ahead: '+station.name+'. '+status+'. Follow posted signs.';
+  const message = (government?'Inspection station ahead: ':'Truck scale ahead: ')+station.name+'. '+status+'. Follow posted signs.';
   const lamps=document.createElement('span');
   lamps.className='station-lamps';
   lamps.setAttribute('aria-hidden','true');
@@ -97,7 +98,10 @@ function updateStationWarning() {
   const name=document.createElement('strong');
   name.textContent=station.name;
   const detail=document.createElement('span');
-  detail.textContent='Within '+distance+' · '+status+'. Follow posted signs.';
+  const direction=stationDirection(station);
+  const access=direction===undefined?' · Entry direction unverified':!stationMatchesRoute(station)?' · Opposite direction or separate entrance':'';
+  detail.textContent='Within '+distance+(government?' · '+status:'')+access+'. Follow posted signs.';
+
   notice.dataset.status=observation?.status||'unknown';
   notice.dataset.leaving='false';
   const actions=document.createElement('div');
@@ -126,7 +130,7 @@ function updateStationWarning() {
     };
     actions.append(button);
   }
-  notice.replaceChildren(lamps,name,detail,actions,feedback);
+  notice.replaceChildren(lamps,name,detail,...(government?[actions,feedback]:[]));
   clearTimeout(stationNoticeTimer);
   if(stage!==1)dismissStationWarning(notice);
   if(typeof speedAlertBeep==='function')speedAlertBeep(3);
@@ -142,7 +146,7 @@ function dismissStationWarning(notice){
 }
 
 function nextAlertStation() {
-  return roadFacilities.find(station=>station.at>=progress-50 && isGovernmentFacility(station) && stationMatchesRoute(station)) || null;
+  return roadFacilities.find(station=>station.at>=progress-50 && (isGovernmentFacility(station)||station.kind==='scale') && Number.isFinite(station.off) && station.off<=(isGovernmentFacility(station)?350:150)) || null;
 }
 
 function createStationReportPanel(station) {

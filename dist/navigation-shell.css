@@ -190,3 +190,21 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .navigation-redesign .nav-full-details .region-road-km{margin:6px 0 0}
 .navigation-redesign .nav-full-details .region-road-km strong{display:block;font-size:16px}
 #nav-shell #nav-trip-meta{color:#fff!important;font-weight:750;font-size:clamp(15px,1.65vw,17px)!important;line-height:1.2!important}
+
+#nav-shell .nav-trip-time,#nav-shell .focus-city{--watch-reading-size:clamp(15px,1.65vw,17px)}
+#nav-shell .focus-city :is(.focus-place-name,.focus-place-distance,.focus-place-distance small,.focus-place-eta strong,.weather-main){
+ color:#fff!important;font-size:var(--watch-reading-size)!important;font-weight:750!important;
+}
+#nav-shell .focus-city :is(.focus-place-distance,.focus-place-weather){min-width:0}
+#nav-shell .focus-city .weather-icon{flex-shrink:0;width:17px}
+.nav-brand img{object-fit:contain;border-radius:5px;flex:none}
+.shared-place-pin{color:#087c56;font-weight:750;background:#effff7;border:1px solid #49a582;border-radius:8px;padding:2px 5px}
+.seelane-place-figure{width:46px;height:52px;pointer-events:none}
+.seelane-place-figure svg{width:100%;height:100%;overflow:visible}
+.seelane-wave{transform-origin:47px 40px;animation:seelane-wave .8s ease-in-out 3 alternate}
+@keyframes seelane-wave{50%{transform:rotate(-16deg)}}
+.seelane-exit-diagram{flex:none;width:51px;align-self:center}
+.seelane-exit-diagram.left{transform:scaleX(-1)}
+@media(prefers-reduced-motion:reduce){.seelane-wave{animation:none}}
+.seelane-inline-exit{font-size:1.25em;font-weight:900;line-height:1;color:#fff;white-space:nowrap}
+@media(max-width:500px){.seelane-exit-diagram{display:none}}

@@ -93,7 +93,7 @@ function updateDistanceCells(){
 }
 function facilityVisible(item){if(!item.kind||item.kind==='city')return $('show-cities').checked;
   if(['weigh','inspection'].includes(item.kind))return $('show-inspections').checked;
-  if(item.kind==='scale')return false;
+  if(item.kind==='scale')return item.access==='public'&&$('show-inspections').checked;
   if(!fuelBrandVisible(item))return false;
   if(item.kind==='rest')return $('show-rest').checked;
   if(item.kind==='diesel')return $('show-diesel').checked;
@@ -141,18 +141,18 @@ function classifyFacility(tags){
 function parseFacilityElements(elements){
   const found=[];
   for(const n of elements){const tags=n.tags||{},kind=classifyFacility(tags);
-    if(!kind||kind==='scale')continue;
+    if(!kind||(kind==='scale'&&!['yes','public'].includes(tags.access)))continue;
     const coord=[n.lon??n.center?.lon,n.lat??n.center?.lat];
     if(!coord.every(Number.isFinite))continue;
     const region=regionAt(coord);if(regionFeatures.length&&!region)continue;
     const p=project(coord);if(p.off>2500||p.along<progress-150||p.along>routeLength+100)continue;
     const name=tags['name:en']||tags.name||tags.brand||facilityKinds[kind];
     const zone=null; // Open-Meteo supplies the facility's actual time zone when its forecast loads.
-    found.push({name,en:name,coord,kind,commercialDiesel:kind==='diesel',authority:['weigh','inspection'].includes(kind)?'government':kind==='scale'?'commercial':null,at:p.along,off:p.off,country:region?.country,zone,osmType:n.type,osmId:n.id,accessNote:'Near-route facility; verify travel direction and access.'});
+    found.push({name,en:name,coord,kind,commercialDiesel:kind==='diesel',authority:['weigh','inspection'].includes(kind)?'government':kind==='scale'?'commercial':null,access:kind==='scale'?'public':null,at:p.along,off:p.off,country:region?.country,zone,osmType:n.type,osmId:n.id,accessNote:'Near-route facility; verify travel direction and access.'});
   }return found;
 }
 function mergeFacilities(items){
-  for(const item of items){if(item.kind==='scale')continue;
+  for(const item of items){
     const duplicate=roadFacilities.some(f=>(f.osmType===item.osmType&&f.osmId===item.osmId)||(f.kind===item.kind&&hav(f.coord,item.coord)<200));
     if(!duplicate)roadFacilities.push(item)}
   roadFacilities.sort((a,b)=>a.at-b.at);rebuildRoadTargets();render();drawRoute();
@@ -191,10 +191,11 @@ async function scanFacilities(token,revision=routeRevision){
   const scan=++facilityLoadRevision,current=()=>token===session&&revision===routeRevision&&scan===facilityLoadRevision&&!isDemo;
   const chunks=discoveryChunks(coords);if(!chunks.length)return;facilityScanBusy=true;facilityScanFailed=0;updateTripInspectionCount();
   try{const catalog=window.RAHYAR_FACILITY_CATALOG||await (window.loadFacilityCatalog?window.loadFacilityCatalog():getJSON('facility-catalog.json?v=15'));if(!current())return;facilityCatalogLoaded=true;const entries=[];
-    for(const f of catalog.facilities||[]){if(f.kind==='scale')continue;
+    for(const f of catalog.facilities||[]){if(f.kind==='scale'&&f.access!=='public')continue;
       const p=project(f.coord);
       if(p.off<2500&&p.along>=progress-150&&p.along<=routeLength)entries.push({...f,en:f.name,at:p.along,off:p.off,osmType:f.sourceType||'bts',osmId:f.sourceId})}
     mergeFacilities(entries);
+    window.RahyarSharedPlaces?.onRoute();
   }catch(error){facilityScanFailed++;console.warn('Facility inventory failed',error);}
 $('retry-facilities').hidden=true;let complete=0,consecutiveFailures=0;
   for(const chunk of chunks){if(!current())return;

@@ -69,7 +69,7 @@ function flashSpeedWarning(level,message){
   $('hud-announcement').textContent=message;
 }
 function updateDrivingHud(){
-  refreshFocusSummary(true);updateCockpitMapState();updateStationWarning();
+  refreshFocusSummary(true);updateCockpitMapState();updateStationWarning();globalThis.RahyarPlaceGraphics?.update();
   if(!$('hud-car-speed'))return;
   const fresh=isDemo||(watch!==null&&gpsTime&&Date.now()-gpsTime<15000),accurate=isDemo||(lastAccuracyMeters!==null&&lastAccuracyMeters<=35),context=speedContext();
   const current=fresh&&accurate?context.current:null,next=fresh&&accurate?context.next:null;
