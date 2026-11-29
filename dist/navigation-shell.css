@@ -203,9 +203,11 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .seelane-place-figure svg{width:100%;height:100%;overflow:visible}
 .seelane-wave{transform-origin:47px 40px;animation:seelane-wave .8s ease-in-out 3 alternate}
 @keyframes seelane-wave{50%{transform:rotate(-16deg)}}
-.seelane-exit-diagram{flex:none;width:51px;align-self:center}
-.seelane-exit-diagram.left{transform:scaleX(-1)}
 @media(prefers-reduced-motion:reduce){.seelane-wave{animation:none}}
 .seelane-inline-exit{font-size:1.25em;font-weight:900;line-height:1;color:#fff;white-space:nowrap}
-@media(max-width:500px){.seelane-exit-diagram{display:none}}
-.seelane-exit-diagram{position:absolute;inset-inline-start:100%;margin-inline-start:8px;padding:4px;background:#07543f;border-radius:8px}
+
+.seelane-junction-preview{position:absolute;top:calc(100% + 8px);inset-inline-start:0;width:min(100%,360px);height:var(--junction-height,130px);overflow:hidden;border:1px solid #9fc5b9;border-radius:13px;background:#315654;box-shadow:0 4px 14px #061c2a60;pointer-events:none}
+.seelane-junction-art,.seelane-junction-art svg{width:100%;height:100%;display:block}
+.seelane-junction-sign{position:absolute;top:7px;inset-inline-end:7px;z-index:1;display:grid;max-width:66%;gap:2px;padding:5px 8px;background:#063f36;color:white;border:1px solid #c9eee4;border-radius:6px;line-height:1.14}
+.seelane-junction-sign strong{font-size:clamp(14px,2.1vw,21px);font-weight:900}
+.seelane-junction-sign span{font-size:clamp(11px,1.4vw,15px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

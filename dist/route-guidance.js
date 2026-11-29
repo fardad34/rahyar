@@ -66,7 +66,7 @@ function buildRouteManeuvers(route) {
         if (routeRoads.at(-1)?.road !== road) routeRoads.push({at: distance, road});
       }
       if (type && !(type === 'arrive' && index < legs.length - 1) && !['depart', 'notification', 'new name'].includes(type)) {
-        maneuvers.push({speech:{type,exit:step.exits?.replace(/;/g,' / '),roundaboutExit:step.maneuver.exit,road:routeRoadLabel(step)},at: distance, instruction: maneuverInstruction(step, previousRoad), symbol: maneuverSymbol(step.maneuver), direction: step.maneuver.modifier?.includes('left') ? 'left' : step.maneuver.modifier?.includes('right') ? 'right' : null});
+        maneuvers.push({destinations:step.destinations?.replace(/;/g,' / '),speech:{type,modifier:step.maneuver.modifier,exit:step.exits?.replace(/;/g,' / '),roundaboutExit:step.maneuver.exit,road:routeRoadLabel(step)},at: distance, instruction: maneuverInstruction(step, previousRoad), symbol: maneuverSymbol(step.maneuver), direction: step.maneuver.modifier?.includes('left') ? 'left' : step.maneuver.modifier?.includes('right') ? 'right' : null});
       }
       if (step.distance > 0) previousRoad = step;
       distance += Number.isFinite(step.distance) ? step.distance : 0;
