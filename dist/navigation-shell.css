@@ -189,4 +189,4 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .navigation-redesign .nav-full-details .region-boundary{padding-inline-start:10px}
 .navigation-redesign .nav-full-details .region-road-km{margin:6px 0 0}
 .navigation-redesign .nav-full-details .region-road-km strong{display:block;font-size:16px}
-#nav-shell #nav-trip-meta{color:#fff;font-weight:750;font-size:clamp(14px,1.65vw,17px);line-height:1.2}
+#nav-shell #nav-trip-meta{color:#fff!important;font-weight:750;font-size:clamp(15px,1.65vw,17px)!important;line-height:1.2!important}
