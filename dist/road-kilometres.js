@@ -1,0 +1,107 @@
+'use strict';
+
+const kilometreSources={
+ 'CA-SK':{name:'Saskatchewan Highway Official',url:'https://services3.arcgis.com/zcv98lgAl8xQ04cW/arcgis/rest/services/HIGHWAY_OFFICIAL/FeatureServer/0',fields:'RTNUMBER1,KM_FROM,KM_TO,ROADNAME',ref:'RTNUMBER1',section:'ROADNAME',hideSection:true,from:'KM_FROM',to:'KM_TO'},
+ 'CA-MB':{name:'Manitoba Highway Inventory 2018',url:'https://services.arcgis.com/mMUesHYPkXjaFGfS/arcgis/rest/services/Manitoba_Highway_Inventory_2018_1/FeatureServer/0',fields:'ROAD_NO,START_KM,END_KM,CS_KEY',ref:'ROAD_NO',from:'START_KM',to:'END_KM',section:'CS_KEY'},
+ 'CA-BC':{name:'BC Landmark Kilometre Inventory',url:'/api/bc-road-kilometres',proxy:true,fields:'HIGHWAY_NUMBER,LKI_SEGMENT_LENGTH,LKI_SEGMENT_NAME,LKI_SEGMENT_DIRECTION',ref:'HIGHWAY_NUMBER',to:'LKI_SEGMENT_LENGTH',section:'LKI_SEGMENT_NAME',direction:'LKI_SEGMENT_DIRECTION'},
+ 'CA-AB':{name:'Alberta Provincial Highway LRS',url:'https://services3.arcgis.com/mSGO1HzZze9kkZcj/arcgis/rest/services/km_index/FeatureServer/0',fields:'ROAD_NAME,CONTROL_SECTION_NUMBER,Measure,LABEL_AND_OFFSET',ref:'ROAD_NAME',section:'CONTROL_SECTION_NUMBER',point:true},
+ 'CA-ON':{name:'Ontario MTO LHRS',url:'https://services.arcgis.com/6iGx1Dq91oKtcE7x/arcgis/rest/services/LHRS_Routes_Public_Facing/FeatureServer/0',fields:'HWY',ref:'HWY',measured:true},
+ 'CA-QB':{name:'Québec MTMD · Repère kilométrique',url:'https://ws.mapserver.transports.gouv.qc.ca/swtq',point:true,wfs:true}
+};
+const kilometreCache=new Map();
+const roadNumber=value=>String(value??'').trim().match(/^(?:(?:ON|QC|MB|SK|AB|BC|PTH|Hwy|Highway|Autoroute|Route)[ -]?)?0*(\d{1,4}[A-Z]?)$/i)?.[1]?.toUpperCase()||'';
+function liveRoadNumbers(){
+ const road=routeRoads.findLast(segment=>segment.at<=progress)?.road||'';
+ return [...new Set(road.split(/[·;/]/).map(roadNumber).filter(Boolean))];
+}
+function kilometreBox([lon,lat],radius){
+ const x=radius/Math.max(.2,Math.cos(lat*Math.PI/180));
+ return [lon-x,lat-radius,lon+x,lat+radius].map(value=>+value.toFixed(6));
+}
+async function fetchRoadKilometres(source,coord,refs){
+ const box=kilometreBox(coord,source.wfs ? .065 : .022);
+ if(source.wfs){
+  const query=new URLSearchParams({service:'wfs',version:'2.0.0',request:'GetFeature',typename:'ms:repere_km',srsname:'EPSG:4326',outputformat:'geojson',bbox:[box[1],box[0],box[3],box[2],'EPSG:4326'].join(','),count:'500'});
+  const data=await getJSON(source.url+'?'+query,{},9000);
+  return data.features?.map(f=>({ref:roadNumber(f.properties.norte),coord:f.geometry.coordinates,km:f.properties.affichnb,direction:f.properties.direction}))||[];
+ }
+ const query=new URLSearchParams({f:'json',where:source.measured?source.ref+' IN ('+refs.map(ref=>"'"+ref+"'").join(',')+')':'1=1',outFields:source.fields,outSR:'4326',resultRecordCount:source.point?'1500':'150'});
+ if(source.measured)query.set('returnM','true');
+ else for(const [key,value] of Object.entries({geometry:box.join(','),geometryType:'esriGeometryEnvelope',inSR:'4326'}))query.set(key,value);
+ const response=await getJSON(source.url+(source.proxy?'?':'/query?')+query,{},12000);
+ if(response.error||!Array.isArray(response.features))throw Error('Road kilometre inventory unavailable');
+ return response.features.flatMap(({attributes:a,geometry:g})=>{
+  const ref=roadNumber(a[source.ref]),section=source.section?a[source.section]:null;
+  if(!ref||!g)return [];
+  if(source.point)return [{ref,section,coord:[g.x,g.y],km:a.Measure,direction:a.LABEL_AND_OFFSET}];
+  if(!g.paths?.length)return [];
+  return [{ref,section,paths:g.paths,from:source.from?a[source.from]:0,to:a[source.to],direction:source.direction?a[source.direction]:null}];
+ });
+}
+function roadLineMeasure(record,coord,measured){
+ const k=Math.cos(coord[1]*Math.PI/180);
+ let best=null,along=0;
+ for(const line of record.paths)for(let i=1;i<line.length;i++){
+  const a=line[i-1],b=line[i],length=hav(a,b);
+  const x=(b[0]-a[0])*k,y=b[1]-a[1],px=(coord[0]-a[0])*k,py=coord[1]-a[1];
+  const t=Math.max(0,Math.min(1,(px*x+py*y)/(x*x+y*y||1)));
+  const off=hav(coord,[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
+  if(off<(best?.off??Infinity))best={off,along:along+length*t,km:measured&&Number.isFinite(a[2])&&Number.isFinite(b[2])?a[2]+(b[2]-a[2])*t:null};
+  along+=length;
+ }
+ if(!best||best.off>75||along<=0)return null;
+ if(!measured&&Number.isFinite(record.from)&&Number.isFinite(record.to)){
+  if(Math.abs(Math.abs(record.to-record.from)*1000-along)>Math.max(250,along*.25))return null;
+  best.km=record.from+(record.to-record.from)*best.along/along;
+ }
+ return Number.isFinite(best.km)?best:null;
+}
+function pointRoadMeasure(points,coord){
+ const nearby=points.filter(p=>Number.isFinite(p.km)&&p.km>=0).map(p=>({...p,off:hav(p.coord,coord)})).sort((a,b)=>a.off-b.off);
+ if(nearby[0]?.off<=75)return nearby[0];
+ if(coords.length<2||guidanceOffRoute)return null;
+ const position=project(coord);
+ if(position.off>65)return null;
+ const anchors=nearby.filter(p=>p.off<18000).map(p=>({...p,...project(p.coord)})).filter(p=>p.off<=65);
+ let best=null;
+ for(const before of anchors.filter(p=>p.along<=position.along)){
+  for(const after of anchors.filter(p=>p.along>position.along)){
+   const span=after.along-before.along;
+   if(before.ref!==after.ref||before.section!==after.section||before.direction!==after.direction||span>22000||span<50||
+      Math.abs(Math.abs(after.km-before.km)*1000-span)>Math.max(150,span*.2))continue;
+   if(span<(best?.span??Infinity))best={...before,span,km:before.km+(after.km-before.km)*(position.along-before.along)/span};
+  }
+ }
+ return best;
+}
+function selectRoadMeasure(records,source,coord,refs){
+ const matches=records.filter(record=>!refs.length||refs.includes(record.ref));
+ if(source.point)return pointRoadMeasure(matches,coord);
+ let best=null;
+ for(const record of matches){
+  const found=roadLineMeasure(record,coord,source.measured);
+  if(found&&found.off<(best?.off??Infinity))best={...record,...found};
+ }
+ return best;
+}
+function refreshOfficialKilometre(badge,fallback){
+ if(!lastPos||watch===null||guidanceOffRoute)return;
+ const region=regionAt(lastPos)?.code,source=kilometreSources[region],refs=liveRoadNumbers();
+ if(!source||!refs.length)return;
+ const cell=lastPos.map(n=>Math.floor(n/.02)*.02+.01);
+ const key=region+':'+refs.join(',')+(source.measured?'':':'+cell.join(','));
+ let entry=kilometreCache.get(key);
+ if(!entry||Date.now()>entry.expiry){
+  if(kilometreCache.size>=24)kilometreCache.delete(kilometreCache.keys().next().value);
+  entry={expiry:Date.now()+1800000};
+  kilometreCache.set(key,entry);
+  const requested=entry;
+  fetchRoadKilometres(source,cell,refs).then(records=>{requested.records=records;}).catch(()=>{requested.expiry=Date.now()+45000;})
+   .finally(()=>{if(kilometreCache.get(key)===requested&&lastPos&&regionAt(lastPos)?.code===region)updateKilometreMarker(lastKilometreMarkers);});
+ }
+ if(!entry.records||fallback&&fallback.d<=30)return;
+ const measure=selectRoadMeasure(entry.records,source,lastPos,refs);
+ if(!measure||measure.km<0)return;
+ badge.textContent='≈ '+measure.km.toFixed(1)+' km'+(measure.section!=null&&!source.hideSection?' · '+measure.section:'');
+ badge.title=source.name+' · Highway '+measure.ref+(measure.section!=null?' · reference section '+measure.section:'')+' · approximate position';
+}

@@ -3,14 +3,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-test('station alerts use separate 20 km and 3 km stages and filter opposing traffic', () => {
+test('station alerts use 30, 10, 3 and 1 km stages and filter opposing traffic', () => {
   const context = vm.createContext({pointOnRoute:d=>[d,0],bearingBetween:()=>90,routeLength:50000});
   vm.runInContext(fs.readFileSync('dist/station-alerts.js','utf8'),context);
-  assert.equal(vm.runInContext("stationThreshold(20001,new Set())",context),0);
-  assert.equal(vm.runInContext("stationThreshold(20000,new Set())",context),20);
-  assert.equal(vm.runInContext("stationThreshold(8000,new Set([20]))",context),0);
-  assert.equal(vm.runInContext("stationThreshold(3000,new Set([20]))",context),3);
-  assert.equal(vm.runInContext("stationThreshold(3000,new Set([20,3]))",context),0);
+  assert.equal(vm.runInContext("stationThreshold(30001,new Set())",context),0);
+  assert.equal(vm.runInContext("stationThreshold(30000,new Set())",context),30);
+  assert.equal(vm.runInContext("stationThreshold(27000,new Set([30]))",context),0);
+  assert.equal(vm.runInContext("stationThreshold(10000,new Set([30]))",context),10);
+  assert.equal(vm.runInContext("stationThreshold(3000,new Set([30,10]))",context),3);
+  assert.equal(vm.runInContext("stationThreshold(1000,new Set([30,10,3]))",context),1);
+  assert.equal(vm.runInContext("stationThreshold(400,new Set([30,10,3,1]))",context),0);
   assert.equal(vm.runInContext("stationMatchesRoute({direction:'Highway 17 Eastbound',off:45,at:40000})",context),true);
   assert.equal(vm.runInContext("stationMatchesRoute({direction:'Highway 17 Westbound',off:45,at:40000})",context),false);
   assert.equal(vm.runInContext("stationMatchesRoute({direction:'Highway 17',off:45,at:40000})",context),false);

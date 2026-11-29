@@ -168,3 +168,17 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 #trip-journal-detail .journal-card button{margin:4px}
 .navigation-redesign .route-place-button{display:block;text-align:start;padding:0;background:none;border:0;width:100%;color:inherit}
 .navigation-redesign .route-place-button:focus-visible{outline:2px solid #85d1ff}
+
+#nav-return-to-vehicle:not([hidden]){position:fixed;z-index:13;inset-inline-end:14px;bottom:calc(var(--nav-sheet-height,112px) + 26px);width:auto;min-height:44px;padding:8px 14px;display:flex;align-items:center;gap:7px;background:#183b50;color:#fff}
+#nav-return-to-vehicle svg{width:20px;height:20px}
+#nav-shell #nav-weather-badge:not([hidden]){width:auto;min-width:0;max-width:100%;height:auto;min-height:30px;padding:4px 11px;border-radius:999px;flex-shrink:0;justify-content:flex-start}
+#nav-shell .nav-destination-info:has(#nav-weather-badge:not([hidden])){width:clamp(122px,29vw,270px)}
+#nav-shell #nav-weather-badge .nav-weather-caption{white-space:nowrap;min-width:0}
+#nav-shell #report-open{padding:3px}
+#nav-shell #report-open .nav-graphic-icon{width:88%;height:88%}
+#nav-audio-toggle[data-mode=warnings]{outline:2px solid #ffc743;outline-offset:-2px}
+#nav-audio-toggle[data-mode=muted]::after{content:'';position:absolute;width:65%;height:2px;background:#ffd2cb;rotate:-42deg}
+#nav-audio-toggle{position:relative}
+.nav-map-stage #navigation-map.nav-watchlist-background{visibility:visible!important;z-index:0;pointer-events:none!important}
+.nav-map-stage:has(#navigation-map.nav-watchlist-background) #map{z-index:3;background:#d9e5ec}
+#nav-shell .nav-weather-degrees{flex:none;font-weight:700}

@@ -48,3 +48,9 @@ from = "/api/shared-trip"
 to = "/.netlify/functions/shared-trip"
 status = 200
 force = true
+
+[[redirects]]
+from = "/api/bc-road-kilometres"
+to = "/.netlify/functions/bc-road-kilometres"
+status = 200
+force = true

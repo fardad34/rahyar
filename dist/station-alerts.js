@@ -58,16 +58,14 @@ function currentStationObservation(station) {
 }
 
 function stationThreshold(distance, stages) {
-  if (distance < 0) return 0;
-  if (distance <= 150 && stages.has(3) && !stages.has(0.15)) return 0.15;
-  if (distance <= 3000 && !stages.has(3)) return 3;
-  if (distance > 3000 && distance <= 20000 && !stages.has(20)) return 20;
-  return 0;
+  if(distance<0)return 0;
+  const stage=[1,3,10,30].find(km=>distance<=km*1000);
+  return stage&&!stages.has(stage)?stage:0;
 }
-
+let displayedStation=null;
 function updateStationWarning() {
   if (stationWarningSession !== session) {
-    stationWarnings.clear();
+    stationWarnings.clear();displayedStation=null;
     stationWarningSession = session;
     clearTimeout(stationNoticeTimer);
     $('station-warning-notice').replaceChildren();
@@ -75,6 +73,10 @@ function updateStationWarning() {
   if (watch === null || activeRouteVehicle !== 'truck' || isDemo || !coords.length ||
       guidanceOffRoute || !gpsTime || Date.now()-gpsTime > 15000 ||
       !Number.isFinite(lastAccuracyMeters) || lastAccuracyMeters > 50) return;
+  const notice = $('station-warning-notice');
+  if(displayedStation&&(displayedStation.revision!==routeRevision||progress>displayedStation.at+50)){
+    clearTimeout(stationNoticeTimer);notice.replaceChildren();displayedStation=null;
+  }
   const station = nextAlertStation();
   if (!station) return;
   const key = stationIdentity(station);
@@ -82,15 +84,12 @@ function updateStationWarning() {
   const stages = stationWarnings.get(key);
   const stage = stationThreshold(Math.max(0,station.at-progress),stages);
   if (!stage) return;
-  stages.add(stage);
-  if (stage === 3) stages.add(20);
+  for(const threshold of [1,3,10,30])if(threshold>=stage)stages.add(threshold);
+  displayedStation={at:station.at,revision:routeRevision};
   const observation = currentStationObservation(station);
   const status = observation && observation.status!=='unknown' ? 'Drivers report '+observation.status+'; not official' : 'Current status unknown';
-  const distance = stage===0.15 ? (usesMiles(currentCountry)?'500 ft':'150 m') : usesMiles(currentCountry) ? (stage === 20 ? '12.4 miles' : '1.9 miles') : stage+' km';
-  const message = stage === 20
-    ? 'Inspection station ahead: '+station.name+'. Review its status. Report it when you can see the sign.'
-    : (stage===0.15?'Inspection station here: ':'Inspection station approaching: ')+station.name+'. '+status+'. Follow posted signs.';
-  const notice = $('station-warning-notice');
+  const distance = usesMiles(currentCountry)?(stage/1.609344).toFixed(1)+' mi':stage+' km';
+  const message = 'Inspection station ahead: '+station.name+'. '+status+'. Follow posted signs.';
   const lamps=document.createElement('span');
   lamps.className='station-lamps';
   lamps.setAttribute('aria-hidden','true');
@@ -122,13 +121,15 @@ function updateStationWarning() {
       }catch(error){feedback.textContent=error.message;}
       finally{
         controls.forEach(control=>control.disabled=false);
-        if(notice.contains(actions))dismissStationWarning(notice);
+
       }
     };
     actions.append(button);
   }
   notice.replaceChildren(lamps,name,detail,actions,feedback);
-  dismissStationWarning(notice);
+  clearTimeout(stationNoticeTimer);
+  if(stage!==1)dismissStationWarning(notice);
+  if(typeof speedAlertBeep==='function')speedAlertBeep(3);
   if(typeof speakNavigationText==='function')speakNavigationText(message);
 }
 
@@ -137,7 +138,7 @@ function dismissStationWarning(notice){
   stationNoticeTimer=setTimeout(()=>{
     notice.dataset.leaving='true';
     stationNoticeTimer=setTimeout(()=>notice.replaceChildren(),350);
-  },12000);
+  },30000);
 }
 
 function nextAlertStation() {

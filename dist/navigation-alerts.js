@@ -12,6 +12,19 @@ let alertLanguage = 'en';
 let spokenAlerts = true;
 let navigationAudio = null;
 let navigationAlertVolume=.85,navigationAlertSound='chime',activeNavigationUtterance=null;
+let navigationWarningMuted=false;
+try{navigationWarningMuted=localStorage.getItem('rahyar.warningMuted')==='1';}catch{}
+function setNavigationWarningMuted(muted){
+ navigationWarningMuted=muted;
+ try{localStorage.setItem('rahyar.warningMuted',muted?'1':'0');}catch{}
+}
+function cycleNavigationAudio(){
+ if(navigationWarningMuted){
+  setNavigationWarningMuted(false);
+  setNavigationVoiceEnabled(true,true);
+ }else if(spokenAlerts)setNavigationVoiceEnabled(false);
+ else setNavigationWarningMuted(true);
+}
 const pendingNavigationCues=new Set();
 function setNavigationAlertVolume(value){const n=Number(value);navigationAlertVolume=Number.isFinite(n)?Math.max(0,Math.min(1,n)):.85;try{localStorage.setItem('rahyar.alertVolume',String(navigationAlertVolume));}catch{}}
 function setNavigationAlertSound(value){navigationAlertSound=['chime','bell','pulse'].includes(value)?value:'chime';try{localStorage.setItem('rahyar.alertSound',navigationAlertSound);}catch{}}
@@ -35,8 +48,8 @@ function announceSpeedStage(stage) {
   speedAlertBeep(4 - stage/100);
 }
 
-function speedAlertBeep(count) {
-  if (navigationAudio?.state !== 'running'||navigationAlertVolume<=0) return;
+function speedAlertBeep(count,preview=false) {
+  if ((!preview&&navigationWarningMuted)||navigationAudio?.state !== 'running'||navigationAlertVolume<=0) return;
   const now = navigationAudio.currentTime;
   for (let index = 0; index < count; index++) {
     const tone = navigationAudio.createOscillator();

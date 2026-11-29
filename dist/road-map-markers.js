@@ -124,8 +124,11 @@ function mappedMilestones(elements){
   return [{coord:[n.lon,n.lat],label:(value.endsWith('mi')?'':'km ')+value.replace(/\s*km$/,''),source:'OpenStreetMap milestone',ref:n.tags.ref||''}];
  });
 }
+let lastKilometreMarkers=[];
 function updateKilometreMarker(points){
+ lastKilometreMarkers=points;
  let badge=document.getElementById('nav-km-marker');if(!badge){badge=document.createElement('div');badge.id='nav-km-marker';badge.className='nav-km-marker';badge.hidden=true;document.getElementById('nav-shell')?.append(badge);}
  const current=lastPos&&points.map(p=>({...p,d:typeof hav==='function'?hav(lastPos,p.coord):Infinity})).filter(p=>p.d<=100).sort((a,b)=>a.d-b.d)[0];
- badge.hidden=!lastPos||watch===null;if(!current){badge.textContent='km —';badge.title='Road kilometre is unavailable: no nearby mapped milestone with a distance. Not trip distance.';}if(current){badge.textContent=current.label;badge.title=current.source+' · nearby mapped marker, not trip distance';}
+ badge.hidden=!lastPos||watch===null;if(!current){badge.textContent='km —';badge.title='Road kilometre unavailable for this road or position';}if(current){badge.textContent=current.label;badge.title=current.source+' · nearby mapped marker, not trip distance';}
+ if(typeof refreshOfficialKilometre==='function')refreshOfficialKilometre(badge,current);
 }

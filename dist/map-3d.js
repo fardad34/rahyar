@@ -21,24 +21,31 @@ function setRouteLineStyle(color,width){
  }
 }
 let watchlistMapPin;
-function showWatchlistPlace(place){
- if(!place?.coord||pickingMapPin)return;
- window.RahyarSheet?.setState('collapsed');
- pauseMapForGesture();
+let watchlistPlace;
+function renderWatchlistPlace(){
+ if(!watchlistPlace)return;
  watchlistMapPin?.remove();
  const label=document.createElement('span');
- label.textContent=place.name;
+ label.textContent=watchlistPlace.name;
+ const [lon,lat]=watchlistPlace.coord;
+ watchlistMapPin=L.popup({closeOnClick:false,closeButton:false}).setLatLng([lat,lon]).setContent(label).openOn(map);
+}
+function showWatchlistPlace(place){
+ if(!place?.coord||pickingMapPin||!map)return;
+ window.RahyarSheet?.setState('collapsed');
+ pauseMapForGesture();
+ watchlistPlace=place;
+ $('nav-return-to-vehicle').hidden=false;
+ // Keep vector navigation tiles and its camera at the vehicle while inspecting a distant place.
+ $('map').hidden=false;
+ $('navigation-map')?.classList.add('nav-watchlist-background');
+ map.invalidateSize({pan:false});
  const [lon,lat]=place.coord;
- if(navigationReady){
-  watchlistMapPin=new maplibregl.Popup({closeOnClick:false,closeButton:false}).setLngLat(place.coord).setDOMContent(label).addTo(navigationMap);
-  navigationMap.easeTo({center:place.coord,zoom:Math.max(11,navigationMap.getZoom()),padding:{top:0,bottom:0,left:0,right:0}});
- }else if(map){
-  watchlistMapPin=L.popup({closeOnClick:false,closeButton:false}).setLatLng([lat,lon]).setContent(label).openOn(map);
-  map.setView([lat,lon],Math.max(11,map.getZoom()));
- }
+ map.setView([lat,lon],Math.min(13,Math.max(10,map.getZoom())),{animate:false});
+ window.RahyarMapRecovery?.();
+ renderWatchlistPlace();
  resumeMapAfterGesture();
 }
-
 let navigationBasemapReady=false,navigationContextLost=false;
 let navigationBasemapSources=new Set();
 function pauseMainMapFollow(){
@@ -54,15 +61,24 @@ function pauseMapForGesture(){
 }
 function resumeMapAfterGesture(){
   clearTimeout(recenterTimer);
-  if(watch===null||isDemo||pickingMapPin)return;
+  if((watch===null&&!watchlistPlace)||isDemo||pickingMapPin)return;
   const trip=session;
   recenterTimer=setTimeout(()=>{
-    if(trip===session&&watch!==null&&!pickingMapPin&&lastPos)recenterOnVehicle();
+    if(trip===session&&!pickingMapPin&&(watchlistPlace||watch!==null&&lastPos))recenterOnVehicle();
   },7000);
 }
 function recenterOnVehicle(){
   clearTimeout(recenterTimer);
-  watchlistMapPin?.remove();watchlistMapPin=null;
+  watchlistMapPin?.remove();watchlistMapPin=null;watchlistPlace=null;
+  const returnControl=$('nav-return-to-vehicle');
+  if(returnControl)returnControl.hidden=true;
+  $('navigation-map')?.classList.remove('nav-watchlist-background');
+  if(navigationReady)$('map').hidden=true;
+  if(typeof recoverNavigationAfterWake==='function')recoverNavigationAfterWake();
+  window.RahyarMapRecovery?.(true);
+  navigationMap?.resize();map?.invalidateSize({pan:false});
+  if(typeof drawPosition==='function'&&(lastPos||navigationLastPosition))drawPosition(lastPos||navigationLastPosition);
+  navigationMap?.triggerRepaint?.();
   cockpitMapFollow=true;
   mainMapBrowsing=false;
   if(document.body.classList.contains('driving')){
@@ -160,7 +176,7 @@ function showRasterMapFallback(reason){
   const host=$('navigation-map');
   if(host){host.hidden=false;host.classList.remove('ready');host.style.visibility='hidden';host.style.pointerEvents='none';}
   $('map').hidden=false;$('map-dimension').disabled=!navigationMap;
-  if(map&&navigationMap){const center=navigationMap.getCenter();map.setView([center.lat,center.lng],Math.min(19,navigationMap.getZoom()),{animate:false});}
+  if(map&&navigationMap&&!watchlistPlace){const center=navigationMap.getCenter();map.setView([center.lat,center.lng],Math.min(19,navigationMap.getZoom()),{animate:false});}
   $('map-render-status').textContent=reason;
   map?.invalidateSize({pan:false});
   if(coords.length)drawRoute();if(lastPos)drawPosition(lastPos);
@@ -187,7 +203,7 @@ function completeNavigationBasemap(event){
     showRasterMapFallback('2D map · restoring route layers');return;
   }
   host.hidden=false;host.classList.add('ready');host.style.visibility='visible';host.style.pointerEvents='auto';
-  $('map').hidden=true;$('map-dimension').disabled=false;
+  $('map').hidden=!watchlistPlace;$('map-dimension').disabled=false;
   $('map-render-status').textContent=navigationSatellite?'Satellite · Esri World Imagery':'3D · OpenFreeMap / OpenStreetMap';
   navigationRouteRevision='';syncNavigationData();navigationMap.resize();
   const position=navigationLastPosition||lastPos||(coords.length?pointOnRoute(progress):null);

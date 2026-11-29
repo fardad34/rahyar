@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const nodes=new Map();const $=id=>{if(!nodes.has(id))nodes.set(id,{checked:true,textContent:'',setAttribute(){},after(){}});return nodes.get(id)};
-const c={$};vm.createContext(c);vm.runInContext(fs.readFileSync('dist/fuel-filters.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/road-context.js','utf8'),c);
+const nodes=new Map();const $=id=>{if(!nodes.has(id))nodes.set(id,{checked:true,textContent:'',setAttribute(){},after(){},classList:{remove(){}}});return nodes.get(id)};
+const c={$,window:{},map:null};vm.createContext(c);vm.runInContext(fs.readFileSync('dist/fuel-filters.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/road-context.js','utf8'),c);
 for(const [name,key]of [['Petro-Pass Regina','petro-pass'],['Flying J Travel Center','flying-j'],['Pilot','pilot'],['Esso Cardlock','esso'],['BVD','bvd'],['Petro Stopping Center','ta-petro'],["Love’s Travel Stop",'loves']]){c.item={name,kind:'diesel'};assert.equal(vm.runInContext('fuelBrandKey(item)',c),key);$('brand-'+key).checked=false;assert.equal(vm.runInContext('facilityVisible(item)',c),false);$('brand-'+key).checked=true;assert.equal(vm.runInContext('facilityVisible(item)',c),true)}
 c.item={kind:'scale'};assert.equal(vm.runInContext('facilityVisible(item)',c),false,'Private scales always excluded');
 const jumps=[],data={};Object.assign(c,{document:{body:{classList:{contains:name=>name==='driving'}}},coords:[[0,0],[1,1]],targets:[{name:'Gov',kind:'weigh',authority:'government',coord:[.2,.2]},{name:'Scale',kind:'scale',coord:[.3,.3]}],isDemo:false,mapHeadingUp:true,mapDisplayHeading:87,gpsTravelHeading:90,cockpitMapFollow:true,session:1,routeRevision:1});

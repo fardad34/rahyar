@@ -72,11 +72,18 @@ function setupNavigationWeather(dialog,badge){
  function render(){
   badge.hidden=!location;
   if(!location)return;
-  const place=weather?.name||currentRegion?.name||'Your location';
-  const degrees=Number.isFinite(weather?.temp)?formatTemperature(weather.temp):'—';
-  badge.querySelector('.nav-weather-caption').textContent=degrees+' · '+place;
-  badge.setAttribute('aria-label','Open live weather map for '+place);
-  locationButton.title='Center on '+place;
+  const city=focusRows.find(row=>row.weather.parentNode?.classList.contains('focus-city'))?.city;
+  const arrival=city&&arrivalFor(city);
+  const forecast=arrival&&forecastAt(forecastCache.get(forecastKey(city))?.data,arrival);
+  if(city&&arrival)ensureWeather(city,arrival);
+  const place=city?.en||city?.name||weather?.name||currentRegion?.name||'Your location';
+  const temp=city?forecast?.temp:weather?.temp;
+  const degrees=Number.isFinite(temp)?formatTemperature(temp):'—';
+  badge.querySelector('.nav-weather-caption').textContent=place;
+  badge.querySelector('.nav-weather-degrees').textContent=degrees;
+  badge.title=place+' · '+degrees;
+  badge.setAttribute('aria-label','Open live weather map · '+place+' '+degrees);
+  locationButton.title='Center on your GPS position';
  }
  async function refresh(){
   if(!lastPos||isDemo){location=null;weather=null;render();return;}
