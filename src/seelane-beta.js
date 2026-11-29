@@ -11,6 +11,7 @@ async function initialize(){
  const {data}=await client.auth.getSession();
  if(data.session){
   $('beta-email').value=data.session.user.email||'';
+  try{localStorage.removeItem('seelane.betaEmailRedirect');}catch{}
   message('Signed in. Enter your invitation code, then activate.');
   await manage('list',{},true);
  }
@@ -43,7 +44,9 @@ $('beta-form').onsubmit=async event=>{
  if(!client){message('Sign-in service unavailable.');return;}
  try{
   if(event.submitter?.value==='email'){
-   const {error}=await client.auth.signInWithOtp({email:$('beta-email').value.trim(),options:{emailRedirectTo:new URL('/beta.html',location.origin).href}});
+   const email=$('beta-email').value.trim();
+   try{localStorage.setItem('seelane.betaEmailRedirect',JSON.stringify({email,expires:Date.now()+1800000}));}catch{}
+   const {error}=await client.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin}});
    if(error)throw error;
    message('Open the sign-in link in the same browser and enter the invitation code there.');return;
   }

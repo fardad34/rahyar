@@ -110,7 +110,7 @@
   }
   const voiceControl=button('voice','Navigation sound',()=>{cycleNavigationAudio();refreshAudioControl();});voiceControl.id='nav-audio-toggle';const dimension=button('cube','Switch 2D or 3D map',()=>{ $('map-dimension').click(); });dimension.id='nav-dimension-toggle';const zoomGroup=node('div','nav-zoom-group');for(const [name,label,change]of [['plus','Zoom in',1],['minus','Zoom out',-1]])zoomGroup.append(button(name,label,()=>{if(navigationReady&&!watchlistPlace)navigationMap.easeTo({zoom:navigationMap.getZoom()+change,duration:200});else if(map)map.setZoom(map.getZoom()+change);}));dimension.hidden=true;rail.append(button('layers','Map layers',()=>layersDialog.showModal()),button('locate','Recenter on vehicle',()=>{recoverGpsOnRecenter();recenterOnVehicle();}),zoomGroup);
   const rightRail=node('nav','nav-right-controls');rightRail.setAttribute('aria-label','Navigation controls');const alternatives=button('route','Route alternatives',()=>{sheet.setState('full');$('route-choices').scrollIntoView({block:'nearest'});});rightRail.append(searchToggle,voiceControl);shell.append(rightRail);
-  rightRail.append(...rail.children);rail.hidden=true;
+  rightRail.append(...rail.children,alternatives);rail.hidden=true;
   const report=$('report-open');report.innerHTML=icon('report');report.className='nav-icon nav-report';report.setAttribute('aria-label','Report road condition');rightRail.append(report);shell.append(rail);
   for(const el of document.querySelectorAll('[data-report]')){const kind=el.dataset.report;el.innerHTML=icon(kind==='weigh'?'weigh':kind);el.setAttribute('aria-label',({police:'Police',closed:'Road closed',construction:'Construction',weigh:'Weigh station open or closed'})[kind]);el.title=el.getAttribute('aria-label');}
   const returnVehicle=button('locate','Return to vehicle',()=>recenterOnVehicle());
@@ -164,7 +164,7 @@
     vehicle.dataset.vehicle=selected;
     vehicle.innerHTML='<img class="vehicle-graphic" src="navigation-icons/'+(selected==='truck'?'truck':'car')+'-side-3d.svg" alt=""><span>'+(selected==='truck'?'Truck':'Car')+'</span>';
    }
-   dimension.setAttribute('aria-pressed',String(navigationPitch));dimension.innerHTML='<span class="nav-dimension-label">'+(navigationPitch?'3D':'2D')+'</span>';alternatives.disabled=!valid;
+   dimension.setAttribute('aria-pressed',String(navigationPitch));dimension.innerHTML='<span class="nav-dimension-label">'+(navigationPitch?'3D':'2D')+'</span>';alternatives.hidden=!valid||routeChoices.length<2;
    if(vehicleDialog.open)vehicleStatus.textContent=vehiclePicker.disabled?'Pause the trip to change the vehicle.':'';
    refreshWeather();
    mapFallback.hidden=!navigationMap||!navigationFailed;retryMap.disabled=navigationContextLost;

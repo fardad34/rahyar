@@ -208,3 +208,4 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 @media(prefers-reduced-motion:reduce){.seelane-wave{animation:none}}
 .seelane-inline-exit{font-size:1.25em;font-weight:900;line-height:1;color:#fff;white-space:nowrap}
 @media(max-width:500px){.seelane-exit-diagram{display:none}}
+.seelane-exit-diagram{position:absolute;inset-inline-start:100%;margin-inline-start:8px;padding:4px;background:#07543f;border-radius:8px}

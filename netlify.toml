@@ -74,3 +74,11 @@ path = "/api/route"
 [[edge_functions]]
 function = "seelane-beta"
 path = "/.netlify/functions/route"
+
+[[edge_functions]]
+function = "seelane-beta"
+path = "/road-test"
+
+[[edge_functions]]
+function = "seelane-beta"
+path = "/index"
