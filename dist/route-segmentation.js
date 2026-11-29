@@ -1,4 +1,9 @@
 'use strict';
+
+function lastRouteStepIndex(steps,matches){
+ for(let i=steps.length-1;i>=0;i--)if(matches(steps[i]))return i;
+ return -1;
+}
 // Public-provider distance limits are handled without substituting car geometry.
 // Candidate split points come from the existing city catalog; every traversed
 // section, including any snapped join, must be returned by the vehicle router.
@@ -53,7 +58,7 @@ async function requestSegmentedVehicleRoute(points,requestSingle,{canadaOnly=fal
     for(const part of parts)await append(part,steps);
     // Intermediate split arrivals/departures are not destinations. Keep only
     // the first departure and last arrival for each originally requested leg.
-    const lastArrival=steps.findLastIndex(s=>s.maneuver?.type==='arrive');
+    const lastArrival=lastRouteStepIndex(steps,s=>s.maneuver?.type==='arrive');
     originalLegs.push({distance:totalDistance-beforeDistance,duration:totalDuration-beforeDuration,steps:steps.map((step,index)=>((step.maneuver?.type==='arrive'&&index!==lastArrival)||(step.maneuver?.type==='depart'&&index!==0))?{...step,maneuver:{...step.maneuver,type:'notification'}}:step)});
   }
   const primary={distance:totalDistance,duration:totalDuration,geometry:{type:'LineString',coordinates:geometry},legs:originalLegs,segmented:true,segmentCount:pieces.length};
@@ -100,7 +105,7 @@ async function bypassArtificialStops(parts,request){
    const prefix=fromSteps(left.slice(0,cutL)),suffix=fromSteps(right.slice(cutR));
    // Merge steps/geometry without routing through the arbitrary split city again.
    const mergedSteps=[...(prefix?stepsOf(prefix):[]),...stepsOf(bridge),...(suffix?stepsOf(suffix):[])].map((step,index)=>index>0&&step.maneuver?.type==='depart'?{...step,maneuver:{...step.maneuver,type:'notification'}}:step);
-   const lastArrival=(result[i+1].legs||[]).flatMap(l=>l.steps||[]).findLast(s=>s.maneuver?.type==='arrive');if(lastArrival)mergedSteps.push(lastArrival);
+   const lastArrival=(result[i+1].legs||[]).flatMap(l=>l.steps||[]).reverse().find(s=>s.maneuver?.type==='arrive');if(lastArrival)mergedSteps.push(lastArrival);
    const merged=fromSteps(mergedSteps);
    if(merged){result.splice(i,2,merged);i--;}
   }catch(error){if(error.code==='SegmentBudgetExceeded'||error.name==='AbortError')throw error;/* Keep connected vehicle-routed sections if refinement is unavailable. */}
@@ -120,7 +125,7 @@ function joinVehicleSections(pieces,legCount){
   legs[leg].distance+=route.distance;legs[leg].duration+=route.duration;
   legs[leg].steps.push(...(route.legs||[]).flatMap(l=>l.steps||[]));
  }
- for(const leg of legs){const end=leg.steps.findLastIndex(s=>s.maneuver?.type==='arrive');leg.steps=leg.steps.map((s,i)=>((s.maneuver?.type==='depart'&&i!==0)||(s.maneuver?.type==='arrive'&&i!==end))?{...s,maneuver:{...s.maneuver,type:'notification'}}:s);}
+ for(const leg of legs){const end=lastRouteStepIndex(leg.steps,s=>s.maneuver?.type==='arrive');leg.steps=leg.steps.map((s,i)=>((s.maneuver?.type==='depart'&&i!==0)||(s.maneuver?.type==='arrive'&&i!==end))?{...s,maneuver:{...s.maneuver,type:'notification'}}:s);}
  return {geometry:{type:'LineString',coordinates},legs,distance:legs.reduce((n,l)=>n+l.distance,0),duration:legs.reduce((n,l)=>n+l.duration,0),segmented:true,segmentCount:pieces.length};
 }
 
@@ -130,7 +135,7 @@ function replaceProviderSection(base,section,alternative){
  const sectionSteps=(section?.legs||[]).flatMap(l=>l.steps||[]).filter(s=>s.distance>0);
  const steps=(base.legs||[]).flatMap(l=>l.steps||[]);
  if(!sectionSteps.length||sectionSteps.some(s=>!s.geometry?.coordinates?.length))return null;
- const start=steps.findIndex(s=>s.geometry===sectionSteps[0].geometry),end=steps.findLastIndex(s=>s.geometry===sectionSteps.at(-1).geometry);
+ const start=steps.findIndex(s=>s.geometry===sectionSteps[0].geometry),end=lastRouteStepIndex(steps,s=>s.geometry===sectionSteps.at(-1).geometry);
  if(start<0||end<start)return null;
  const a=section.geometry.coordinates,b=alternative.geometry?.coordinates;if(!b?.length||hav(a[0],b[0])>.5||hav(a.at(-1),b.at(-1))>.5)return null;
  const fromSteps=list=>{const coordinates=[];for(const s of list){if(!s.geometry?.coordinates?.length)return null;for(const p of s.geometry.coordinates){if(!coordinates.length||hav(coordinates.at(-1),p)>.01)coordinates.push(p);}}return list.length?{geometry:{type:'LineString',coordinates},distance:list.reduce((n,s)=>n+(s.distance||0),0),duration:list.reduce((n,s)=>n+(s.duration||0),0),legs:[{steps:list}]}:null;};

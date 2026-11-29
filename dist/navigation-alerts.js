@@ -74,7 +74,7 @@ let navigationMediaRelease=null;
 function finishNavigationMedia(){const release=navigationMediaRelease;navigationMediaRelease=null;release?.();}
 function voiceLanguageCode(value){const code=String(value||'').trim().toLowerCase().replaceAll('_','-').split('-')[0];return ['fas','per'].includes(code)?'fa':code;}
 function voiceMatchesNavigationLanguage(voice,language){return voiceLanguageCode(voice.lang)===language || (language==='fa' && /^dariush(?:\s*\([^)]*\))?$/i.test(String(voice.name||'').trim()));}
-function navigationVoices(language=alertLanguage){return (window.speechSynthesis?.getVoices()||[]).filter(v=>voiceMatchesNavigationLanguage(v,language));}
+function navigationVoices(language=alertLanguage){return (window.speechSynthesis?.getVoices?.()||[]).filter(v=>voiceMatchesNavigationLanguage(v,language));}
 function holdNavigationMedia(revision){
  if(!navigationMediaRelease)navigationMediaRelease=window.RahyarMedia?.beginNavigationSpeech?.()||null;
  const radio=$('road-audio');if(radio&&!radio.paused&&navigationRadioOriginalVolume===null)navigationRadioOriginalVolume=radio.volume;
@@ -171,7 +171,7 @@ function initNavigationAlerts() {
   if(voices)voices.onchange=()=>{navigationVoiceName=voices.value;try{localStorage.setItem('rahyar.voiceName',navigationVoiceName);}catch{}refreshVoiceList();};
   if(volume){volume.value=navigationVoiceVolume;volume.oninput=()=>{navigationVoiceVolume=Number(volume.value);try{localStorage.setItem('rahyar.voiceVolume',String(navigationVoiceVolume));}catch{}};}
   if($('test-voice'))$('test-voice').onclick=()=>{refreshVoiceList();unlockNavigationAudio();window.speechSynthesis?.resume();speakNavigationText(spokenDirections[alertLanguage].enabled,true);};
-  window.speechSynthesis?.addEventListener('voiceschanged',refreshVoiceList);refreshVoiceList();
+  window.speechSynthesis?.addEventListener?.('voiceschanged',refreshVoiceList);refreshVoiceList();
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refreshVoiceList();if(spokenAlerts){window.speechSynthesis?.resume();unlockNavigationAudio();}}});
   document.addEventListener('click', () => {
     if (watch !== null && navigationAudio?.state !== 'running') unlockNavigationAudio();

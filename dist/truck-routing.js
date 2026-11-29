@@ -76,11 +76,12 @@ function initTruckProfileControls() {
     status.textContent = persistTruckProfile(profile)
       ? 'Truck profile saved on this device.'
       : 'Profile confirmed for this session. Browser storage is unavailable.';
-    if (startAfterSave) {
+    if (startAfterSave || $('app-settings')?.open) {
       $('truck-profile').open = false;
       closeAppDialog($('app-settings'));
-      start();
     }
+    if (startAfterSave) start();
+    else if (dest === null) $('query')?.focus();
   };
   $('truck-profile').addEventListener('input', () => { $('truck-save-status').textContent = ''; });
 }

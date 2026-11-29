@@ -11,7 +11,10 @@ const kilometreSources={
 const kilometreCache=new Map();
 const roadNumber=value=>String(value??'').trim().match(/^(?:(?:ON|QC|MB|SK|AB|BC|PTH|Hwy|Highway|Autoroute|Route)[ -]?)?0*(\d{1,4}[A-Z]?)$/i)?.[1]?.toUpperCase()||'';
 function liveRoadNumbers(){
- const road=routeRoads.findLast(segment=>segment.at<=progress)?.road||'';
+ let road='';
+ for(let i=routeRoads.length-1;i>=0;i--){
+  if(routeRoads[i].at<=progress){road=routeRoads[i].road;break;}
+ }
  return [...new Set(road.split(/[·;/]/).map(roadNumber).filter(Boolean))];
 }
 function kilometreBox([lon,lat],radius){

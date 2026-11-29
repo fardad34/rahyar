@@ -1071,6 +1071,10 @@ $('refresh-app').onclick=()=>window.location.reload();
 $('search-for-stop').onclick=()=>setPlaceSearchMode(placeSearchMode==='stop'?'destination':'stop');
 $('search-for-watch').onclick=()=>setPlaceSearchMode(placeSearchMode==='watch'?'destination':'watch');
 initSiteNotice(() => {
+  initTrailerPresets();
+  if (!restoreTruckProfile()) selectTrailerPreset('dry-van');
+  initAppSettings();
+  initTruckProfileControls();
   initMap();
   initNavigationMap();
   initMapPin();
@@ -1082,10 +1086,6 @@ initSiteNotice(() => {
   initDrivingHud();
   initScreenAwake();
   setScreenAwakeReason('app',true);
-  initTrailerPresets();
-  if (!restoreTruckProfile()) selectTrailerPreset('dry-van');
-  initAppSettings();
-  initTruckProfileControls();
   initVehicleChoice();
   initStartScreen();
 });
