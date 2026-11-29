@@ -28,7 +28,11 @@ async function fetchRoadKilometres(source,coord,refs){
  const query=new URLSearchParams({f:'json',where:source.measured?source.ref+' IN ('+refs.map(ref=>"'"+ref+"'").join(',')+')':'1=1',outFields:source.fields,outSR:'4326',resultRecordCount:source.point?'1500':'150'});
  if(source.measured)query.set('returnM','true');
  else for(const [key,value] of Object.entries({geometry:box.join(','),geometryType:'esriGeometryEnvelope',inSR:'4326'}))query.set(key,value);
- const response=await getJSON(source.url+(source.proxy?'?':'/query?')+query,{},12000);
+ let response;
+ if(source.proxy){
+  try{response=await getJSON(source.url+'?geometry='+encodeURIComponent(box.join(',')),{},9000);}
+  catch{response=await getJSON('/.netlify/functions/bc-road-kilometres?geometry='+encodeURIComponent(box.join(',')),{},9000);}
+ }else response=await getJSON(source.url+'/query?'+query,{},12000);
  if(response.error||!Array.isArray(response.features))throw Error('Road kilometre inventory unavailable');
  return response.features.flatMap(({attributes:a,geometry:g})=>{
   const ref=roadNumber(a[source.ref]),section=source.section?a[source.section]:null;
