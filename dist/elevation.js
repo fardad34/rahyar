@@ -1,6 +1,6 @@
 'use strict';
 (() => {
- const ahead=30000,spacing=350,threshold=6;
+ const ahead=30000,spacing=350,threshold=5;
  let data=null,pending=false,requestedAt=0,requestedRevision=-1,requestedFrom=-Infinity;
  let dialog,chart,readout,notice;
  const make=(tag,text)=>{const element=document.createElement(tag);if(text)element.textContent=text;return element;};
@@ -73,7 +73,7 @@
   add('text',{x:620,y:222,fill:'#e8f5ff','text-anchor':'end'},((end-progress)/1000).toFixed(1)+' km');
   const here=points.find(p=>p.at>=progress&&Number.isFinite(p.height));
   readout.textContent=here?'Estimated elevation near vehicle: '+Math.round(here.height)+' m':'Elevation unavailable at current position.';
-  chart.setAttribute('aria-label','Estimated elevation for the road ahead. Orange indicates grades of six percent or steeper.');
+  chart.setAttribute('aria-label','Estimated elevation for the road ahead. Orange indicates grades of five percent or steeper.');
  }
  function update(){
   if(!dialog&&!document.querySelector('.nav-roadside-alerts'))return;
