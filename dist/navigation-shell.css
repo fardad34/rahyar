@@ -246,3 +246,8 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .nav-map-credits summary span[aria-hidden]{font-size:17px}
 .nav-credit-panel{position:absolute;right:0;bottom:calc(100% + 5px);width:max-content;max-width:min(280px,86vw);max-height:25vh;overflow:auto;padding:10px 12px;background:#f5faf7;border-radius:8px;box-shadow:0 3px 14px #0005;font-size:12px;line-height:1.45;white-space:normal}
 .nav-credit-panel a{color:#0c5272;text-decoration:underline}
+
+.nav-map-credits summary{width:34px;min-height:34px;justify-content:center;padding:0;border-radius:50%}
+.nav-km-marker{padding:7px 12px;font-size:20px;font-weight:850;white-space:nowrap}
+.nav-km-marker strong{font-weight:900}
+@media(max-width:600px){.nav-km-marker{bottom:calc(var(--nav-sheet-height,112px) + 8px)}}

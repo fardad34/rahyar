@@ -34,3 +34,20 @@ test('Saskatchewan Highway 1 keeps its Manitoba reference even when a new trip s
  vm.runInContext('progress=0;routeRoads=[];updateProvinceReference(badge)',context);
  assert.equal(badge.textContent,before);
 });
+
+test('BC Highway 1 uses one fixed origin across directional segments',()=>{
+ const context=vm.createContext({hav:(a,b)=>Math.hypot((a[0]-b[0])*71500,(a[1]-b[1])*111000)});
+ vm.runInContext(fs.readFileSync('dist/road-kilometres.js','utf8'),context);
+ const result=vm.runInContext(`[
+  bcRouteKilometre({ref:'1',section:'0514'},0).km,
+  bcRouteKilometre({ref:'1',section:'0515'},14.506).km,
+  bcRouteKilometre({ref:'1',section:'1829'},45.612).km,
+  abHighwayOneOffsets.get(2),
+  abHighwayOneOffsets.get(22)
+ ]`,context);
+ assert.equal(result[0],result[1]);
+ assert(Math.abs(result[0]-12.709)<.00001);
+ assert(result[2]>850);
+ assert.equal(result[3],81.9);
+ assert(result[4]>480);
+});

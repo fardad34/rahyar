@@ -112,16 +112,15 @@
   const report=$('report-open');report.innerHTML=icon('report');report.className='nav-icon nav-report';report.setAttribute('aria-label','Report road condition');rightRail.append(report);shell.append(rail);
   // Keep the attribution independent of controls that disappear while driving.
   const credits=node('details','nav-map-credits');
-  credits.innerHTML='<summary aria-label="Map sources"><span class="nav-credit-short"></span> <span aria-hidden="true">ⓘ</span></summary><div class="nav-credit-panel"></div>';
+  credits.innerHTML='<summary aria-label="Map sources"><span aria-hidden="true">ⓘ</span></summary><div class="nav-credit-panel"></div>';
   shell.append(credits);
-  const creditSummary=credits.querySelector('summary'),creditShort=credits.querySelector('.nav-credit-short'),creditPanel=credits.querySelector('.nav-credit-panel');
+  const creditSummary=credits.querySelector('summary'),creditPanel=credits.querySelector('.nav-credit-panel');
   let creditSource='';
   function refreshCredits(){
    const km=$('nav-km-marker'),sheet=$('nav-trip-sheet');
    const edge=Math.max(14,km&&!km.hidden?innerHeight-km.getBoundingClientRect().top+6:0,
     innerWidth<=600&&sheet?innerHeight-sheet.getBoundingClientRect().top+5:0);
    shell.style.setProperty('--nav-credit-bottom',Math.ceil(edge)+'px');
-   creditShort.textContent=navigationSatellite?'© Esri · OSM':navigationReady&&!watchlistPlace?'© OSM · OpenFreeMap':'© OpenStreetMap';
    if(!credits.open)return;
    const native=navigationReady&&!watchlistPlace?document.querySelector('.maplibregl-ctrl-attrib-inner'):map?.attributionControl?.getContainer();
    const source=native?.innerHTML||'';

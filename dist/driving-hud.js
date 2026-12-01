@@ -107,5 +107,5 @@ function leaveCockpit(){stopCockpitLayout()}
 function initDrivingHud(){
   initFocusDashboard();
   $('focus-exit').onclick=exitDriving;$('preview-speed-alert').onclick=previewSpeedWarnings;$('retry-speed').onclick=()=>{loadSpeedAhead(true);refreshFacilities()};
-  setInterval(()=>{updateDrivingHud();if(watch!==null&&!isDemo){loadSpeedAhead();updateKilometreMarker(lastKilometreMarkers);}},2000);
+  setInterval(()=>{updateDrivingHud();if(watch!==null&&!isDemo)loadSpeedAhead();if(lastPos&&!isDemo)updateKilometreMarker(lastKilometreMarkers);},2000);
 }
