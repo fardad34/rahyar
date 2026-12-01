@@ -46,6 +46,14 @@ async function searchPlaces(){
       if(facilities.length){showCityResults(facilities);
         $('search-status').textContent=facilities.length+' inventory matches. Verify travel direction and signed entrance; operating status is separate.';
         return;}}
+    const matches=await lookupOnlinePlaces(q);
+    if(id!==requestId)return;
+    showCityResults(matches);
+    $('search-status').textContent=matches.length?'Check the address before selecting.':'No matching place found. Check the address or try a nearby street. Online search may be unavailable.';
+  }finally{if(id===requestId)$('search').disabled=false}
+}
+
+async function lookupOnlinePlaces(q){
     let matches=[];
     if(looksLikeAddress(q))try{const params=new URLSearchParams({SingleLine:q,f:'json',sourceCountry:Object.values(supportedGeocodingCountries).join(','),maxLocations:'6',outFields:'Match_addr,Addr_type,Country,City,Region,Postal,AddNum',forStorage:'false'});
       matches=parseAddressCandidates(await getJSON('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?'+params,{},12000),q)}catch{}
@@ -54,8 +62,5 @@ async function searchPlaces(){
       for(const code of Object.keys(supportedGeocodingCountries))params.append('countrycode',code);
       matches=parsePhotonPlaces(await getJSON('https://photon.komoot.io/api/?'+params,{},10000),q);
     }catch{}
-    if(id!==requestId)return;
-    showCityResults(matches);
-    $('search-status').textContent=matches.length?'Check the address before selecting.':'No matching place found. Check the address or try a nearby street. Online search may be unavailable.';
-  }finally{if(id===requestId)$('search').disabled=false}
+    return matches;
 }

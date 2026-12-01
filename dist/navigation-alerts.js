@@ -196,12 +196,13 @@ function announceNavigationCue(cue, next, remaining) {
   if(!spoken)pendingNavigationCues.delete(key);
 }
 
-function confirmTripArrival(location, timestamp) {
-  const distanceToEnd = routeLength - progress;
-  const nearDestination = Date.now()-timestamp <= 10000 && lastAccuracyMeters <= 30 &&
-    Number.isFinite(lastAccuracyMeters) && !routeBusy && dest && distanceToEnd <= 45 &&
-    hav(location,coords.at(-1)) <= 40 && hav(location,dest.coord) <= 85 &&
-    (!Number.isFinite(lastSpeedMps) || lastSpeedMps <= 6);
+function confirmTripArrival(location, timestamp, matchedProgress=progress) {
+  const distanceToEnd = routeLength - matchedProgress;
+  const radius = activeRouteVehicle === 'truck' ? 100 : 30;
+  const nearDestination = Number.isFinite(timestamp) && Date.now()-timestamp <= 10000 &&
+    Number.isFinite(lastAccuracyMeters) && lastAccuracyMeters <= 30 &&
+    (!routeBusy || routeBusy === 'detour-repair') && dest && coords.length &&
+    distanceToEnd <= radius + 30 && hav(location,dest.coord) <= radius;
   if (!nearDestination) {
     arrivalFixes = 0;
     lastArrivalFix = null;

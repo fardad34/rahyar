@@ -2,6 +2,9 @@
 // Backgrounding a tab is not an End Trip action. Never clear route/storage on visibility changes.
 (() => {
  const intentKey='rahyar.activeTripIntent',upgradeKey='rahyar.upgradeResume';
+ const endedKey='rahyar.tripEndedAt';
+ const ended=()=>{try{return !!localStorage.getItem(endedKey);}catch{return false;}};
+ window.rahyarMarkTripEnded=()=>{try{localStorage.setItem(endedKey,String(Date.now()));}catch{}};
  let intent=false,refreshing=false;
  try{const durable=localStorage.getItem(intentKey);intent=durable?durable==='active':sessionStorage.getItem(intentKey)==='active';}catch{try{intent=sessionStorage.getItem(intentKey)==='active';}catch{}}
  window.rahyarSetTripIntent=active=>{intent=active;try{sessionStorage.setItem(intentKey,active?'active':'inactive');}catch{}try{localStorage.setItem(intentKey,active?'active':'inactive');}catch{}};
@@ -16,6 +19,7 @@
  function restoreVisibleTrip(){
   if(document.visibilityState!=='visible')return;
   if(intent&&(watch!==null||coords.length>1))attachLiveWatch();
+  else if(!intent&&ended()&&typeof startFreeDrive==='function')startFreeDrive();
   navigationMap?.resize();map?.invalidateSize({pan:false});
   if(coords.length>1){
    window.RahyarMapRecovery?.(true);
@@ -37,6 +41,7 @@
  window.rahyarExitApp=async()=>{
   window.rahyarSetTripIntent(false);
   const journal=endTrip();
+  if(typeof stopFreeDrive==='function')stopFreeDrive();
   setScreenAwakeReason('focus',false);
   window.rahyarStopRoadMedia?.();
   window.rahyarStopOfflineTracking?.();
@@ -50,6 +55,11 @@
   if(resume){attachLiveWatch();if(typeof refreshRoadContext==='function')refreshRoadContext(session,routeRevision);if(typeof discoverCities==='function')discoverCities(session,routeRevision);if(typeof scanFacilities==='function')scanFacilities(session,routeRevision);message('Updated. Your active route is retained; reconnecting GPS.');}
  };
  if(coords.length>1)window.rahyarRestoreUpgradeSession();
+ if(typeof startFreeDrive==='function'&&!intent&&ended()){
+  startFreeDrive();
+  const observer=new MutationObserver(()=>{if(!document.body.classList.contains('notice-required')){observer.disconnect();if(!intent)startFreeDrive();}});
+  if(document.body.classList.contains('notice-required'))observer.observe(document.body,{attributes:true,attributeFilter:['class']});
+ }
  window.rahyarUpgradeApp=async()=>{
   if(refreshing)return;refreshing=true;
   try{

@@ -1,6 +1,6 @@
 'use strict';
 let regionFeatures=[],regionPromise=null,currentRegion=null,currentCountry='CA',borderCrossings=[],cityTargets=[],roadFacilities=[],facilityLoadRevision=0,facilityScanBusy=false,mapScaleControl=null,lastSpeedMps=null,lastAccuracyMeters=null,facilityScanFailed=0,facilityCatalogLoaded=false;
-const facilityKinds={weigh:'Weigh station',inspection:'Fixed inspection station',scale:'Public truck scale',truck:'Truck stop',rest:'Rest area',service:'Service area',diesel:'Commercial diesel / Cardlock'};
+const facilityKinds={brake:'Brake Check',weigh:'Weigh station',inspection:'Fixed inspection station',scale:'Public truck scale',truck:'Truck stop',rest:'Rest area',service:'Service area',diesel:'Commercial diesel / Cardlock'};
 function distanceUnit(){return usesMiles(currentCountry)?'mi':'km'}
 function roadDistance(meters){return Math.max(0,meters)/(usesMiles(currentCountry)?1609.344:1000)}
 function speedUnit(){return usesMiles(currentCountry)?'mph':'km/h'}
@@ -126,6 +126,7 @@ function isGovernmentFacility(f){return ['weigh','inspection'].includes(f.kind)&
 function classifyFacility(tags){
   if(['private','no'].includes(tags.access)||tags.disused==='yes'||tags.abandoned==='yes'||tags.railway)return null;
   const name=[tags.name,tags.operator,tags.brand].filter(Boolean).join(' '),government=/department of transportation|ministry of transportation|cvse|state police|highway patrol|motor carrier enforcement|transportation infrastructure/i.test(name)||tags.ownership==='government';
+  if(/\bbrake[ -]check\b|vérification des freins/i.test(tags.name||'')||tags.highway==='brake_check')return 'brake';
   if(/cat scale|petro.?pass|\bbvd\b|flying j|\bpilot\b|\besso\b/i.test(name)&&(['weighbridge','weigh_station','weight_station'].includes(tags.amenity)||tags.service==='weigh_station'))return 'scale';
   if(tags.highway==='weighstation'||['weigh_station','weight_station'].includes(tags.amenity)||tags.service==='weigh_station')return government?'weigh':'scale';
   if(tags.amenity==='weighbridge')return ['yes','designated'].includes(tags.hgv)||/truck|public|certified|cat scale/i.test(name)?'scale':null;
@@ -159,14 +160,14 @@ function mergeFacilities(items){
 }
 function facilityQuery(chunk){
   const points=chunk.flatMap(c=>[c[1].toFixed(5),c[0].toFixed(5)]).join(','),around='(around:3500,'+points+')';
-  const filters=['[highway~"^(rest_area|services|weighstation|truck_stop)$"]','[amenity~"^(weighbridge|weigh_station|weight_station|vehicle_inspection|truck_stop)$"]','[amenity=fuel][hgv~"^(yes|designated)$"]','[truck_stop=yes]','[highway=checkpoint][checkpoint~"^(police|inspection|vehicle_inspection)$"]','[barrier=checkpoint][checkpoint~"^(police|inspection|vehicle_inspection)$"]'];
+  const filters=['[highway=brake_check]','[name~"brake[ -]check|vérification des freins",i]','[highway~"^(rest_area|services|weighstation|truck_stop)$"]','[amenity~"^(weighbridge|weigh_station|weight_station|vehicle_inspection|truck_stop)$"]','[amenity=fuel][hgv~"^(yes|designated)$"]','[truck_stop=yes]','[highway=checkpoint][checkpoint~"^(police|inspection|vehicle_inspection)$"]','[barrier=checkpoint][checkpoint~"^(police|inspection|vehicle_inspection)$"]'];
   return '[out:json][timeout:20];('+filters.map(f=>'nwr'+f+around+';').join('')+');out center tags;';
 }
 async function fetchFacilityChunk(chunk){
   const signature=chunk.map(p=>p.map(v=>v.toFixed(5)).join(',')).join(';');
   let hash=2166136261;
   for(let i=0;i<signature.length;i++)hash=Math.imul(hash^signature.charCodeAt(i),16777619);
-  const key='rahyar-facilities-v12:'+(hash>>>0);
+  const key='rahyar-facilities-v13:'+(hash>>>0);
   let cached;try{cached=JSON.parse(localStorage.getItem(key)||'null')}catch{}
   if(cached&&Date.now()-cached.time<86400000&&Array.isArray(cached.elements))return cached.elements;
   const xs=chunk.map(p=>p[0]),ys=chunk.map(p=>p[1]),box=[Math.min(...xs)-.04,Math.min(...ys)-.03,Math.max(...xs)+.04,Math.max(...ys)+.03];
@@ -178,7 +179,8 @@ async function fetchFacilityChunk(chunk){
     try{localStorage.setItem(key,JSON.stringify({time:Date.now(),elements:result.elements}))}catch{}
     return result.elements;
   }
-  const results=await Promise.allSettled([getJSON('https://photon.komoot.io/api/?'+params,{},12000),getJSON('https://photon.komoot.io/api/?'+petroParams,{},12000)]);
+  const brakeParams=new URLSearchParams({bbox:box.join(','),limit:'20',lang:'en',q:'Brake Check'});
+  const results=await Promise.allSettled([params,petroParams,brakeParams].map(query=>getJSON('https://photon.komoot.io/api/?'+query,{},12000)));
   const usable=results.filter(r=>r.status==='fulfilled'&&Array.isArray(r.value.features));
   if(!usable.length)throw Error('Facility search unavailable');
   const json={features:usable.flatMap(r=>r.value.features)};

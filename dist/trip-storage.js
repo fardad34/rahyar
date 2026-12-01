@@ -50,7 +50,7 @@
  $('review-saved-route').onclick=()=>{
   if(!snapshot){$('offline-status').textContent='No saved route is available.';return;}
   draw();panel.open=true;$('offline-status').textContent='Review only: '+snapshot.destination.name+'. Vehicle: '+snapshot.vehicle+'. Saved truck profile: '+(snapshot.profile?JSON.stringify(snapshot.profile):'Passenger car')+'. Start a trip online to revalidate routing.';
-  if(watch===null){if(!dest||hav(dest.coord,snapshot.destination.coord)>5)setSearchedDestination(snapshot.destination,false);$('route-vehicle').value=snapshot.vehicle;$('route-vehicle').dispatchEvent(new Event('change'));if([...$('route-via').options].some(o=>o.value===snapshot.viaValue)){$('route-via').value=snapshot.viaValue;updateViaLabel();}previewAttempted=false;restorePreview();}
+  if(watch===null){if(!dest||hav(dest.coord,snapshot.destination.coord)>5)setSearchedDestination(snapshot.destination,false);$('route-vehicle').value=snapshot.vehicle;$('route-vehicle').dispatchEvent(new Event('change'));if([...$('route-via').options].some(o=>o.value===snapshot.viaValue)){$('route-via').value=snapshot.viaValue;updateViaLabel();}previewAttempted=false;restorePreview(true);}
   if(navigator.geolocation&&gpsWatch===null)gpsWatch=navigator.geolocation.watchPosition(p=>{
    const position=[p.coords.longitude,p.coords.latitude];draw(position);
    if(p.coords.accuracy>100){$('offline-next').textContent='GPS accuracy too low for prepared guidance.';return;}
@@ -87,7 +87,8 @@
   for(const name of await caches.keys())if(name.startsWith('rahyar-offline-')||name.startsWith('rahyar-sw-'))await caches.delete(name);
   if(gpsWatch!==null){navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null;}render();$('offline-status').textContent='Saved route and offline app cache deleted.';
  };
- function restorePreview(){
+ function restorePreview(explicit=false){
+  if(!explicit){try{if(Number(localStorage.getItem('rahyar.tripEndedAt'))>=(snapshot?.updatedAt||snapshot?.savedAt||1))return;}catch{}}
   if(!snapshot||document.body.classList.contains('notice-required')||previewAttempted)return;
   previewAttempted=true;
   if(watch!==null||coords.length)return;

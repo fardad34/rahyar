@@ -10,7 +10,9 @@
     const cursor=store.openCursor();
     cursor.onsuccess=()=>{const c=cursor.result;if(c){const v=c.value;v.syncPending=v.dirtyCloud&&v.status!=='active'?1:0;c.update(v);c.continue();}};
    });
+ const deletingTrips=new Set();
  async function store(trip){
+  if(deletingTrips.has(trip.id))return;
   trip.syncPending=trip.dirtyCloud&&trip.status!=='active'?1:0;
   await transaction('readwrite',table=>table.put(trip));
  }
@@ -24,7 +26,7 @@
  async function role(){const c=client(),u=window.RahyarCloud?.user;if(!c||!u)return false;const r=await c.rpc('rahyar_claim_admin');admin=r.data===true;return admin;}
  async function sync(){
   if(syncing||!navigator.onLine||!window.RahyarCloud?.user)return;syncing=true;
-  try{const rows=await transaction('readonly',table=>table.index('pending').getAll(1));for(const t of rows.filter(t=>t.status!=='active'&&t.dirtyCloud&&t.ownerId===window.RahyarCloud.user.id)){
+  try{const rows=await transaction('readonly',table=>table.index('pending').getAll(1));for(const t of rows.filter(t=>t.status!=='active'&&t.dirtyCloud&&t.ownerId===window.RahyarCloud.user.id&&!deletingTrips.has(t.id))){
    const {error}=await client().from('rahyar_trip_journals').upsert({id:t.id,user_id:window.RahyarCloud.user.id,started_at:t.startedAt,ended_at:t.endedAt,status:t.status,debug_consent:t.debugConsent===true,data:M.shareSnapshot(t)});
    if(error){status('Server sync pending: '+error.message);break;}t.dirtyCloud=false;await store(t);status('Report synchronized privately. Only opted-in diagnostics are visible to the administrator.');
   }}finally{syncing=false;}
@@ -148,8 +150,25 @@
   const row=el('div');row.className='journal-row';
   const time=el('time',new Date(trip.startedAt).toLocaleString());time.dateTime=trip.startedAt;
   const control=button('Show',()=>showDetails(trip));
+  const actions=el('div');actions.className='journal-row-actions';actions.append(control);
+  if(trip.status!=='active')actions.append(button('Delete',async()=>{
+   if(!confirm('Delete the recorded trip to '+trip.destination.name+'?'))return;
+   if(syncing||deletingTrips.has(trip.id)){status('Reports are updating. Try again in a moment.');return;}
+   deletingTrips.add(trip.id);
+   try{
+    if(trip.ownerId){
+     const user=window.RahyarCloud?.user;
+     if(!navigator.onLine||user?.id!==trip.ownerId)throw Error('Connect and sign in to delete this synchronized trip.');
+     const {error}=await client().from('rahyar_trip_journals').delete().eq('id',trip.id).eq('user_id',user.id);
+     if(error)throw error;
+    }
+    await transaction('readwrite',table=>table.delete(trip.id));
+    await show();status('Trip deleted.');
+   }catch(error){status(error.message);}
+   finally{deletingTrips.delete(trip.id);}
+  }));
   control.setAttribute('aria-label','Show trip '+(index+1)+' to '+trip.destination.name);
-  row.append(el('span',String(index+1)),time,el('strong',trip.destination.addressLabel||trip.destination.name),control);
+  row.append(el('span',String(index+1)),time,el('strong',trip.destination.addressLabel||trip.destination.name),actions);
   return row;
  }
  let listRevision=0;

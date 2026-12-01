@@ -213,3 +213,26 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .seelane-junction-sign span{font-size:clamp(11px,1.4vw,15px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .nav-turn #focus-guidance-instruction .seelane-inline-exit{display:inline}
+
+.navigation-redesign .nav-end-trip{width:auto;min-width:86px;padding:0 12px;border-radius:8px;font-weight:800}
+.seelane-place-figure{width:138px;height:156px}
+.seelane-wave{animation-iteration-count:infinite}
+@media(prefers-reduced-motion:reduce){.seelane-wave{animation:none}}
+.seelane-junction-preview{width:min(var(--junction-width,100%),calc(100vw - 102px));height:var(--junction-height,432px);display:grid;grid-template-rows:auto minmax(0,1fr);background:#526d62}
+.seelane-junction-preview[hidden]{display:none}
+.seelane-junction-sign{position:relative;top:auto;inset-inline-end:auto;max-width:none;margin:6px;padding:5px 10px}
+.seelane-junction-sign span{white-space:normal;text-overflow:clip;overflow-wrap:anywhere}
+#nav-shell .nav-roadside-alerts{position:fixed;z-index:510;bottom:calc(var(--nav-sheet-height,112px) + 10px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);display:grid;gap:6px;width:min(390px,76vw);pointer-events:none}
+#nav-shell .nav-roadside-alerts .nav-station-warning{position:relative;inset:auto;translate:none;width:100%;padding:7px 12px 10px;background:#fff;color:#17252b;border-color:#173143}
+#nav-shell .nav-roadside-alerts .nav-station-warning[hidden]{display:none}
+#nav-shell .nav-roadside-alerts .nav-station-warning>strong{font-size:clamp(21px,3vw,31px);font-weight:900;line-height:1.08}
+#nav-shell .nav-roadside-alerts .nav-station-warning>span:not(.station-lamps){font-size:clamp(16px,2vw,22px);font-weight:700}
+#nav-shell .nav-roadside-alerts .nav-brake-warning{background:#086049;color:#fff;border-color:#dfefe5}
+#nav-shell .nav-roadside-alerts .nav-grade-warning{background:#503120;color:#fff;border-color:#ffc39d}
+.nav-roadside-alerts .station-warning-actions button{pointer-events:auto;background:#173143;color:white;font-size:16px;font-weight:800}
+.nav-roadside-alerts .station-lamps i{background:#de943c}
+@media(min-width:760px){#nav-shell .nav-roadside-alerts{left:auto;right:86px;bottom:max(48px,env(safe-area-inset-bottom));transform:none;width:min(390px,calc(100vw - var(--station-sheet-edge,45vw) - 98px))}}
+#journal-list .journal-row-actions{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+#save-place-matches{display:grid;gap:4px}
+.elevation-dialog svg{width:100%;height:auto;background:#132838;border-radius:8px}
+.elevation-dialog.elevation-expanded{width:min(94vw,960px);max-width:94vw}

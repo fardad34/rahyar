@@ -69,13 +69,22 @@ function updateStationWarning() {
     stationWarningSession = session;
     clearTimeout(stationNoticeTimer);
     $('station-warning-notice').replaceChildren();
+    const brake=$('brake-warning-notice');if(brake)brake.hidden=true;
   }
+  const brakeSign=$('brake-warning-notice');
   if (watch === null || activeRouteVehicle !== 'truck' || isDemo || !coords.length ||
       guidanceOffRoute || !gpsTime || Date.now()-gpsTime > 15000 ||
-      !Number.isFinite(lastAccuracyMeters) || lastAccuracyMeters > 50) return;
+      !Number.isFinite(lastAccuracyMeters) || lastAccuracyMeters > 50) {if(brakeSign)brakeSign.hidden=true;return;}
   const notice = $('station-warning-notice');
-  if(displayedStation&&(displayedStation.revision!==routeRevision||progress>displayedStation.at+50)){
+  if(displayedStation&&(displayedStation.revision!==routeRevision||progress>displayedStation.at)){
     clearTimeout(stationNoticeTimer);notice.replaceChildren();displayedStation=null;
+  }
+  const liveDistance=notice.querySelector('.station-live-distance');
+  if(displayedStation&&liveDistance)liveDistance.textContent=nearDistance(Math.max(0,displayedStation.at-progress));
+  if(brakeSign){
+    const brake=roadFacilities.find(f=>f.kind==='brake'&&f.at>=progress&&f.at-progress<=500&&f.off<=200);
+    brakeSign.hidden=!brake;
+    if(brake)brakeSign.querySelector('span').textContent=brake.name;
   }
   const station = nextAlertStation();
   if (!station) return;
@@ -89,18 +98,16 @@ function updateStationWarning() {
   const government=isGovernmentFacility(station);
   const observation = government?currentStationObservation(station):null;
   const status = observation && observation.status!=='unknown' ? 'Drivers report '+observation.status+'; not official' : 'Current status unknown';
-  const distance = usesMiles(currentCountry)?(stage/1.609344).toFixed(1)+' mi':stage+' km';
   const message = (government?'Inspection station ahead: ':'Truck scale ahead: ')+station.name+'. '+status+'. Follow posted signs.';
   const lamps=document.createElement('span');
   lamps.className='station-lamps';
   lamps.setAttribute('aria-hidden','true');
   lamps.append(document.createElement('i'),document.createElement('i'));
   const name=document.createElement('strong');
-  name.textContent=station.name;
+  name.textContent=government?'Inspection Station':'Truck Scale';
   const detail=document.createElement('span');
-  const direction=stationDirection(station);
-  const access=direction===undefined?' · Entry direction unverified':!stationMatchesRoute(station)?' · Opposite direction or separate entrance':'';
-  detail.textContent='Within '+distance+(government?' · '+status:'')+access+'. Follow posted signs.';
+  detail.className='station-live-distance';
+  detail.textContent=nearDistance(Math.max(0,station.at-progress));
 
   notice.dataset.status=observation?.status||'unknown';
   notice.dataset.leaving='false';
@@ -108,10 +115,11 @@ function updateStationWarning() {
   actions.className='station-warning-actions';
   const feedback=document.createElement('small');
   feedback.setAttribute('role','status');
-  for(const [state,label] of [['open','Report open'],['closed','Report closed']]){
+  for(const [state,label] of [['open','Open'],['closed','Closed']]){
     const button=document.createElement('button');
     button.type='button';button.textContent=label;
     button.onclick=async()=>{
+      notice.dataset.status=state;
       if(Math.abs(station.at-progress)>1500||!lastPos||hav(lastPos,station.coord)>1500){
         feedback.textContent='Report when you can see the station within 1.5 km.';
         return;

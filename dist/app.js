@@ -476,6 +476,7 @@ function recoverRouteDetour(c,token,heading){
 }
 let gpsWatchRevision=0;
 function attachGpsWatch(){
+  stopFreeDrive();
   if(watch!==null)navigator.geolocation.clearWatch(watch);
   const token=session,revision=++gpsWatchRevision;
   const current=()=>token===session&&revision===gpsWatchRevision;
@@ -515,8 +516,8 @@ function onPosition(p,token) {
   const point=project(c);
   const reliable=Number.isFinite(lastAccuracyMeters)&&lastAccuracyMeters<=50;
   const off=point.off>Math.max(45,lastAccuracyMeters*2);
+  if(confirmTripArrival(c,p.timestamp,point.along)){endTrip(true);return}
   if(off) {
-    arrivalFixes=0;lastArrivalFix=null;
     offRouteFixes=reliable?offRouteFixes+1:0;
     guidanceOffRoute=true;
     drawPosition(c);
@@ -535,7 +536,6 @@ function onPosition(p,token) {
     displayRouteChoices([]);
   }
   if(pendingVia&&viaRouteDistance!==null&&reliable&&progress>=viaRouteDistance-15){pendingVia=null;displayRouteChoices([])}
-  if(confirmTripArrival(c,p.timestamp)){endTrip(true);return}
   refreshLiveProgress();
   if(mayRetry&&reliable&&typeof recoverRouteDetour==='function')recoverRouteDetour(c,token,heading);
   window.RahyarLocalCorridors?.discover().catch(()=>{});
@@ -563,10 +563,30 @@ function stopWatch(){setScreenAwakeReason('trip',false);
   $('stop').hidden=true;
   $('trip-actions').hidden=!dest;
   updateRouteGuidance()}
+let freeDriveWatch=null;
+function stopFreeDrive(){
+  if(freeDriveWatch===null)return;
+  navigator.geolocation.clearWatch(freeDriveWatch);
+  freeDriveWatch=null;
+}
+function startFreeDrive(){
+  if(freeDriveWatch!==null||watch!==null||isDemo||!navigator.geolocation||
+    document.body.classList.contains('notice-required'))return;
+  freeDriveWatch=navigator.geolocation.watchPosition(p=>{
+    if(freeDriveWatch===null||watch!==null||isDemo)return;
+    const coord=[p.coords.longitude,p.coords.latitude];
+    if(!coord.every(Number.isFinite)||Date.now()-p.timestamp>20000)return;
+    lastPos=coord;gpsTime=Date.now();lastAccuracyMeters=p.coords.accuracy;
+    lastSpeedMps=Number.isFinite(p.coords.speed)?p.coords.speed:null;
+    recordGpsHeading(p.coords,coord);clearGpsMessage();drawPosition(coord);
+    updateGpsStatus('GPS connected · Accuracy '+nearDistance(lastAccuracyMeters));
+  },()=>{}, {enableHighAccuracy:true,maximumAge:0,timeout:20000});
+}
 function endTrip(arrived=false){
   window.RahyarLocalCorridors?.reset();activeNavigationRoute=null;
   const journal=window.RahyarJournal?.finish(arrived).catch(()=>{});
   window.rahyarSetTripIntent?.(false);
+  window.rahyarMarkTripEnded?.();
   stopWatch();
   tripEndState=arrived?'Arrived at your destination':'Trip ended';
   if(arrived){speakNavigation('reached');window.RahyarPlaceGraphics?.arrival(dest?.coord);}
@@ -589,7 +609,8 @@ function endTrip(arrived=false){
   $('map-status').textContent=tripEndState;
   $('trip-summary-empty').textContent=tripEndState;
   $('discovery-status').textContent='Start a new trip to see cities along your route.';
-  updateGpsStatus('Trip tracking stopped.');
+  updateGpsStatus('Waiting for live location…');
+  startFreeDrive();
   render();
   updateRouteGuidance();
   return journal;
