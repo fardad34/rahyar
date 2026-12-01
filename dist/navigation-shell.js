@@ -103,12 +103,6 @@
   window.rahyarShowJunctions=junction.checked;
   junction.onchange=()=>{window.rahyarShowJunctions=junction.checked;try{localStorage.setItem('rahyar.show-junctions',junction.checked?'1':'0');}catch{}window.rahyarRefreshJunctions?.();};
   junctionLabel.append(junction);layersDialog.append(colorLabel,widthLabel,junctionLabel);
-  const leafletAttribution=map?.attributionControl?.getContainer();
-  if(leafletAttribution){
-   const credits=node('details','nav-map-credits','<summary aria-label="Map attribution" title="Map attribution">ⓘ</summary>');
-   leafletAttribution.parentNode.append(credits);
-   credits.append(leafletAttribution);
-  }
   const voiceControl=button('voice','Navigation sound',()=>{cycleNavigationAudio();refreshAudioControl();});voiceControl.id='nav-audio-toggle';const dimension=button('cube','Switch 2D or 3D map',()=>{ $('map-dimension').click(); });dimension.id='nav-dimension-toggle';dimension.hidden=true;
   const nightToggle=button('moon','Night Map',()=>$('map-night').click());nightToggle.id='nav-night-map';
   const fitRoute=button('fit','Fit Route',()=>{$('fit').click();});fitRoute.id='nav-fit-route';
@@ -116,6 +110,45 @@
   const rightRail=node('nav','nav-right-controls');rightRail.setAttribute('aria-label','Navigation controls');rightRail.append(searchToggle,voiceControl);shell.append(rightRail);
   rightRail.append(...rail.children);rail.hidden=true;
   const report=$('report-open');report.innerHTML=icon('report');report.className='nav-icon nav-report';report.setAttribute('aria-label','Report road condition');rightRail.append(report);shell.append(rail);
+  // Keep the attribution independent of controls that disappear while driving.
+  const credits=node('details','nav-map-credits');
+  credits.innerHTML='<summary aria-label="Map sources"><span class="nav-credit-short"></span> <span aria-hidden="true">ⓘ</span></summary><div class="nav-credit-panel"></div>';
+  shell.append(credits);
+  const creditSummary=credits.querySelector('summary'),creditShort=credits.querySelector('.nav-credit-short'),creditPanel=credits.querySelector('.nav-credit-panel');
+  let creditSource='';
+  function refreshCredits(){
+   const km=$('nav-km-marker'),sheet=$('nav-trip-sheet');
+   const edge=Math.max(14,km&&!km.hidden?innerHeight-km.getBoundingClientRect().top+6:0,
+    innerWidth<=600&&sheet?innerHeight-sheet.getBoundingClientRect().top+5:0);
+   shell.style.setProperty('--nav-credit-bottom',Math.ceil(edge)+'px');
+   creditShort.textContent=navigationSatellite?'© Esri · OSM':navigationReady&&!watchlistPlace?'© OSM · OpenFreeMap':'© OpenStreetMap';
+   if(!credits.open)return;
+   const native=navigationReady&&!watchlistPlace?document.querySelector('.maplibregl-ctrl-attrib-inner'):map?.attributionControl?.getContainer();
+   const source=native?.innerHTML||'';
+   if(creditSource===source&&creditPanel.childNodes.length)return;
+   creditSource=source;
+   if(native&&source){creditPanel.replaceChildren(...Array.from(native.childNodes,child=>child.cloneNode(true)));}
+   else{creditPanel.innerHTML='<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>';}
+  }
+  credits.addEventListener('toggle',refreshCredits);
+  shell.addEventListener('pointerdown',event=>{if(credits.open&&!credits.contains(event.target))credits.open=false;});
+  credits.addEventListener('keydown',event=>{if(event.key==='Escape'&&credits.open){event.stopPropagation();credits.open=false;creditSummary.focus();}});
+  window.addEventListener('pageshow',()=>{credits.open=false;});
+  let railTimer;
+  function revealControls(){
+   rightRail.classList.remove('nav-controls-idle');
+   rightRail.removeAttribute('inert');
+   clearTimeout(railTimer);
+   railTimer=setTimeout(()=>{
+    if(rightRail.contains(document.activeElement))document.activeElement.blur();
+    rightRail.classList.add('nav-controls-idle');
+    rightRail.setAttribute('inert','');
+   },7000);
+  }
+  for(const event of ['pointerdown','pointerup','click','keydown','wheel']){
+   shell.addEventListener(event,revealControls,{capture:true,passive:true});
+  }
+  revealControls();
   for(const el of document.querySelectorAll('[data-report]')){const kind=el.dataset.report;el.innerHTML=icon(kind==='weigh'?'weigh':kind);el.setAttribute('aria-label',({police:'Police',closed:'Road closed',construction:'Construction',weigh:'Weigh station open or closed'})[kind]);el.title=el.getAttribute('aria-label');}
   const returnVehicle=button('locate','Return to vehicle',()=>recenterOnVehicle());
   returnVehicle.id='nav-return-to-vehicle';returnVehicle.hidden=true;
@@ -161,6 +194,7 @@
   searchPanel.hidden=false;const showPinSearch=()=>{if(watch===null)toggleSearch(true);};map?.on('click',showPinSearch);navigationMap?.on('click',showPinSearch);
   let navigationWasActive=false;
   function refresh(){
+   refreshCredits();
    const valid=coords.length>1&&routeLength>0,active=valid&&watch!==null;
    if(valid&&!document.body.classList.contains('driving'))startCockpitLayout();
    if(active&&!navigationWasActive){toggleSearch(false);sheet.setState('half');}navigationWasActive=active;
