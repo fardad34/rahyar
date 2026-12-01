@@ -251,3 +251,8 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .nav-km-marker{padding:7px 12px;font-size:20px;font-weight:850;white-space:nowrap}
 .nav-km-marker strong{font-weight:900}
 @media(max-width:600px){.nav-km-marker{bottom:calc(var(--nav-sheet-height,112px) + 8px)}}
+
+.nav-map-credits summary{background:transparent;border:0;box-shadow:none;color:#475e6f}
+.night-map .nav-map-credits summary{color:#c6d8e5}
+.nav-km-marker{background:var(--nav-surface,#13202e);color:#fff;border-color:#ffffff45}
+#nav-shell .nav-roadside-alerts .nav-curve-warning{background:#ffdb61;color:#20291f;border-color:#373023}

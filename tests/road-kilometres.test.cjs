@@ -51,3 +51,13 @@ test('BC Highway 1 uses one fixed origin across directional segments',()=>{
  assert.equal(result[3],81.9);
  assert(result[4]>480);
 });
+
+test('signed BC corridor matches both ramps of exit 478 and interpolates only between mapped exits',()=>{
+ const context=vm.createContext({});
+ vm.runInContext(fs.readFileSync('dist/road-kilometres.js','utf8'),context);
+ const measure=km=>vm.runInContext("signedBCRoadPosition({ref:'1',origin:'Horseshoe Bay',section:'2078',km:"+km+"})",context);
+ assert.equal(measure(552).exit,478);
+ assert.equal(measure(485).exit,411);
+ assert(Math.abs(measure(500).km-426.4)<.1);
+ assert.equal(measure(560),null);
+});

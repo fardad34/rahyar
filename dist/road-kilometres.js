@@ -47,6 +47,30 @@ function bcRouteKilometre(record,segmentKm){
  const fraction=Math.max(0,Math.min(1,segmentKm/length));
  return {origin:reference.origin,km:reference.offset+(reference.reverse?1-fraction:fraction)*reference.length};
 }
+// BC LKI 202507, Hwy 1, printed pages 58–69. The Kamloops–Salmon Arm
+// exit chain continues the Coquihalla numbering, using multiple signed exits.
+const bcOneCoquihallaExits=[
+ ['2052',.39,362],['2062',.95,369],['2062',4.95,374],
+ ['2070',8.68,384],['2070',17.01,390],['2070',25.73,399],
+ ['2078',10.59,411,11.39],['2078',76.98,478,77.54]
+].map(([section,at,exit,opposite=at])=>{
+ const offset=bcReferences.get('1:'+section).offset;
+ return {km:offset+at,opposite:offset+opposite,exit};
+});
+function signedBCRoadPosition(measure){
+ if(measure.ref!=='1'||measure.origin!=='Horseshoe Bay')return null;
+ const nearby=bcOneCoquihallaExits.find(anchor=>measure.km>=anchor.km-.45&&measure.km<=anchor.opposite+.45);
+ if(nearby){
+  const exit=measure.section==='2075'&&nearby.exit===390?391:nearby.exit;
+  return {exit};
+ }
+ const index=bcOneCoquihallaExits.findIndex(anchor=>anchor.km>measure.km);
+ if(index<1)return null;
+ const before=bcOneCoquihallaExits[index-1],after=bcOneCoquihallaExits[index];
+ const ratio=(after.exit-before.exit)/(after.km-before.km);
+ if(ratio<.65||ratio>1.5)return null;
+ return {km:before.exit+(measure.km-before.km)*ratio};
+}
 function isMajorReference(ref,region){
  const number=Number(ref.match(/^\d+/)?.[0]);
  if(region==='CA-ON')return number>0&&(number<150||(number>=400&&number<=499));
@@ -208,6 +232,12 @@ function refreshOfficialKilometre(badge,fallback){
    start=Math.min(start,point[2]);end=Math.max(end,point[2]);
   }
   if(start===0&&end>800){measure.km=end-measure.km;measure.origin='Windsor · western MTO reference';}
+ }
+ const signed=region==='CA-BC'?signedBCRoadPosition(measure):null;
+ if(signed){
+  badge.textContent=signed.exit?'Exit '+signed.exit:'≈ '+signed.km.toFixed(1)+' km';
+  badge.title='BC Landmark Kilometre Inventory · Highway 1 · '+(signed.exit?'mapped exit near current position':'estimated from signed exits on the Coquihalla numbering corridor');
+  return;
  }
  const localSection=region==='CA-AB'&&!measure.origin;
  badge.textContent='≈ '+measure.km.toFixed(1)+' km'+(localSection?' · '+measure.ref+':'+measure.section:'');

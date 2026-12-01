@@ -2,7 +2,7 @@
 (() => {
  const ahead=30000,spacing=350,threshold=5;
  let data=null,pending=false,requestedAt=0,requestedRevision=-1,requestedFrom=-Infinity;
- let dialog,chart,readout,notice;
+ let dialog,chart,readout,notice,alert=null,lastAlertAt=-Infinity,alertRevision=-1,hideAlert;
  const make=(tag,text)=>{const element=document.createElement(tag);if(text)element.textContent=text;return element;};
  function init(){
   if(dialog){if(notice&&!notice.isConnected)document.querySelector('.nav-roadside-alerts')?.append(notice);return;}
@@ -81,18 +81,35 @@
   const live=watch!==null&&!isDemo&&coords.length>1&&!guidanceOffRoute&&gpsTime&&Date.now()-gpsTime<=15000;
   if((live||dialog.open)&&!isDemo&&coords.length>1&&!pending&&routeLength-progress>=spacing&&
    (requestedRevision!==routeRevision||(Date.now()-requestedAt>45000&&(!samples().length||progress>requestedFrom+2500)))){
-   void load(Math.floor(progress/spacing)*spacing,routeRevision);
+   void load(Math.max(0,(Math.floor(progress/spacing)-1)*spacing),routeRevision);
   }
-  const points=samples();
-  const grade=live?points.slice(0,-1).map((a,i)=>{
-   const b=points[i+1],distance=b.at-a.at;
-   return {a,b,value:Number.isFinite(a.height)&&Number.isFinite(b.height)&&distance>=spacing/2?(b.height-a.height)/distance*100:0};
-  }).find(({a,b,value})=>b.at>=progress&&a.at-progress<=500&&Math.abs(value)>=threshold):null;
-  notice.hidden=!grade;
-  if(grade){
-   notice.firstElementChild.textContent=grade.value<0?'Steep Descent':'Steep Climb';
-   const distance=Math.max(0,grade.a.at-progress);
-   notice.lastElementChild.textContent='≈ '+Math.round(Math.abs(grade.value))+'% · '+(distance?nearDistance(distance)+' ahead':'On grade');
+  if(alertRevision!==routeRevision){alertRevision=routeRevision;alert=null;lastAlertAt=-Infinity;}
+  const points=samples(),grades=[];
+  for(let i=0;i<points.length-1;i++){
+   const a=points[i],b=points[i+1],distance=b.at-a.at;
+   if(!Number.isFinite(a.height)||!Number.isFinite(b.height)||distance<spacing/2)continue;
+   const value=(b.height-a.height)/distance*100;
+   if(Math.abs(value)<threshold)continue;
+   const previous=grades.at(-1);
+   if(previous?.end===a.at&&Math.sign(previous.value)===Math.sign(value)){
+    previous.end=b.at;
+    if(Math.abs(value)>Math.abs(previous.value))previous.value=value;
+   }else grades.push({start:a.at,end:b.at,value});
+  }
+  if(alert&&(!live||progress>=alert.start||Date.now()>=alert.until))alert=null;
+  if(live&&!alert){
+   const grade=grades.find(g=>g.start>progress&&g.start-progress<=500&&g.start>=lastAlertAt);
+   if(grade){
+    lastAlertAt=grade.end;
+    alert={...grade,until:Date.now()+10000};
+    clearTimeout(hideAlert);
+    hideAlert=setTimeout(()=>{notice.hidden=true;alert=null;},10000);
+   }
+  }
+  notice.hidden=!alert;
+  if(alert){
+   notice.firstElementChild.textContent=alert.value<0?'Steep Descent':'Steep Climb';
+   notice.lastElementChild.textContent='≈ '+Math.round(Math.abs(alert.value))+'% · '+nearDistance(alert.start-progress)+' ahead';
   }
   draw();
  }

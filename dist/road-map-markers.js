@@ -62,7 +62,7 @@ async function refreshRoadMapMarkers() {
   const y = Math.floor(lat/grid)*grid;
   const x = Math.floor(lng/grid)*grid;
   const cell = y.toFixed(3)+','+x.toFixed(3);
-  if(cell===activeRoadMarkerCell){const data=await roadMarkerCache.get(cell);if(data)updateKilometreMarker(data.milestones);return;}
+  if(cell===activeRoadMarkerCell){const data=await roadMarkerCache.get(cell);if(data){activeCurveAdvisories=data.advisories||[];updateKilometreMarker(data.milestones);}return;}
   activeRoadMarkerCell = cell;
   if (!roadMarkerCache.has(cell)) {
     if (roadMarkerCache.size >= 50) roadMarkerCache.delete(roadMarkerCache.keys().next().value);
@@ -73,7 +73,7 @@ async function refreshRoadMapMarkers() {
     const lookup = url => getJSON(url,{method:'POST',body:new URLSearchParams({data:query})},13000);
     roadMarkerCache.set(cell,lookup('https://overpass-api.de/api/interpreter')
       .catch(()=>lookup('https://overpass.private.coffee/api/interpreter'))
-      .then(result=>{if(result.remark||!Array.isArray(result.elements))throw Error('Road inventory incomplete');const elements=result.elements||[];return {points:[...mappedRoadPoints(elements),...mappedJunctions(elements)],milestones:majorRoadMilestones(elements)};}).catch(()=>{
+      .then(result=>{if(result.remark||!Array.isArray(result.elements))throw Error('Road inventory incomplete');const elements=result.elements||[];return {points:[...mappedRoadPoints(elements),...mappedJunctions(elements)],milestones:majorRoadMilestones(elements),advisories:elements.filter(e=>e.type==='way'&&e.geometry?.length>1&&Object.keys(e.tags||{}).some(key=>key.startsWith('maxspeed:advisory')))};}).catch(()=>{
         setTimeout(()=>{
           roadMarkerCache.delete(cell);
           if (activeRoadMarkerCell === cell) activeRoadMarkerCell = '';
@@ -84,6 +84,7 @@ async function refreshRoadMapMarkers() {
   const data = await roadMarkerCache.get(cell);
   const points=data.points.filter(point=>point.kind!=='junction'||globalThis.rahyarShowJunctions===true);
   if (activeRoadMarkerCell !== cell) return;
+  activeCurveAdvisories=data.advisories||[];
   if(data.unavailable){updateKilometreMarker(lastKilometreMarkers);return;}
   const closest = points.sort((a,b)=>Math.hypot(a.lat-lat,a.lon-lng)-Math.hypot(b.lat-lat,b.lon-lng)).slice(0,60);
   showRoadMapMarkers(closest);updateKilometreMarker(data.milestones);const status=document.getElementById('nav-road-data-status');if(status)status.textContent=data.unavailable?'Road data service is unavailable. Signals/cameras/milestones cannot be confirmed; retrying later.':'OpenStreetMap: '+closest.length+' mapped road symbols and '+data.milestones.length+' milestone records nearby. Missing records do not mean no cameras or restrictions exist.';
@@ -119,6 +120,22 @@ function mappedJunctions(elements){
  }
  return [...nodes.values()].filter(n=>n.neighbors.size>=3).map(({lat,lon})=>({kind:'junction',lat,lon}));
 }
+let activeCurveAdvisories=[];
+function mappedCurveAdvisory(point,heading){
+ let best=null,nearest=35;
+ for(const way of activeCurveAdvisories)for(let i=1;i<way.geometry.length;i++){
+  const a=way.geometry[i-1],b=way.geometry[i],p=[a.lon,a.lat],q=[b.lon,b.lat];
+  const line=bearingBetween(p,q);
+  if(!Number.isFinite(line)||!Number.isFinite(heading))continue;
+  const difference=Math.abs(((line-heading+540)%360)-180);
+  if(difference>40&&difference<140)continue;
+  const advisory=curveAdvisory(way.tags,difference<=40);
+  if(!advisory)continue;
+  const distance=hav(point,[(a.lon+b.lon)/2,(a.lat+b.lat)/2]);
+  if(distance<nearest){nearest=distance;best=advisory;}
+ }
+ return best;
+}
 function mappedMilestones(elements){
  return elements.filter(n=>n.type==='node'&&n.tags?.highway==='milestone'&&Number.isFinite(n.lat)&&Number.isFinite(n.lon)).flatMap(n=>{
   const value=String(n.tags.distance||'').trim();if(!/^\d+(?:\.\d+)?(?:\s*(?:km|mi))?$/.test(value))return [];
@@ -144,7 +161,7 @@ function updateKilometreMarker(points){
  badge.hidden=!fresh;if(fresh&&!regionAt(lastPos))loadKilometreRegions();if(!current){badge.textContent='km —';badge.title='Road kilometre unavailable for this road or position';}if(current){badge.textContent=current.label;badge.title=current.source+' · nearby mapped marker, not trip distance';}
  if(fresh&&typeof refreshOfficialKilometre==='function')refreshOfficialKilometre(badge,current);
  if(fresh){
-  const parts=badge.textContent.match(/^(≈ )?([\d.]+)(.*)$/);
+  const parts=badge.textContent.match(/^(≈ |Exit )?([\d.]+)(.*)$/);
   if(parts){const value=document.createElement('strong');value.textContent=parts[2];badge.replaceChildren(parts[1]||'',value,parts[3]);}
  }
  const summary=document.getElementById('region-road-km');
