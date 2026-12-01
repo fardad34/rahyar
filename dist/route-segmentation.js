@@ -100,8 +100,11 @@ async function bypassArtificialStops(parts,request){
   const a=left[cutL].geometry.coordinates[0],b=right[cutR-1].geometry.coordinates.at(-1);
   if(hav(a,b)>400000)continue;
   try{
-   const bridge=(await request([a,b]))[0];
-   if(!bridge||bridge.distance>=dL+dR-1000||hav(a,bridge.geometry.coordinates[0])>2||hav(b,bridge.geometry.coordinates.at(-1))>2)continue;
+   const bridges=await request([a,b]);
+   const bridge=bridges.find(route=>route.distance<dL+dR-1000
+    &&hav(a,route.geometry.coordinates[0])<=2&&hav(b,route.geometry.coordinates.at(-1))<=2
+    &&!routeRetracesItself(route.geometry.coordinates));
+   if(!bridge)continue;
    const prefix=fromSteps(left.slice(0,cutL)),suffix=fromSteps(right.slice(cutR));
    // Merge steps/geometry without routing through the arbitrary split city again.
    const mergedSteps=[...(prefix?stepsOf(prefix):[]),...stepsOf(bridge),...(suffix?stepsOf(suffix):[])].map((step,index)=>index>0&&step.maneuver?.type==='depart'?{...step,maneuver:{...step.maneuver,type:'notification'}}:step);
@@ -145,14 +148,15 @@ function replaceProviderSection(base,section,alternative){
 }
 // An out-and-back branch traverses the same corridor in opposite directions.
 const routeRetraceCache=new WeakMap();
-function routeRetracesItself(line){
+function routeRetracesItself(line){return routeDetourStart(line)!==null;}
+function routeDetourStart(line){
  if(!routeRetraceCache.has(line))routeRetraceCache.set(line,hasReversedCorridor(line));
  return routeRetraceCache.get(line);
 }
 function hasReversedCorridor(line){
  const samples=new Map(),cellSize=.001,step=100;
  const gridScale=Math.max(.15,Math.cos((line[0]?.[1]||0)*Math.PI/180));
- let along=0,matched=0;
+ let along=0,matched=0,firstMatch=Infinity,detourStart=Infinity;
  for(let i=1;i<line.length;i++){
   const [ax,ay]=line[i-1],[bx,by]=line[i],meters=hav(line[i-1],line[i]);
   if(meters<1)continue;
@@ -163,20 +167,28 @@ function hasReversedCorridor(line){
    const f=(j+.5)/count,p=[ax+(bx-ax)*f,ay+(by-ay)*f];
    const x=Math.floor(p[0]*gridScale/cellSize),y=Math.floor(p[1]/cellSize);
    const at=along+meters*f;
-   let opposite=false;
-   for(let u=-1;u<=1&&!opposite;u++)for(let v=-1;v<=1&&!opposite;v++){
+   let reverseStart=Infinity;
+   for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
     const nearby=samples.get((x+u)+','+(y+v));
-    opposite=!!nearby?.some(q=>at-q.at>250&&nx*q.nx+ny*q.ny<-.8&&hav(p,q.p)<65);
+    for(const q of nearby||[]){
+     const separation=at-q.at;
+     if(separation<=250)continue;
+     const offset=hav(p,q.p);
+     // A town loop can return to the same junction on a different road.
+     if(offset<85&&separation>=2500)detourStart=Math.min(detourStart,q.at);
+     if(offset<65&&nx*q.nx+ny*q.ny<-.8)reverseStart=Math.min(reverseStart,q.at);
+    }
    }
-   matched=opposite?matched+meters/count:Math.max(0,matched-meters/count);
-   if(matched>=900)return true;
+   if(Number.isFinite(reverseStart)){matched+=meters/count;firstMatch=Math.min(firstMatch,reverseStart);}
+   else {matched=Math.max(0,matched-meters/count);if(!matched)firstMatch=Infinity;}
+   if(matched>=900)detourStart=Math.min(detourStart,firstMatch);
    const key=x+','+y;
    if(!samples.has(key))samples.set(key,[]);
    samples.get(key).push({p,at,nx,ny});
   }
   along+=meters;
  }
- return false;
+ return Number.isFinite(detourStart)?detourStart:null;
 }
 function distinctVehicleAlternatives(primary,candidates,count=2){
  const key=p=>p[0].toFixed(5)+','+p[1].toFixed(5);

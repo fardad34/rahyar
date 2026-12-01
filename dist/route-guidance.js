@@ -78,8 +78,9 @@ function buildRouteManeuvers(route) {
 function updateRouteGuidance() {
   const banner = $('focus-guidance');
   if (!banner) return;
+  const routeUpdateBlocksGuidance = routeBusy && routeBusy!=='detour-repair';
   const live = !isDemo && watch !== null && !!gpsTime && Date.now()-gpsTime <= 15000 &&
-    !guidanceOffRoute && !routeBusy && coords.length;
+    !guidanceOffRoute && !routeUpdateBlocksGuidance && coords.length;
   const upcoming = live ? routeManeuvers.find(step => step.at >= progress - 12) : null;
   const remaining = upcoming ? Math.max(0, upcoming.at-progress) : Infinity;
   const cue = live ? navigationCue(upcoming, remaining) : '';
@@ -100,7 +101,7 @@ function updateRouteGuidance() {
   else if (watch !== null) {
     if (!$('retry-route').hidden) instruction = 'Route unavailable · Retry route';
     else if (!gpsTime || !lastPos || Date.now() - gpsTime > 25000) instruction = 'Waiting for a fresh GPS fix';
-    else if (guidanceOffRoute || routeBusy || !coords.length) instruction = 'Updating your route…';
+    else if (guidanceOffRoute || routeUpdateBlocksGuidance || !coords.length) instruction = 'Updating your route…';
     else if (progress >= routeLength) instruction = 'Near your destination';
     else {
       for (const segment of routeRoads) {

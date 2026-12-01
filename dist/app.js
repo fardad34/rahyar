@@ -386,9 +386,10 @@ function usesBC17And91(route){
     !after17.some(step=>/\bBC 91A\b/i.test(step.ref||''));
 }
 function preferredRouteIndex(routes){if(!selectedAlternative||!coords.length||guidanceOffRoute)return 0;const scores=routes.map(routeContinuity);return scores.indexOf(Math.max(...scores));}
-async function calculate(c,token,heading) {
+let detourRecoverySession=null;
+async function calculate(c,token,heading,{repairDetour=false}={}) {
   if(!dest||routeBusy||token!==session)return;
-  routeBusy=true;
+  routeBusy=repairDetour?'detour-repair':true;
   lastRouteAt=Date.now();
   const preset=pendingVia?.ontarioHighway;
   const via=preset?northernOntarioVia(preset,c,dest.coord):pendingVia;
@@ -398,8 +399,10 @@ async function calculate(c,token,heading) {
     if(!via){$('route-via').value='';updateViaLabel()}
   }
   $('retry-route').hidden=true;
-  message(coords.length?'Recalculating from your current location…':'Calculating '+vehicleLabel(activeRouteVehicle)+' routes…');
-  updateRouteGuidance();
+  if(!repairDetour){
+    message(coords.length?'Recalculating from your current location…':'Calculating '+vehicleLabel(activeRouteVehicle)+' routes…');
+    updateRouteGuidance();
+  }
   try {
     const points=[c,...(via?.points|| (via?[via.coord]:[])),dest.coord];
     try { await Promise.all([loadRegions(c),loadRegions(dest.coord)]); }
@@ -436,6 +439,11 @@ async function calculate(c,token,heading) {
       }
     }
     if(remembered?.length&&window.RahyarRouteOptions?.blocked?.(remembered[0]))remembered.length=0;
+    if(!via){
+      const clean=routes.filter(route=>!routeRetracesItself(route.geometry.coordinates));
+      if(clean.length)routes.splice(0,routes.length,...clean);
+      else if(repairDetour)return;
+    }
     if(!routes.length&&!remembered?.length)throw Error('No route returned');
     if(routes.length>1)routes.splice(1,routes.length-1,...distinctVehicleAlternatives(routes[0],routes.slice(1),2));
     if(remembered?.length){const preferred=window.RahyarRouteMemory.throughRoute(remembered[0]);
@@ -449,6 +457,7 @@ async function calculate(c,token,heading) {
   } catch(error) {
     if(token!==session)return;
     console.warn('Route loading failed',error);
+    if(repairDetour)return;
     const routeError = truckRouteErrorMessage(error);
     message(routeError,true);
     $('hero-state').textContent='Route unavailable';
@@ -457,6 +466,13 @@ async function calculate(c,token,heading) {
   } finally {
     if(token===session){routeBusy=false;updateRouteGuidance();if(coords.length)window.RahyarJournal?.offer(c).catch(()=>{});}
   }
+}
+function recoverRouteDetour(c,token,heading){
+  if(routeBusy||pendingVia||isDemo||detourRecoverySession===token)return;
+  const start=routeDetourStart(coords);
+  if(start===null||start*scale-progress>80000)return;
+  detourRecoverySession=token;
+  calculate(c,token,heading,{repairDetour:true});
 }
 let gpsWatchRevision=0;
 function attachGpsWatch(){
@@ -521,6 +537,7 @@ function onPosition(p,token) {
   if(pendingVia&&viaRouteDistance!==null&&reliable&&progress>=viaRouteDistance-15){pendingVia=null;displayRouteChoices([])}
   if(confirmTripArrival(c,p.timestamp)){endTrip(true);return}
   refreshLiveProgress();
+  if(mayRetry&&reliable&&typeof recoverRouteDetour==='function')recoverRouteDetour(c,token,heading);
   window.RahyarLocalCorridors?.discover().catch(()=>{});
 }
 function refreshLiveProgress() {

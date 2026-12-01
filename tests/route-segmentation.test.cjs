@@ -82,7 +82,9 @@ test('out-and-back city branches are excluded while a through bypass remains ava
   const loop=route([[-100,50],[-99.98,50],[-99.98,50.025],[-99.9798,50.013],[-99.9798,50],[-99.95,50]]);
   const bypass=route([[-100,50],[-99.98,50.015],[-99.95,50]]);
   const shortRamp=route([[-100,50],[-99.98,50],[-99.98,50.004],[-99.98,50],[-99.95,50]]);
-  return [routeRetracesItself(loop.geometry.coordinates),routeRetracesItself(shortRamp.geometry.coordinates),distinctVehicleAlternatives(main,[loop,bypass]).includes(bypass),distinctVehicleAlternatives(main,[loop,bypass]).includes(loop)];
+  const townLoop=route([[-100,50],[-99.98,50],[-99.97,50.021],[-99.988,50.019],[-99.98,50],[-99.95,50]]);
+  const detourStart=routeDetourStart(loop.geometry.coordinates);
+  return [routeRetracesItself(townLoop.geometry.coordinates),detourStart>=1400&&detourStart<1700,routeRetracesItself(loop.geometry.coordinates),routeRetracesItself(shortRamp.geometry.coordinates),distinctVehicleAlternatives(main,[loop,bypass]).includes(bypass),distinctVehicleAlternatives(main,[loop,bypass]).includes(loop)];
  })()`,context);
- assert.deepEqual(Array.from(results),[true,false,true,false]);
+ assert.deepEqual(Array.from(results),[true,true,true,false,true,false]);
 });

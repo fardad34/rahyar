@@ -155,7 +155,7 @@ async function segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternat
     if(capturedSession!==null&&capturedSession!==session)throw Object.assign(new Error('Trip changed'),{name:'AbortError'});
     const routes=await fetchVehicleRoutes(pair,alternatives,timeout,hav(pair[0],points[0])<10?heading:null,{canadaOnly,segmenting:true,reserveExtra});
     return canadaOnly?routes.filter(r=>!routeEntersUnitedStates(r)):routes;
-  },{canadaOnly,maxRequests:47,alternativeCount:alternatives,onProgress:count=>{if(typeof message==='function')message('Calculating '+vehicleLabel(activeRouteVehicle)+' route · section '+count+'…');}});
+  },{canadaOnly,maxRequests:47,alternativeCount:alternatives,onProgress:count=>{if(typeof message==='function'&&(typeof routeBusy==='undefined'||routeBusy!=='detour-repair'))message('Calculating '+vehicleLabel(activeRouteVehicle)+' route · section '+count+'…');}});
   const {alternativeRoutes=[],...primary}=route;const provider=typeof window!=='undefined'&&window.RahyarRoutingSettings?.getProvider?.()==='tomtom'?'tomtom':null;return [primary,...alternativeRoutes].slice(0,3).map(r=>provider?{...r,provider}:r);
 }
 async function vehicleRoutingRequest(request,timeout,purpose=''){
