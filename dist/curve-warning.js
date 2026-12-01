@@ -35,25 +35,36 @@ function curveAdvisory(tags,forward){
   if(alert&&(!live||progress>=alert.at||Date.now()>=alert.until))alert=null;
   if(live&&!alert&&progress>=recheckAt){
    recheckAt=progress+30;
-   const from=Math.max(48,Math.ceil((progress+90)/12)*12,lastEnd);
-   for(let at=from;at<=Math.min(progress+536,routeLength-48);at+=12){
+   const context=speedContext();
+   const minimumDrop=20;
+   const speed=context.current?.limit??(Number.isFinite(lastSpeedMps)?lastSpeedMps*3.6:null);
+   const next=context.next;
+   let hazard=next&&context.current.limit-next.limit>=minimumDrop&&next.start>progress&&
+    next.start<=progress+500&&next.start>=lastEnd?{
+     at:next.start,title:'Speed Limit Drops',speed:limitDisplay(next.limit)+' '+speedUnit()
+    }:null;
+   const from=Math.max(48,Math.ceil((progress+54)/12)*12,lastEnd);
+   for(let at=from;at<=Math.min(hazard?.at??progress+500,routeLength-48);at+=12){
     if(routeManeuvers.some(m=>Math.abs(m.at-at)<100&&!['continue','new name','notification'].includes(m.speech?.type)))continue;
-    const turn=Math.abs(tightRoadCurve(at,pointOnRoute,bearingBetween));
-    if(turn<47)continue;
     const point=pointOnRoute(at);
     const heading=bearingBetween(pointOnRoute(at-15),pointOnRoute(at+15));
     const advisory=typeof mappedCurveAdvisory==='function'?mappedCurveAdvisory(point,heading):null;
-    const speed=speedContext().current?.limit??(Number.isFinite(lastSpeedMps)?lastSpeedMps*3.6:null);
-    if(turn<70&&(!advisory||!Number.isFinite(speed)||speed-advisory.kmh<20))continue;
-    alert={at:at-36,advisory,until:Date.now()+10000};lastEnd=at+650;
+    if(advisory&&Number.isFinite(speed)&&speed-advisory.kmh>=minimumDrop){
+     hazard={at,title:'Advisory Speed',speed:advisory.label};break;
+    }
+    if(Math.abs(tightRoadCurve(at,pointOnRoute,bearingBetween))<70)continue;
+    if(at-progress<90)continue;
+    hazard={at:at-36,title:'Sharp Curve',speed:advisory?.label};break;
+   }
+   if(hazard){
+    alert={...hazard,until:Date.now()+10000};lastEnd=hazard.at+650;
     clearTimeout(timer);timer=setTimeout(()=>{alert=null;notice.hidden=true;},10000);
-    break;
    }
   }
   notice.hidden=!alert;
   if(alert){
-   notice.firstElementChild.textContent='Sharp Curve';
-   notice.lastElementChild.textContent=nearDistance(alert.at-progress)+' ahead'+(alert.advisory?' · Advisory '+alert.advisory.label:'');
+   notice.firstElementChild.textContent=alert.title;
+   notice.lastElementChild.textContent=nearDistance(alert.at-progress)+' ahead'+(alert.speed?' · '+(alert.title==='Sharp Curve'?'Advisory ':'')+alert.speed:'');
   }
  }
  if(typeof document!=='undefined')setInterval(update,1000);
