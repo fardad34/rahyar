@@ -239,6 +239,12 @@ function refreshOfficialKilometre(badge,fallback){
   badge.title='BC Landmark Kilometre Inventory · Highway 1 · '+(signed.exit?'mapped exit near current position':'estimated from signed exits on the Coquihalla numbering corridor');
   return;
  }
+ if(region==='CA-BC'&&measure.ref==='1'){
+  // A nearby mapped milestone is independent of the provincial LKI origin.
+  // Do not substitute a cumulative LKI distance for the signed kilometre.
+  if(!fallback){badge.textContent='km —';badge.title='BC Highway 1 · signed road kilometre unavailable here';}
+  return;
+ }
  const localSection=region==='CA-AB'&&!measure.origin;
  badge.textContent='≈ '+measure.km.toFixed(1)+' km'+(localSection?' · '+measure.ref+':'+measure.section:'');
  badge.title=source.name+' · Highway '+measure.ref+(measure.section!=null?' · reference section '+measure.section:'')+(measure.origin?' · distance from '+measure.origin:'')+' · approximate position';
