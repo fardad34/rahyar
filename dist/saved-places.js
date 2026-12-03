@@ -71,7 +71,8 @@ function initSavedPlaces() {
           option.onclick=()=>{placeToSave=place;address.value=option.textContent;matches.replaceChildren();status.textContent='Address selected. Tap Save.';};return option;
         }));
         status.textContent=matches.childElementCount?'Choose the matching address.':'No confirmed address found.';
-      }finally{submit.disabled=false;}
+      }catch{status.textContent='Address search unavailable. Check the selected provider and try again.';}
+      finally{submit.disabled=false;}
       return;
     }
     const duplicate = savedPlaces.some(place => place.label.toLowerCase() === label.toLowerCase());

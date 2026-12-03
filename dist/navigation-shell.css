@@ -256,3 +256,6 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .night-map .nav-map-credits summary{color:#c6d8e5}
 .nav-km-marker{background:var(--nav-surface,#13202e);color:#fff;border-color:#ffffff45}
 #nav-shell .nav-roadside-alerts .nav-curve-warning{background:#ffdb61;color:#20291f;border-color:#373023}
+
+.nav-map-credits summary.nav-tomtom-attribution{width:auto;padding-inline:6px;background:#f5faf7;color:#142a38;border-radius:6px}
+.nav-tomtom-credit[hidden]{display:none}

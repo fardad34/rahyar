@@ -139,17 +139,30 @@ try{
   navigationNight=localStorage.getItem('rahyar-map-theme')==='night';
   navigationSatellite=localStorage.getItem('rahyar-map-layer')==='satellite';
 }catch{}
+function activeTomTomMap(){
+  const settings=window.RahyarRoutingSettings;
+  return !navigationSatellite&&settings?.getProvider()==='tomtom'?(settings.getTomTomKey()||''):'';
+}
+function tomtomStreetTiles(key){
+  return 'https://api.tomtom.com/map/1/tile/basic/'+(navigationNight?'night':'main')+
+    '/{z}/{x}/{y}.png?tileSize=256&key='+encodeURIComponent(key);
+}
 function navigationStyle(){
+  const key=activeTomTomMap();
+  if(key)return {version:8,sources:{'tomtom-street':{type:'raster',tiles:[tomtomStreetTiles(key)],tileSize:256,maxzoom:22,attribution:'© TomTom'}},
+    layers:[{id:'tomtom-street',type:'raster',source:'tomtom-street'}]};
   if(!navigationSatellite)return 'https://tiles.openfreemap.org/styles/'+(navigationNight?'dark':'liberty');
   return {version:8,sources:{imagery:{type:'raster',tiles:[imageryTiles],tileSize:256,maxzoom:19,attribution:imageryCredit}},
     layers:[{id:'imagery',type:'raster',source:'imagery',paint:{'raster-brightness-max':navigationNight ? .8 : 1}}]};
 }
 function syncFallbackBasemap(){
-  if(!map||fallbackSatellite===navigationSatellite)return;
+  const key=activeTomTomMap();
+  const tiles=navigationSatellite?imageryTiles:key?tomtomStreetTiles(key):'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+  if(!map||fallbackSatellite===tiles)return;
   if(fallbackBasemap)map.removeLayer(fallbackBasemap);
-  fallbackSatellite=navigationSatellite;
-  fallbackBasemap=L.tileLayer(navigationSatellite?imageryTiles:'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    {maxZoom:19,attribution:navigationSatellite?imageryCredit:'© OpenStreetMap contributors'}).addTo(map);
+  fallbackSatellite=tiles;
+  fallbackBasemap=L.tileLayer(tiles,
+    {maxZoom:19,attribution:navigationSatellite?imageryCredit:key?'© TomTom':'© OpenStreetMap contributors'}).addTo(map);
 }
 function initMapTheme(){
   const night=$('map-night'),satellite=$('map-satellite');
@@ -174,6 +187,12 @@ function initMapTheme(){
   };
   night.onclick=()=>{navigationNight=!navigationNight;update()};
   satellite.onclick=()=>{navigationSatellite=!navigationSatellite;update()};
+  let currentKey=activeTomTomMap();
+  window.addEventListener('rahyar:routing-provider',()=>{
+    const key=activeTomTomMap();
+    if(currentKey===key)return;
+    currentKey=key;update();
+  });
   render();
 }
 function showRasterMapFallback(reason){
@@ -193,11 +212,11 @@ function waitForNavigationStyle(){
   showRasterMapFallback('Loading map · showing 2D streets');navigationFailed=false;
   navigationStyleTimer=setTimeout(()=>{
     if(navigationBasemapReady)return;
-    showRasterMapFallback('2D map · vector basemap unavailable. Retry 3D in Map layers.');
+    showRasterMapFallback('2D map · primary basemap unavailable. Retry map in Map layers.');
     if(typeof message==='function')message('3D map tiles could not load. Showing 2D streets; your trip is preserved.',true);
   },20000);
 }
-function navigationBaseSourceIds(style,satellite){return new Set(Object.entries(style.sources||{}).filter(([,source])=>source.type===(satellite?'raster':'vector')).map(([id])=>id));}
+function navigationBaseSourceIds(style,satellite){return new Set(Object.entries(style.sources||{}).filter(([id,source])=>id==='tomtom-street'||source.type===(satellite?'raster':'vector')).map(([id])=>id));}
 function navigationBaseTileReady(event,sourceIds){return sourceIds.has(event.sourceId)&&event.tile?.state==='loaded';}
 function completeNavigationBasemap(event){
   if(navigationBasemapReady||navigationContextLost||!navigationBaseTileReady(event,navigationBasemapSources))return;
@@ -209,7 +228,7 @@ function completeNavigationBasemap(event){
   }
   host.hidden=false;host.classList.add('ready');host.style.visibility='visible';host.style.pointerEvents='auto';
   $('map').hidden=!watchlistPlace;$('map-dimension').disabled=false;
-  $('map-render-status').textContent=navigationSatellite?'Satellite · Esri World Imagery':'3D · OpenFreeMap / OpenStreetMap';
+  $('map-render-status').textContent=navigationSatellite?'Satellite · Esri World Imagery':activeTomTomMap()?'Street map · TomTom':'3D · OpenFreeMap / OpenStreetMap';
   navigationRouteRevision='';syncNavigationData();navigationMap.resize();
   const position=navigationLastPosition||lastPos||(coords.length?pointOnRoute(progress):null);
   if(position)followNavigationPosition(position,true);else if(coords.length)fitNavigationRoute();
@@ -247,7 +266,7 @@ function initNavigationMap(){
     navigationMap.on('sourcedata',completeNavigationBasemap);
     navigationMap.on('style.load',()=>{
       const firstStyle=!host.classList.contains('ready');
-      navigationReady=false;navigationFailed=false;navigationRouteRevision='';host.hidden=false;button.disabled=false;host.classList.remove('ready');host.style.visibility='hidden';host.style.pointerEvents='none';$('map').hidden=false;navigationBasemapSources=navigationBaseSourceIds(navigationMap.getStyle(),navigationSatellite);$('map-render-status').textContent='Loading vector tiles · 2D streets available';
+      navigationReady=false;navigationFailed=false;navigationRouteRevision='';host.hidden=false;button.disabled=false;host.classList.remove('ready');host.style.visibility='hidden';host.style.pointerEvents='none';$('map').hidden=false;navigationBasemapSources=navigationBaseSourceIds(navigationMap.getStyle(),navigationSatellite);$('map-render-status').textContent='Loading map tiles · 2D streets available';
       const layers=navigationMap.getStyle().layers,building=layers.find(l=>l['source-layer']==='building');
       if(building&&!layers.some(l=>l.type==='fill-extrusion'))navigationMap.addLayer({id:'navigation-buildings',source:building.source,'source-layer':'building',type:'fill-extrusion',minzoom:14,paint:{'fill-extrusion-color':navigationNight?'#333f52':'#adbcc5','fill-extrusion-height':['coalesce',['get','render_height'],5],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.8}},layers.find(l=>l.type==='symbol')?.id);
       navigationMap.addSource('journey',{type:'geojson',data:{type:'FeatureCollection',features:[]}});navigationMap.addLayer({id:'journey-outline',type:'line',source:'journey',paint:{'line-color':navigationNight?'#112745':'#fff','line-width':routeLineWidth+6}});navigationMap.addLayer({id:'journey-line',type:'line',source:'journey',paint:{'line-color':routeLineColors[routeLineColor],'line-width':routeLineWidth}});

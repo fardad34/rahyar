@@ -12,3 +12,21 @@ test('TomTom maps documented ramps, sharp turns, roundabout and U-turn instructi
 test('TomTom gateway cannot leak a key through provider errors and never falls back',async()=>{const old=global.fetch;let calls=0,result;try{global.fetch=async()=>{calls++;return {ok:false,status:403,json:()=>({key:'secret'})}};const res={setHeader(){},status(n){this.code=n;return this},json(x){result=x;return this}};await route({method:'POST',headers:{'x-rahyar-tomtom-key':'test_key_123456789'},body:{...truck,provider:'tomtom'}},res);assert.equal(res.code,403);assert.equal(calls,1);assert(!JSON.stringify(result).includes('secret'));}finally{global.fetch=old;}});
 test('TomTom selection preserves custom providers and blocks usage after 1000 monthly requests',()=>{const store=new Map(),c={URL,Date,window:{},document:{readyState:'loading',addEventListener(){}},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)}};vm.createContext(c);vm.runInContext(fs.readFileSync('dist/routing-settings.js','utf8'),c);const s=c.window.RahyarRoutingSettings;assert.equal(s.getProvider(),'valhalla');store.set('rahyar.tomtom-key','test_key_123456789');assert.equal(s.getProvider(),'tomtom');store.set('rahyar.routingEndpoint','https://example.com/route');assert.equal(s.getProvider(),'valhalla');store.set('rahyar.routingProvider','tomtom');for(let i=0;i<1000;i++)assert.equal(s.takeTomTomRequest(),'test_key_123456789');assert.throws(()=>s.takeTomTomRequest(),/limit reached/);});
 test('TomTom instruction points between provider vertices retain intervening road geometry',()=>{const f=fixture();f.routes[0].guidance.instructions[1].point=point(1.5);const r=convert(f).routes[0];assert.deepEqual(r.legs[0].steps[0].geometry.coordinates,[[-79,43],[-79,43.001],[-79,43.0015]]);assert.deepEqual(r.legs[0].steps[1].geometry.coordinates,[[-79,43.0015],[-79,43.002],[-79,43.003]]);});
+
+test('ordinary TomTom requests use GET while avoidance polygons use POST',()=>{
+ const ordinary=buildRequest(route.validate(truck),'test_key_123456789');
+ assert.equal(ordinary.options.method,'GET');
+ assert.equal(ordinary.options.body,undefined);
+ assert.equal(ordinary.url.searchParams.get('sectionType'),'speedLimit');
+ const avoid=buildRequest(route.validate({...truck,exclude_locations:[{lat:44,lon:-80}]}),'test_key_123456789');
+ assert.equal(avoid.options.method,'POST');
+ assert.equal(JSON.parse(avoid.options.body).avoidAreas.rectangles.length,1);
+});
+test('TomTom speed limits preserve validated index ranges of the original route',()=>{
+ const data=fixture();data.routes[0].sections=[
+  {sectionType:'SPEED_LIMIT',startPointIndex:0,endPointIndex:2,maxSpeedLimitInKmh:90},
+  {sectionType:'SPEED_LIMIT',startPointIndex:2,endPointIndex:3,maxSpeedLimitInKmh:70},
+  {sectionType:'SPEED_LIMIT',startPointIndex:2,endPointIndex:99,maxSpeedLimitInKmh:60}
+ ];
+ assert.deepEqual(convert(data).routes[0].speedLimits,[{first:0,last:2,limit:90},{first:2,last:3,limit:70}]);
+});

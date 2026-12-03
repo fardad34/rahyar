@@ -24,6 +24,24 @@ function localFacilityMatches(query,facilities) {
   if(!tokens.length||tokens.join('').length<3)return [];
   return facilities.filter(f=>f.kind!=='scale'&&tokens.every(token=>normalize(f.name).includes(token))).slice(0,12).map(f=>({...f,en:f.name,regionLabel:f.region||'',matchNote:(f.direction?f.direction+' · ':'')+'Inventory point; verify signed entrance. Operating status is not supplied by this inventory.'}));
 }
+function tomtomPlacesKey(){
+ if(typeof window==='undefined')return '';
+ const settings=window.RahyarRoutingSettings;
+ return settings?.getProvider()==='tomtom'?settings.getTomTomKey():'';
+}
+async function lookupTomTomPlaces(query,key){
+ const params=new URLSearchParams({key,limit:'10',countrySet:Object.keys(supportedGeocodingCountries).join(',')});
+ const response=await getJSON('https://api.tomtom.com/search/2/search/'+encodeURIComponent(query)+'.json?'+params,{},12000);
+ return (response.results||[]).flatMap(({address,position,poi,type})=>{
+  if(!address||!Number.isFinite(position?.lon)||!Number.isFinite(position?.lat))return [];
+  const isAddress=type==='Point Address'||type==='Address Range',name=poi?.name||
+    [address.streetNumber,address.streetName].filter(Boolean).join(' ')||address.municipality||address.freeformAddress;
+  if(!name)return [];
+  return [{name,en:name,coord:[position.lon,position.lat],country:address.countryCode,locality:address.municipality,
+   regionLabel:address.countrySubdivision,addressLabel:address.freeformAddress,isAddress,
+   matchNote:looksLikeAddress(query)&&!isAddress&&!poi?'Street only — house number not confirmed':''}];
+ });
+}
 async function searchPlaces(){
   if(mapPinLookupPending)return;
   if(pendingMapPin){
@@ -36,13 +54,14 @@ async function searchPlaces(){
   if(placeSearchMode==='watch'&&looksLikeAddress(q)){$('search-status').textContent='Enter a city name for the watchlist.';return}
   $('search').disabled=true;$('results').replaceChildren();$('search-status').textContent='Searching places…';
   try{
-    if(!looksLikeAddress(q)){let catalog=[];
+    const tomtom=tomtomPlacesKey();
+    if(!tomtom&&!looksLikeAddress(q)){let catalog=[];
       try{catalog=await loadCatalog()}catch{}if(id!==requestId)return;
       const local=localCityMatches(q,catalog);
       if(local.length){showCityResults(local);
         $('search-status').textContent=integer(local.length)+' results. Select a match.';
         return}}
-    if(placeSearchMode!=='watch'&&typeof window!=='undefined'){if(!window.RAHYAR_FACILITY_CATALOG&&window.loadFacilityCatalog)try{await window.loadFacilityCatalog();}catch{}if(id!==requestId)return;const facilities=localFacilityMatches(q,window.RAHYAR_FACILITY_CATALOG?.facilities||[]);
+    if(!tomtom&&placeSearchMode!=='watch'&&typeof window!=='undefined'){if(!window.RAHYAR_FACILITY_CATALOG&&window.loadFacilityCatalog)try{await window.loadFacilityCatalog();}catch{}if(id!==requestId)return;const facilities=localFacilityMatches(q,window.RAHYAR_FACILITY_CATALOG?.facilities||[]);
       if(facilities.length){showCityResults(facilities);
         $('search-status').textContent=facilities.length+' inventory matches. Verify travel direction and signed entrance; operating status is separate.';
         return;}}
@@ -50,10 +69,13 @@ async function searchPlaces(){
     if(id!==requestId)return;
     showCityResults(matches);
     $('search-status').textContent=matches.length?'Check the address before selecting.':'No matching place found. Check the address or try a nearby street. Online search may be unavailable.';
+  }catch(error){
+    if(id===requestId)$('search-status').textContent=error.status===401||error.status===403?'TomTom Search API refused the key. Check its permissions.':'TomTom destination search unavailable.';
   }finally{if(id===requestId)$('search').disabled=false}
 }
 
 async function lookupOnlinePlaces(q){
+    const tomtom=tomtomPlacesKey();if(tomtom)return lookupTomTomPlaces(q,tomtom);
     let matches=[];
     if(looksLikeAddress(q))try{const params=new URLSearchParams({SingleLine:q,f:'json',sourceCountry:Object.values(supportedGeocodingCountries).join(','),maxLocations:'6',outFields:'Match_addr,Addr_type,Country,City,Region,Postal,AddNum',forStorage:'false'});
       matches=parseAddressCandidates(await getJSON('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?'+params,{},12000),q)}catch{}

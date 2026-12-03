@@ -109,6 +109,7 @@
    $('start').textContent='Start & revalidate saved route';
    message('Your selected route was restored for review. Start a trip online to revalidate the current vehicle and restrictions.');
    window.rahyarRestoreUpgradeSession?.();
+   if(activeNavigationRoute.provider==='tomtom'&&typeof loadSpeedAhead==='function')loadSpeedAhead(true);
   }catch{$('offline-status').textContent='Saved route preview could not be restored. Start a fresh trip.';}
  }
  new MutationObserver(()=>{if(!document.body.classList.contains('notice-required'))queueMicrotask(restorePreview);}).observe(document.body,{attributes:true,attributeFilter:['class']});

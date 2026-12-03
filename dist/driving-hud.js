@@ -38,6 +38,16 @@ function resetSpeedContext(){speedModel=[];
   if($('hud-upcoming-sign'))$('hud-upcoming-sign').classList.remove('flash-warning','flash-danger')}
 async function loadSpeedAhead(force=false){
   if(isDemo||!coords.length||speedLoadBusy)return;
+  if(typeof activeNavigationRoute!=='undefined'&&activeNavigationRoute?.provider==='tomtom'){
+    if(speedLoadAt)return;
+    speedLoadAt=Date.now();
+    speedModel=(activeNavigationRoute.speedLimits||[]).map(({first,last,limit})=>({
+      start:cumulative[first]*scale,end:cumulative[last]*scale,limit
+    })).filter(section=>Number.isFinite(section.start)&&section.end>section.start).sort((a,b)=>a.start-b.start);
+    if(!speedModel.length)speedError='TomTom speed limit data unavailable for this route. Follow posted signs.';
+    updateDrivingHud();
+    return;
+  }
   const now=Date.now();if(!force&&(now-speedLoadAt<30000||(progress<speedLoadEnd-1200&&now-speedLoadAt<600000)))return;
   const token=session,revision=routeRevision,from=Math.max(0,progress-100),to=Math.min(routeLength,progress+4500);if(to-from<50)return;
   const shape=[];for(let d=from;d<to;d+=40){const p=pointOnRoute(d);shape.push({lat:p[1],lon:p[0]})}const last=pointOnRoute(to);shape.push({lat:last[1],lon:last[0]});
@@ -79,7 +89,7 @@ function updateDrivingHud(){
   const tooFast=!isDemo&&fresh&&accurate&&current?.limit&&Number.isFinite(lastSpeedMps)&&lastSpeedMps*3.6>current.limit+3;
   $('hud-car-ring').classList.toggle('over-limit',!!tooFast);
   $('hud-driving-state').textContent=isDemo?'DEMO · SAMPLE SPEEDS':!fresh?'GPS NOT READY / STALE':!accurate?'GPS ACCURACY LOW':tooFast?'ABOVE MAPPED LIMIT':'LIVE GPS';
-  $('hud-limit-source').textContent=isDemo?'Sample limit · Not live road data':speedLoadBusy?'Loading road-limit data…':!fresh?'Start live tracking for road limits':!accurate?'Alerts paused until GPS accuracy improves':speedError||(current?.limit?'Mapped road limit · OSM / Valhalla':'No mapped limit for this road');
+  $('hud-limit-source').textContent=isDemo?'Sample limit · Not live road data':speedLoadBusy?'Loading road-limit data…':!fresh?'Start live tracking for road limits':!accurate?'Alerts paused until GPS accuracy improves':speedError||(current?.limit?(typeof activeNavigationRoute!=='undefined'&&activeNavigationRoute?.provider==='tomtom'?'Mapped road limit · TomTom':'Mapped road limit · OSM / Valhalla'):'No mapped limit for this road');
   if(speedError&&!speedLoadBusy&&!current?.limit)$('hud-limit-source').textContent=speedError;
   $('hud-next-limit').textContent=next?limitDisplay(next.limit):'—';$('hud-change-distance').textContent=next?nearDistance(context.distance)+' ahead':'No change ahead';
   const active=next&&context.distance>0&&context.distance<=300;

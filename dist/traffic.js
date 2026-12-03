@@ -103,7 +103,7 @@ function allowTrafficRequest() {
   return true;
 }
 function trafficTransformRequest(url) {
-  if (url.startsWith('https://api.tomtom.com/maps/orbis/traffic/flow/raster/tile/')) {
+  if (/^https:\/\/api\.tomtom\.com\/maps\/orbis\/traffic\/(flow|incidents)\/raster\/tile\//.test(url)) {
     if (trafficMode === 'city') applyTrafficMode();
     return {url: trafficEnabled && !document.hidden && allowTrafficRequest() ? url : trafficEmptyTile};
   }
@@ -127,8 +127,10 @@ function trafficStatus(text) {
 }
 
 function clearTrafficLayers() {
-  if (navigationMap?.getLayer('traffic-flow')) navigationMap.removeLayer('traffic-flow');
-  if (navigationMap?.getSource('traffic-flow')) navigationMap.removeSource('traffic-flow');
+  for(const id of ['traffic-flow','traffic-incidents']){
+    if(navigationMap?.getLayer(id))navigationMap.removeLayer(id);
+    if(navigationMap?.getSource(id))navigationMap.removeSource(id);
+  }
   if (trafficLeafletLayer && map) map.removeLayer(trafficLeafletLayer);
   trafficLeafletLayer = null;
 }
@@ -158,15 +160,17 @@ function syncTrafficLayers(refresh = false) {
   if (refresh) clearTrafficLayers();
   trafficLastRefresh = Date.now();
   const tiles = trafficTileURL(trafficKey, navigationNight);
+  const incidents=tiles.replace('/traffic/flow/','/traffic/incidents/');
   if (navigationMap && navigationReady && !$('navigation-map').hidden) {
     if (trafficLeafletLayer && map) { map.removeLayer(trafficLeafletLayer); trafficLeafletLayer = null; }
-    if (!navigationMap.getSource('traffic-flow')) {
-      navigationMap.addSource('traffic-flow', {
-        type: 'raster', tiles: [tiles], tileSize: 256, minzoom: 0, maxzoom: 22,
+    for(const [id,url,minzoom] of [['traffic-flow',tiles,0],['traffic-incidents',incidents,10]]){
+      if(navigationMap.getSource(id))continue;
+      navigationMap.addSource(id,{
+        type:'raster',tiles:[url],tileSize:256,minzoom,maxzoom:22,
         attribution: 'Traffic © TomTom',
       });
       navigationMap.addLayer({
-        id: 'traffic-flow', type: 'raster', source: 'traffic-flow',
+        id,type:'raster',source:id,minzoom,
         paint: {'raster-opacity': .85, 'raster-fade-duration': 0},
       }, navigationMap.getLayer('journey-outline') ? 'journey-outline' : undefined);
     }
@@ -182,12 +186,13 @@ function syncTrafficLayers(refresh = false) {
         return L.TileLayer.prototype.getTileUrl.call(this, coords);
       },
     });
-    trafficLeafletLayer = new TrafficTileLayer(tiles, {
+    const flow = new TrafficTileLayer(tiles, {
       pane: 'traffic', maxZoom: 22, maxNativeZoom: 22, opacity: .85,
       attribution: 'Traffic © TomTom',
     });
-    trafficLeafletLayer.on('tileerror', trafficFailed);
-    trafficLeafletLayer.addTo(map);
+    flow.on('tileerror',trafficFailed);
+    const closures=new TrafficTileLayer(incidents,{pane:'traffic',minZoom:10,maxZoom:22,attribution:'Traffic incidents © TomTom'});
+    trafficLeafletLayer=L.layerGroup([flow,closures]).addTo(map);
   }
 }
 
@@ -258,6 +263,7 @@ function initTraffic() {
     clearTrafficLayers();
     try { localStorage.removeItem(trafficStorageKey); sessionStorage.removeItem(trafficStorageKey); } catch {}
     renderTrafficControls();
+    window.dispatchEvent?.(new Event('rahyar:routing-provider'));
     trafficStatus('Key removed from this browser.');
   };
   $('traffic-form').onsubmit = async event => {
@@ -305,6 +311,7 @@ function initTraffic() {
       trafficSuspended = false;
       $('traffic-key').value = '';
       applyTrafficMode();
+      window.dispatchEvent?.(new Event('rahyar:routing-provider'));
       if (!stored) trafficStatus($('traffic-settings-status').textContent + ' Browser storage is unavailable; key is kept for this visit.');
     } catch (error) {
       if (revision === trafficRevision) trafficStatus(error.name === 'AbortError' ? 'Connection timed out. Try again.' :

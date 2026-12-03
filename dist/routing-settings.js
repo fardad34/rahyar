@@ -27,14 +27,17 @@ function validateRoutingEndpoint(value) {
       return defaultRoutingEndpoint;
     }
   }
+  function getTomTomKey() {
+    try{return localStorage.getItem('rahyar.tomtom-key')||globalThis.sessionStorage?.getItem('rahyar.tomtom-key')||'';}catch{return '';}
+  }
   function provider() {
     const selected = localStorage.getItem('rahyar.routingProvider');
     if (selected === 'tomtom' || selected === 'valhalla') return selected;
     // Preserve custom endpoints. Use the owner's already configured TomTom key otherwise.
-    return !localStorage.getItem(key) && localStorage.getItem('rahyar.tomtom-key') ? 'tomtom' : 'valhalla';
+    return !localStorage.getItem(key) && getTomTomKey() ? 'tomtom' : 'valhalla';
   }
   function tomtomRequest() {
-    const apiKey = localStorage.getItem('rahyar.tomtom-key') || '';
+    const apiKey=getTomTomKey();
     if (!apiKey) throw new Error('Add your TomTom key in Traffic setup before selecting TomTom routing.');
     const month = new Date().toISOString().slice(0, 7);
     const usageKey = 'rahyar.tomtom-routing-usage';
@@ -53,7 +56,7 @@ function validateRoutingEndpoint(value) {
       if(name==='tomtom'){routeCredit=new maplibregl.AttributionControl({compact:true,customAttribution:text});navigationMap.addControl(routeCredit,'bottom-right');}
     }
   }
-  window.RahyarRoutingSettings = { getEndpoint: endpoint, getProvider: provider, takeTomTomRequest: tomtomRequest, showAttribution };
+  window.RahyarRoutingSettings = { getEndpoint: endpoint, getProvider: provider, takeTomTomRequest: tomtomRequest, getTomTomKey, showAttribution };
   function init() {
     const host = document.getElementById('app-settings');
     if (!host) return;
@@ -67,7 +70,7 @@ function validateRoutingEndpoint(value) {
     for (const [value,text] of [['tomtom','TomTom · car / truck'],['valhalla','Valhalla · public / custom']]) { const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option); }
     select.value=provider();providerLabel.append(select);
     const providerStatus=document.createElement('p');providerStatus.setAttribute('role','status');providerStatus.textContent='TomTom uses the key saved in Traffic setup. Safety cap: 1,000 routing requests per UTC month on this device. This does not cap other devices or account-wide billing. Keep your TomTom account on its free plan. No automatic fallback.';
-    select.onchange=()=>{localStorage.setItem('rahyar.routingProvider',select.value);providerStatus.textContent=select.value==='tomtom'?'TomTom selected. Uses your key from Traffic setup. Limit: 1,000 routing requests/month on this device. Keep the TomTom account on its free plan; this device limit cannot cap account-wide usage.':'Valhalla selected for future requests.';};
+    select.onchange=()=>{localStorage.setItem('rahyar.routingProvider',select.value);window.dispatchEvent?.(new Event('rahyar:routing-provider'));providerStatus.textContent=select.value==='tomtom'?'TomTom selected. Uses your key from Traffic setup. Limit: 1,000 routing requests/month on this device. Keep the TomTom account on its free plan; this device limit cannot cap account-wide usage.':'Valhalla selected for future requests.';};
     const label = document.createElement('label');
     label.textContent = 'Custom Valhalla endpoint (only used when Valhalla is selected) ';
     const input = document.createElement('input');
@@ -95,10 +98,13 @@ function validateRoutingEndpoint(value) {
     status.setAttribute('role', 'status');
     save.onclick = () => {
       try {
-        const value = validateRoutingEndpoint(input.value);
-        localStorage.setItem(key, value);
-        localStorage.setItem('rahyar.routingProvider','valhalla');select.value='valhalla';
-        input.value = value;
+        if(select.value==='valhalla'){
+          const value=validateRoutingEndpoint(input.value);
+          localStorage.setItem(key,value);
+          input.value=value;
+        }
+        localStorage.setItem('rahyar.routingProvider',select.value);
+        window.dispatchEvent?.(new Event('rahyar:routing-provider'));
         status.textContent = 'Routing provider saved. It will be used for the next request.';
       } catch (error) {
         status.textContent = error.message;
@@ -109,6 +115,7 @@ function validateRoutingEndpoint(value) {
         localStorage.removeItem(key);
         localStorage.setItem('rahyar.routingProvider','valhalla');select.value='valhalla';
         input.value = defaultRoutingEndpoint;
+        window.dispatchEvent?.(new Event('rahyar:routing-provider'));
         status.textContent = 'Public Valhalla selected for future requests.';
       } catch {
         status.textContent = 'Device storage unavailable.';

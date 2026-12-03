@@ -112,7 +112,7 @@
   const report=$('report-open');report.innerHTML=icon('report');report.className='nav-icon nav-report';report.setAttribute('aria-label','Report road condition');rightRail.append(report);shell.append(rail);
   // Keep the attribution independent of controls that disappear while driving.
   const credits=node('details','nav-map-credits');
-  credits.innerHTML='<summary aria-label="Map sources"><span aria-hidden="true">ⓘ</span></summary><div class="nav-credit-panel"></div>';
+  credits.innerHTML='<summary aria-label="Map sources"><span class="nav-tomtom-credit" hidden>© TomTom</span><span aria-hidden="true">ⓘ</span></summary><div class="nav-credit-panel"></div>';
   shell.append(credits);
   const creditSummary=credits.querySelector('summary'),creditPanel=credits.querySelector('.nav-credit-panel');
   let creditSource='';
@@ -121,6 +121,9 @@
    const edge=Math.max(14,km&&!km.hidden?innerHeight-km.getBoundingClientRect().top+6:0,
     innerWidth<=600&&sheet?innerHeight-sheet.getBoundingClientRect().top+5:0);
    shell.style.setProperty('--nav-credit-bottom',Math.ceil(edge)+'px');
+   const showingTomTom=typeof activeTomTomMap==='function'&&!!activeTomTomMap();
+   creditSummary.classList.toggle('nav-tomtom-attribution',showingTomTom);
+   creditSummary.querySelector('.nav-tomtom-credit')?.toggleAttribute('hidden',!showingTomTom);
    if(!credits.open)return;
    const native=navigationReady&&!watchlistPlace?document.querySelector('.maplibregl-ctrl-attrib-inner'):map?.attributionControl?.getContainer();
    const source=native?.innerHTML||'';
