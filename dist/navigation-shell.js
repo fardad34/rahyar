@@ -12,7 +12,7 @@
   document.body.classList.add('navigation-redesign');for(const dialog of document.querySelectorAll('dialog'))document.body.append(dialog);
   const shell=node('div','nav-shell');shell.id='nav-shell';document.body.append(shell);
   const mapStage=node('div','nav-map-stage');mapStage.id='nav-map-stage';const mapPanel=document.querySelector('.map-panel');mapStage.append(mapPanel);shell.append(mapStage);
-  const header=node('header','nav-header','<a class="nav-brand" href="#" aria-label="SeeLane map"><img src="seelane-mark.png" alt="" width="42" height="35"><span><strong>SeeLane</strong></span></a>');shell.append(header);
+  const header=node('header','nav-header','<a class="nav-brand" href="#" aria-label="RAHYAR map"><svg viewBox="0 0 44 38" aria-hidden="true"><path d="M5 32 15 6l16-3-9 27z" fill="#58bafa"/><path d="m25 5 13 3 2 23-13-4 7-13z" fill="#2184ce"/></svg><span><strong>RAHYAR</strong></span></a>');shell.append(header);
   const tools=node('nav','nav-header-tools');tools.setAttribute('aria-label','App controls');header.append(tools);
   const searchPanel=node('section','nav-search-panel');searchPanel.id='nav-search-panel';searchPanel.setAttribute('aria-label','Plan your trip');searchPanel.append(document.querySelector('.controls'));shell.append(searchPanel);
   const quick=node('div','nav-shortcuts');for(const [key,label]of [['home','Home'],['work','Work']]){

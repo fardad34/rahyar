@@ -79,7 +79,7 @@
    finally{save.disabled=false;}
   };
   remove.onclick=async()=>{
-   if(!confirm('Remove this place from SeeLane for all users?'))return;
+   if(!confirm('Remove this place from RAHYAR for all users?'))return;
    const {data,error}=await client.from('rahyar_map_places').delete().eq('id',list.value).select('id').single();
    if(error||!data){status.textContent=error?.message||'Place could not be removed.';return;}
    await reload();dialog.close();
