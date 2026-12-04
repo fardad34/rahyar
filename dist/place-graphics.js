@@ -3,14 +3,15 @@
  const colors={inspection:'#2889dd',scale:'#2889dd',truck:'#c93a43',rest:'#37bb79',arrival:'#9a65d4'};
  const brandPins=new Map();
  const brands=[
-  ['petro.?pass','Petro‑Pass'],['\\bbvd\\b','BVD'],['flying.?j','Flying J'],['\\bpilot\\b','Pilot'],
+  ['petro.?pass','Petro‑Pass','petropass'],['\\bbvd\\b','BVD','bvd'],['flying.?j','Flying J'],['\\bpilot\\b','Pilot'],
   ["love.s","Love’s"],['esso.*cardlock','Esso Cardlock'],
-  ['tim hortons','Tim Hortons'],['mcdonald','McDonald’s','mcdonalds'],['starbucks','Starbucks','starbucks'],['walmart','Walmart','walmart'],['costco','Costco']
+  ['tim hortons','Tim Hortons','timhortons'],['mcdonald','McDonald’s','mcdonalds'],['starbucks','Starbucks','starbucks'],['walmart','Walmart','walmart'],['costco','Costco','costco']
  ].map(([pattern,label,icon])=>({pattern:new RegExp(pattern,'i'),label,icon}));
  function brandPinAt(place,brand){
   const node=document.createElement('div');node.className='nav-brand-pin';node.title=place.name;
   if(brand.icon){
    const image=document.createElement('img');image.src='brand-icons/'+brand.icon+'.png';image.alt=brand.label;node.append(image);
+   if(['petropass','bvd'].includes(brand.icon))node.append(document.createTextNode(brand.label));
   }else node.textContent=brand.label;
   const coord=place.coord;
   return navigationReady&&!watchlistPlace
