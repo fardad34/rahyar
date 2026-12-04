@@ -3,7 +3,7 @@
  const colors={inspection:'#2889dd',scale:'#2889dd',truck:'#c93a43',rest:'#37bb79',arrival:'#9a65d4'};
  const brandPins=new Map();
  const brands=[
-  ['petro.?pass','Petro‑Pass','petropass'],['\\bbvd\\b','BVD','bvd'],['flying.?j','Flying J'],['\\bpilot\\b','Pilot'],
+  ['petro.?pass','Petro‑Pass','petropass'],['\\bbvd\\b','BVD','bvd'],['flying.?j','Flying J','flyingj'],['\\bpilot\\b','Pilot'],
   ["love.s","Love’s"],['esso.*cardlock','Esso Cardlock'],
   ['tim hortons','Tim Hortons','timhortons'],['mcdonald','McDonald’s','mcdonalds'],['starbucks','Starbucks','starbucks'],['walmart','Walmart','walmart'],['costco','Costco','costco']
  ].map(([pattern,label,icon])=>({pattern:new RegExp(pattern,'i'),label,icon}));
@@ -32,7 +32,7 @@
   }
   const visible=new Set();
   for(const place of candidates){
-   const brand=brands.find(b=>b.pattern.test(place.name));
+   const brand=brands.find(b=>b.pattern.test(place.brand||place.name));
    if(!brand)continue;
    const id=[brand.label,...place.coord.map(n=>n.toFixed(3)),navigationReady&&!watchlistPlace].join(':');
    visible.add(id);
@@ -40,8 +40,8 @@
   }
   for(const [id,marker] of brandPins)if(!visible.has(id)){marker.remove();brandPins.delete(id);}
  }
- let activeMarker=null,timer=null,trip;
- let activeFacility=null;
+ const figures=new Map();
+ let arrivalMarker=null,arrivalTimer=null;
  function graphic(kind,label){
   const node=document.createElement('div');
   node.className='seelane-place-figure';
@@ -50,34 +50,36 @@
   if(kind==='arrival')node.querySelector('svg').insertAdjacentHTML('beforeend','<path d="M20 16l-2-9 8 4 8-7 8 7 8-4-3 9z" fill="#f6c65b" stroke="#563624"/><path d="M20 21q-8 13 0 21M47 21q8 13 0 21" fill="none" stroke="#5d3124" stroke-width="4"/><path d="M25 47l-9 16h36L43 47" fill="#9a65d4"/>');
   return node;
  }
- function place(coord,kind,label,linger=false){
-  if(!coord||!map)return;
-  activeMarker?.remove();clearTimeout(timer);
+ function place(coord,kind,label){
   const node=graphic(kind,label);
-  activeMarker=navigationReady&&!watchlistPlace
+  return navigationReady&&!watchlistPlace
    ?new maplibregl.Marker({element:node,anchor:'bottom'}).setLngLat(coord).addTo(navigationMap)
    :L.marker([coord[1],coord[0]],{interactive:false,icon:L.divIcon({className:'seelane-figure-marker',html:node,iconSize:[138,156],iconAnchor:[69,156]})}).addTo(map);
-  if(!linger)timer=setTimeout(()=>{activeMarker?.remove();activeMarker=null;},4500);
  }
  function update(){
-  if(trip!==session){trip=session;if(activeFacility){activeMarker?.remove();activeMarker=null;activeFacility=null;}}
-  const live=watch!==null&&!isDemo&&!guidanceOffRoute&&gpsTime&&Date.now()-gpsTime<=15000;
+  const live=map&&watch!==null&&!isDemo&&!guidanceOffRoute&&gpsTime&&Date.now()-gpsTime<=15000;
   updateBrands(live);
-  if(activeFacility&&(!live||progress>activeFacility.at||activeFacility.revision!==routeRevision)){
-   activeMarker?.remove();activeMarker=null;activeFacility=null;
+  const visible=new Set();
+  function show(coord,kind,label){
+   const id=[session,routeRevision,kind,...coord,navigationReady&&!watchlistPlace].join(':');
+   visible.add(id);
+   if(!figures.has(id))figures.set(id,place(coord,kind,label));
   }
-  if(!live)return;
-  const nearingDestination=dest?.coord&&routeLength-progress>0&&routeLength-progress<=1000;
-  if(activeFacility&&(!nearingDestination||activeFacility.at===routeLength))return;
-  const nearby=roadFacilities.find(f=>f.at>=progress&&f.at-progress<=1000&&f.off<=180&&
-   (isGovernmentFacility(f)||['scale','truck','rest'].includes(f.kind)));
-  if(nearingDestination){
-   activeFacility={at:routeLength,revision:routeRevision};
-   place(dest.coord,'arrival','Destination',true);return;
+  if(live){
+   for(const facility of roadFacilities){
+    if(!facility.coord||facility.at<progress||facility.at-progress>1000||facility.off>180)continue;
+    const kind=isGovernmentFacility(facility)?'inspection':facility.kind;
+    if(['inspection','scale','truck','rest'].includes(kind))show(facility.coord,kind,facility.name);
+   }
+   if(dest?.coord&&routeLength-progress>0&&routeLength-progress<=1000)show(dest.coord,'arrival','Destination');
   }
-  if(!nearby)return;
-  activeFacility={at:nearby.at,revision:routeRevision};
-  place(nearby.coord,isGovernmentFacility(nearby)?'inspection':nearby.kind,nearby.name,true);
+  for(const [id,marker] of figures)if(!visible.has(id)){marker.remove();figures.delete(id);}
  }
- window.RahyarPlaceGraphics={update,arrival:coord=>{activeFacility=null;place(coord,'arrival','Arrived at destination');}};
+ function arrival(coord){
+  if(!coord||!map)return;
+  arrivalMarker?.remove();clearTimeout(arrivalTimer);
+  arrivalMarker=place(coord,'arrival','Arrived at destination');
+  arrivalTimer=setTimeout(()=>{arrivalMarker?.remove();arrivalMarker=null;},4500);
+ }
+ window.RahyarPlaceGraphics={update,arrival};
 })();

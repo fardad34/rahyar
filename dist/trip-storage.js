@@ -44,7 +44,7 @@
  };
  window.rahyarPersistTrip=async(route,via)=>{
   previewAttempted=true;
-  const value={version:1,route,alternatives:routeChoices.slice(0,3),selectedChoice:Number($('route-choice').value)||0,maneuvers:routeManeuvers,via,viaValue:$('route-via').value,destination:dest,vehicle:activeRouteVehicle,profile:activeTruckProfile,origin:route.geometry.coordinates[0],savedAt:Date.now(),progress,departure:tripDeparture,cities:cityTargets.map(c=>({...c}))};
+  const value={version:1,route,tollPreference:typeof activeRouteTollPreference==='boolean'&&activeRouteTollPreference,alternatives:routeChoices.slice(0,3),selectedChoice:Number($('route-choice').value)||0,maneuvers:routeManeuvers,via,viaValue:$('route-via').value,destination:dest,vehicle:activeRouteVehicle,profile:activeTruckProfile,origin:route.geometry.coordinates[0],savedAt:Date.now(),progress,departure:tripDeparture,cities:cityTargets.map(c=>({...c}))};
   snapshot=value;mirror(value);try{await transaction('readwrite',s=>s.put(value,'last'));render();}catch(error){$('offline-status').textContent=error.message;}
  };
  $('review-saved-route').onclick=()=>{
@@ -103,7 +103,12 @@
    progress=Math.max(0,Math.min(routeLength,snapshot.progress||0));const departureTime=new Date(snapshot.departure?.time||snapshot.savedAt);tripDeparture={place:snapshot.departure?.place||{coord:snapshot.origin},time:Number.isFinite(departureTime.getTime())?departureTime:new Date()};activeTruckProfile=snapshot.profile;
    pendingVia=snapshot.via||null;
    if([...$('route-via').options].some(o=>o.value===snapshot.viaValue)){$('route-via').value=snapshot.viaValue;updateViaLabel();}
-   displayRouteChoices(snapshot.alternatives?.length?snapshot.alternatives:[snapshot.route],snapshot.selectedChoice||0);activeNavigationRoute=routeChoices[snapshot.selectedChoice||0]||snapshot.route;setTargets(snapshot.cities?.length?snapshot.cities:known);drawRoute();
+   activeRouteTollPreference=snapshot.tollPreference===true;
+   const savedChoices=snapshot.alternatives?.length?snapshot.alternatives:[snapshot.route],savedIndex=snapshot.selectedChoice||0;
+   activeNavigationRoute=savedChoices[savedIndex]||snapshot.route;
+   guidanceOffRoute=!activeRouteMatchesTollPreference();
+   if(!guidanceOffRoute)displayRouteChoices(savedChoices,savedIndex);
+   setTargets(snapshot.cities?.length?snapshot.cities:known);drawRoute();
    $('route-type').textContent='Saved route preview · Revalidate before driving';
    $('map-status').textContent='Saved origin → '+snapshot.destination.name+' · GPS tracking is off';
    $('start').textContent='Start & revalidate saved route';

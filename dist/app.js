@@ -331,6 +331,7 @@ function activateRoute(route,via,c,token) {
   activeNavigationRoute=route;
   window.RahyarRoutingSettings?.showAttribution?.(route.provider);
   window.RahyarJournal?.routeSelected(route,guidanceOffRoute?'off-route reroute':selectedAlternative?'driver selection':'provider');
+  activeRouteTollPreference=typeof avoidTollHighways==='function'&&avoidTollHighways();
   const revision=++routeRevision;
   prepare(route.geometry.coordinates,route.distance);
   activeCityBoundaries=new Map();activeCitySamples=routeCitySamples(coords);
@@ -387,11 +388,16 @@ function usesBC17And91(route){
 }
 function preferredRouteIndex(routes){if(!selectedAlternative||!coords.length||guidanceOffRoute)return 0;const scores=routes.map(routeContinuity);return scores.indexOf(Math.max(...scores));}
 let detourRecoverySession=null,routeRetryAt=0,lastOffRouteAttempt=null,tollRouteRefresh=false;
+let activeRouteTollPreference=false;
+function activeRouteMatchesTollPreference(){
+  return activeRouteTollPreference===(typeof avoidTollHighways==='function'&&avoidTollHighways());
+}
 function refreshTollRoute(){
   if(!dest||watch===null||!lastPos)return;
-  if(routeBusy){tollRouteRefresh=true;return;}
   displayRouteChoices([]);
   guidanceOffRoute=true;
+  updateRouteGuidance();
+  if(routeBusy){tollRouteRefresh=true;return;}
   calculate(lastPos,session);
 }
 async function calculate(c,token,heading,{repairDetour=false}={}) {
@@ -567,7 +573,8 @@ function onPosition(p,token) {
   const reliable=Number.isFinite(lastAccuracyMeters)&&lastAccuracyMeters<=50;
   const off=point.off>Math.max(45,lastAccuracyMeters*2);
   if(confirmTripArrival(c,p.timestamp,point.along)){endTrip(true);return}
-  if(off) {
+  const policyChanged=typeof activeRouteMatchesTollPreference==='function'&&!activeRouteMatchesTollPreference();
+  if(off||policyChanged||(guidanceOffRoute&&!reliable)) {
     offRouteFixes=reliable?offRouteFixes+1:0;
     guidanceOffRoute=true;
     drawPosition(c);
@@ -578,6 +585,10 @@ function onPosition(p,token) {
       else calculate(c,token,heading);
     }
     return;
+  }
+  if(guidanceOffRoute&&reliable&&!routeBusy&&!$('retry-route').hidden){
+    $('retry-route').hidden=true;
+    if(typeof routeRetryAt==='number')routeRetryAt=0;
   }
   guidanceOffRoute=false;
   offRouteFixes=0;

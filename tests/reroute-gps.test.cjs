@@ -6,3 +6,26 @@ test('inaccurate or stale cached GPS must not erase or reroute a selected trip',
 
 test('a deliberate driver deviation does not force continuity with the old selected alternative',()=>{const c={Intl};vm.createContext(c);vm.runInContext(fs.readFileSync('dist/app.js','utf8').split('function loadCatalog(){')[0],c);vm.runInContext('selectedAlternative=true;coords=[[0,0],[1,0]];guidanceOffRoute=false;routeContinuity=r=>r.score;',c);vm.runInContext(fs.readFileSync('dist/app.js','utf8').split('\n').find(line=>line.startsWith('function preferredRouteIndex(')),c);c.routes=[{score:0},{score:24}];assert.equal(c.preferredRouteIndex(c.routes),1);vm.runInContext('guidanceOffRoute=true',c);assert.equal(c.preferredRouteIndex(c.routes),0);});
 test('a local proposal that the driver has already left cannot activate stale turn guidance',()=>{const fs=require('node:fs'),vm=require('node:vm');const text=fs.readFileSync('dist/app.js','utf8'),start=text.indexOf('function chooseRoute(index)'),end=text.indexOf('\nfunction setCustomVia',start);let activations=0,refreshes=0;const c={routeChoices:[{localCorridor:true,geometry:{coordinates:[[.1,0],[1,0]]}}],routeBusy:false,isDemo:false,watch:1,lastPos:[0,0],lastAccuracyMeters:5,progress:1000,hav:()=>1000,window:{RahyarRouteMemory:{gap:()=>500},RahyarLocalCorridors:{discover:async()=>{refreshes++;}}},message(){},activateRoute(){activations++;},rememberRoutePreference(){throw Error('stale selection must not be learned');}};vm.createContext(c);vm.runInContext(text.slice(start,end),c);c.chooseRoute(0);assert.equal(activations,0);assert.equal(refreshes,1);});
+
+test('a reliable GPS fix back on the same route clears a failed reroute',()=>{
+ const {c,calls}=ctx();
+ Object.assign(c,{guidanceOffRoute:true,routeBusy:false,routeRetryAt:Infinity,
+  project:()=>({off:10,along:500}),pendingVia:null,refreshLiveProgress(){}});
+ c.$('retry-route').hidden=false;
+ c.onPosition({timestamp:Date.now(),coords:{longitude:-123,latitude:49,speed:20,heading:90,accuracy:5}},1);
+ assert.equal(c.guidanceOffRoute,false);
+ assert.equal(c.$('retry-route').hidden,true);
+ assert.equal(c.progress,500);
+ assert.equal(calls.length,0);
+});
+
+test('rejoining an old road cannot reactivate guidance after the toll preference changes',()=>{
+ const {c,calls}=ctx();
+ Object.assign(c,{guidanceOffRoute:true,routeBusy:false,routeRetryAt:Infinity,
+  activeRouteMatchesTollPreference:()=>false,project:()=>({off:10,along:500})});
+ c.$('retry-route').hidden=false;
+ c.onPosition({timestamp:Date.now(),coords:{longitude:-123,latitude:49,speed:20,heading:90,accuracy:5}},1);
+ assert.equal(c.guidanceOffRoute,true);
+ assert.equal(c.$('retry-route').hidden,false);
+ assert.equal(calls.length,0);
+});
