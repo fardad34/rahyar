@@ -62,18 +62,19 @@ async function refreshRoadMapMarkers() {
   const y = Math.floor(lat/grid)*grid;
   const x = Math.floor(lng/grid)*grid;
   const cell = y.toFixed(3)+','+x.toFixed(3);
-  if(cell===activeRoadMarkerCell){const data=await roadMarkerCache.get(cell);if(data){activeCurveAdvisories=data.advisories||[];updateKilometreMarker(data.milestones);}return;}
+  if(cell===activeRoadMarkerCell){const data=await roadMarkerCache.get(cell);if(data){activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[]; mappedBrandPlaces=data.brandPlaces||[];updateKilometreMarker(data.milestones);}return;}
   activeRoadMarkerCell = cell;
   if (!roadMarkerCache.has(cell)) {
     if (roadMarkerCache.size >= 50) roadMarkerCache.delete(roadMarkerCache.keys().next().value);
     const box = [y-grid/2,x-grid/2,y+grid*1.5,x+grid*1.5].map(n=>n.toFixed(5)).join(',');
     const query = '[out:json][timeout:10];(node["highway"~"^(traffic_signals|speed_camera|motorway_junction|milestone)$"]('+box+');' +
-      'rel["type"="enforcement"]["enforcement"~"^(maxspeed|traffic_signals)$"]('+box+'););' +
+      'rel["type"="enforcement"]["enforcement"~"^(maxspeed|traffic_signals)$"]('+box+');'+
+      'node["brand"~"Tim Hortons|McDonald|Starbucks|Walmart|Costco",i]('+box+'););' +
       'out body;node(r:"device");out body;' + 'way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|motorway_link|trunk_link|primary_link)$"]('+box+');out geom;' ;
     const lookup = url => getJSON(url,{method:'POST',body:new URLSearchParams({data:query})},13000);
     roadMarkerCache.set(cell,lookup('https://overpass-api.de/api/interpreter')
       .catch(()=>lookup('https://overpass.private.coffee/api/interpreter'))
-      .then(result=>{if(result.remark||!Array.isArray(result.elements))throw Error('Road inventory incomplete');const elements=result.elements||[];return {points:[...mappedRoadPoints(elements),...mappedJunctions(elements)],milestones:majorRoadMilestones(elements),advisories:elements.filter(e=>e.type==='way'&&e.geometry?.length>1&&Object.keys(e.tags||{}).some(key=>key.startsWith('maxspeed:advisory')))};}).catch(()=>{
+      .then(result=>{if(result.remark||!Array.isArray(result.elements))throw Error('Road inventory incomplete');const elements=result.elements||[];return {points:[...mappedRoadPoints(elements),...mappedJunctions(elements)],milestones:majorRoadMilestones(elements),brandPlaces:elements.filter(e=>e.type==='node'&&Number.isFinite(e.lon)&&Number.isFinite(e.lat)&&e.tags?.brand),laneWays:elements.filter(e=>e.type==='way'&&e.geometry?.length>1&&Object.keys(e.tags||{}).some(key=>key.startsWith('turn:lanes'))),advisories:elements.filter(e=>e.type==='way'&&e.geometry?.length>1&&Object.keys(e.tags||{}).some(key=>key.startsWith('maxspeed:advisory')))};}).catch(()=>{
         setTimeout(()=>{
           roadMarkerCache.delete(cell);
           if (activeRoadMarkerCell === cell) activeRoadMarkerCell = '';
@@ -84,7 +85,7 @@ async function refreshRoadMapMarkers() {
   const data = await roadMarkerCache.get(cell);
   const points=data.points.filter(point=>point.kind!=='junction'||globalThis.rahyarShowJunctions===true);
   if (activeRoadMarkerCell !== cell) return;
-  activeCurveAdvisories=data.advisories||[];
+  activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[]; mappedBrandPlaces=data.brandPlaces||[];
   if(data.unavailable){updateKilometreMarker(lastKilometreMarkers);return;}
   const closest = points.sort((a,b)=>Math.hypot(a.lat-lat,a.lon-lng)-Math.hypot(b.lat-lat,b.lon-lng)).slice(0,60);
   showRoadMapMarkers(closest);updateKilometreMarker(data.milestones);const status=document.getElementById('nav-road-data-status');if(status)status.textContent=data.unavailable?'Road data service is unavailable. Signals/cameras/milestones cannot be confirmed; retrying later.':'OpenStreetMap: '+closest.length+' mapped road symbols and '+data.milestones.length+' milestone records nearby. Missing records do not mean no cameras or restrictions exist.';
@@ -120,7 +121,7 @@ function mappedJunctions(elements){
  }
  return [...nodes.values()].filter(n=>n.neighbors.size>=3).map(({lat,lon})=>({kind:'junction',lat,lon}));
 }
-let activeCurveAdvisories=[];
+let activeCurveAdvisories=[],mappedLaneWays=[],mappedBrandPlaces=[];
 function mappedCurveAdvisory(point,heading){
  let best=null,nearest=35;
  for(const way of activeCurveAdvisories)for(let i=1;i<way.geometry.length;i++){
@@ -147,23 +148,5 @@ function majorRoadMilestones(elements){
   .flatMap(way=>way.nodes||[]));
  return mappedMilestones(elements.filter(e=>major.has(e.id)));
 }
-let lastKilometreMarkers=[],kilometreRegionAttempt=0;
-function loadKilometreRegions(){
- if(Date.now()-kilometreRegionAttempt<60000)return;
- kilometreRegionAttempt=Date.now();
- loadRegions(lastPos).then(()=>updateKilometreMarker(lastKilometreMarkers)).catch(()=>{});
-}
-function updateKilometreMarker(points){
- lastKilometreMarkers=points;
- let badge=document.getElementById('nav-km-marker');if(!badge){badge=document.createElement('div');badge.id='nav-km-marker';badge.className='nav-km-marker';badge.hidden=true;document.getElementById('nav-shell')?.append(badge);}
- const fresh=typeof roadPositionFresh==='function'&&roadPositionFresh();
- const current=fresh&&points.map(p=>({...p,d:typeof hav==='function'?hav(lastPos,p.coord):Infinity})).filter(p=>p.d<=50).sort((a,b)=>a.d-b.d)[0];
- badge.hidden=!fresh;if(fresh&&!regionAt(lastPos))loadKilometreRegions();if(!current){badge.textContent='km —';badge.title='Road kilometre unavailable for this road or position';}if(current){badge.textContent=current.label;badge.title=current.source+' · nearby mapped marker, not trip distance';}
- if(fresh&&typeof refreshOfficialKilometre==='function')refreshOfficialKilometre(badge,current);
- if(fresh){
-  const parts=badge.textContent.match(/^(≈ |Exit )?([\d.]+)(.*)$/);
-  if(parts){const value=document.createElement('strong');value.textContent=parts[2];badge.replaceChildren(parts[1]||'',value,parts[3]);}
- }
- const summary=document.getElementById('region-road-km');
- if(summary){summary.textContent=badge.hidden?'—':badge.textContent;summary.title=badge.title;}
-}
+let lastKilometreMarkers=[];
+function updateKilometreMarker(points){lastKilometreMarkers=points;}

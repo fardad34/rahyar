@@ -9,6 +9,29 @@
    Number.isFinite(report.longitude)&&Number.isFinite(report.latitude)&&
    window.RahyarRouteMemory.gap([report.longitude,report.latitude],route.geometry.coordinates)<35);
  }
+ const branchLimits=new WeakMap(),passed=new Set();
+ function onProgress(along){
+  if(choices.length<2||!coords.length||typeof project!=='function')return;
+  let changed=false;
+  choices.forEach((route,index)=>{
+   if(index===selected||passed.has(route))return;
+   const cached=branchLimits.get(route);
+   let start=cached?.active===choices[selected]?cached.start:undefined;
+   if(start===undefined){
+    start=Infinity;
+    const line=route.geometry.coordinates,step=Math.max(1,Math.floor(line.length/1600));
+    let lastShared=null,away=0;
+    for(let i=0;i<line.length;i+=step){
+     const match=project(line[i]);
+     if(match.off<55){lastShared=match.along;away=0;}
+     else if(++away>=3&&lastShared!==null){start=lastShared;break;}
+    }
+    branchLimits.set(route,{start,active:choices[selected]});
+   }
+   if(along>start+140){passed.add(route);changed=true;}
+  });
+  if(changed)render();
+ }
  const palette=['#9f60ed','#27bfdf','#f4b34e'];
  function offset(){return [0,-25];}
  function labelPoint(line,index,host=navigationMap){
@@ -30,10 +53,10 @@
   return best;
  }
  function showLabel(index){return index!==selected||Date.now()<selectedUntil;}
- function fit({nearby=false}={}){if(!choices.length||!navigationReady)return;const start=choices[0].geometry.coordinates[0],anchor=typeof lastPos!=='undefined'&&lastPos?lastPos:start,first=nearby?anchor:start,bounds=new maplibregl.LngLatBounds(first,first);let points=0;choices.filter((r,i)=>i===selected||!blocked(r)).forEach(r=>r.geometry.coordinates.filter(p=>!nearby||hav(anchor,p)<80000).forEach(p=>{bounds.extend(p);points++;}));if(points<2)return;cockpitMapFollow=false;navigationMap.setPadding?.({top:0,bottom:0,left:0,right:0});const sheet=document.getElementById('nav-trip-sheet')?.getBoundingClientRect(),width=navigationMap.getContainer().clientWidth,height=navigationMap.getContainer().clientHeight,docked=nearby&&sheet&&sheet.width<width*.65&&sheet.height>height*.25,padding=docked?{top:100,bottom:60,left:Math.ceil(sheet.right+24),right:100}:80;navigationMap.fitBounds(bounds,{padding,pitch:0,bearing:0,duration:300,...(nearby?{maxZoom:13.5}:{})});}
+ function fit({nearby=false}={}){if(!choices.length||!navigationReady)return;const start=choices[0].geometry.coordinates[0],anchor=typeof lastPos!=='undefined'&&lastPos?lastPos:start,first=nearby?anchor:start,bounds=new maplibregl.LngLatBounds(first,first);let points=0;choices.filter((r,i)=>i===selected||(!passed.has(r)&&!blocked(r))).forEach(r=>r.geometry.coordinates.filter(p=>!nearby||hav(anchor,p)<80000).forEach(p=>{bounds.extend(p);points++;}));if(points<2)return;cockpitMapFollow=false;navigationMap.setPadding?.({top:0,bottom:0,left:0,right:0});const sheet=document.getElementById('nav-trip-sheet')?.getBoundingClientRect(),width=navigationMap.getContainer().clientWidth,height=navigationMap.getContainer().clientHeight,docked=nearby&&sheet&&sheet.width<width*.65&&sheet.height>height*.25,padding=docked?{top:100,bottom:60,left:Math.ceil(sheet.right+24),right:100}:80;navigationMap.fitBounds(bounds,{padding,pitch:0,bearing:0,duration:300,...(nearby?{maxZoom:13.5}:{})});}
  function clear(){labels.forEach(m=>m.remove());labels=[];fallback.forEach(l=>l.remove());fallback=[];}
- function choose(index){if(index!==selected&&blocked(choices[index]))return;if(index===selected){rememberRoutePreference(choices[index]);return;}if(watch!==null&&!confirm('Use this alternative? Routing will keep your current vehicle restrictions.'))return;chooseRoute(index);}
- function render(){if(!navigationReady||!navigationMap?.getSource('journey')){pending=true;if(!map||$('map').hidden)return;}else pending=false;clear();const visible=choices.flatMap((route,index)=>index===selected||!blocked(route)?[{route,index}]:[]);
+ function choose(index){if(index!==selected&&(passed.has(choices[index])||blocked(choices[index])))return;if(index===selected){rememberRoutePreference(choices[index]);return;}if(watch!==null&&!confirm('Use this alternative? Routing will keep your current vehicle restrictions.'))return;chooseRoute(index);}
+ function render(){if(!navigationReady||!navigationMap?.getSource('journey')){pending=true;if(!map||$('map').hidden)return;}else pending=false;clear();const visible=choices.flatMap((route,index)=>index===selected||(!passed.has(route)&&!blocked(route))?[{route,index}]:[]);
   if(navigationReady&&navigationMap?.getSource('journey')){
    if(!navigationMap.getSource('route-options')){navigationMap.addSource('route-options',{type:'geojson',data:{type:'FeatureCollection',features:[]}});navigationMap.addLayer({id:'route-options-line',type:'line',source:'route-options',paint:{'line-color':['get','color'],'line-width':7,'line-opacity':.86}},navigationMap.getLayer('journey-outline')?'journey-outline':undefined);}
    navigationMap.getSource('route-options').setData({type:'FeatureCollection',features:visible.map(({route,index})=>({type:'Feature',geometry:route.geometry,properties:{index,color:index===selected?'transparent':palette[index]}}))});
@@ -43,7 +66,7 @@
   }
   if(map&&!$('map').hidden)for(const {index,route:r}of visible){const layer=L.polyline(r.geometry.coordinates.map(p=>[p[1],p[0]]),{color:palette[index],weight:6,opacity:index===selected?0:1,interactive:index!==selected}).addTo(map);layer.on('click',e=>{L.DomEvent.stopPropagation(e.originalEvent);choose(index);});fallback.push(layer);const anchor=showLabel(index)?labelPoint(r.geometry.coordinates,index,map):null;if(anchor){const tooltip=L.tooltip({permanent:true,direction:'top',className:'route-option-tooltip'}).setLatLng([anchor[1],anchor[0]]).setContent((r.distance/1000).toFixed(0)+' km / '+(r.distance/1609.344).toFixed(0)+' mi · '+Math.round(r.duration/60)+' min').addTo(map);fallback.push(tooltip);}}
  }
- window.RahyarRouteOptions={fit,blocked,set(routes,index){if(routes[index]!==choices[selected]){selectedUntil=Date.now()+60000;clearTimeout(expiryTimer);expiryTimer=setTimeout(render,60000);}choices=routes.slice(0,3);selected=index;render();},render,get choices(){return choices;}};
+ window.RahyarRouteOptions={fit,blocked,onProgress,set(routes,index){passed.clear();if(routes[index]!==choices[selected]){selectedUntil=Date.now()+60000;clearTimeout(expiryTimer);expiryTimer=setTimeout(render,60000);}choices=routes.slice(0,3);selected=index;render();},render,get choices(){return choices;}};
  document.addEventListener?.('rahyar:reports',render);
  function bind(){if(!navigationMap||styleBound)return;styleBound=true;navigationMap.on('style.load',()=>{pending=true;setTimeout(render,0);});navigationMap.on('idle',()=>{if(pending)render();});navigationMap.on('moveend',()=>{render();});render();navigationMap.on('click','route-options-line',e=>{if(!e.features?.length)return;e.originalEvent._rahyarRoute=true;choose(Number(e.features[0].properties.index));});}
  if(typeof map!=='undefined'&&map)map.on('moveend',()=>{if(!navigationReady)render();});

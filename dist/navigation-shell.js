@@ -18,6 +18,17 @@
   const quick=node('div','nav-shortcuts');for(const [key,label]of [['home','Home'],['work','Work']]){
    const b=button(key,label,()=>{const place=savedPlaces.find(p=>p.label.toLowerCase()===key);if(place){if(watch!==null&&!confirm('Change the destination and recalculate your active route?'))return;setSearchedDestination(place.place,false);toggleSearch(true);}else if(dest){openSavePlace(dest);$('saved-place-name').value=label;}else{toggleSearch(true);$('search-status').textContent='Choose a destination, then save it as '+label+'.';}});b.append(document.createTextNode(label));quick.append(b);
   }searchPanel.querySelector('.searchrow').after(quick);
+  const tollLabel=node('label','nav-avoid-tolls');
+  tollLabel.innerHTML='<input type="checkbox" id="avoid-toll-roads"> Avoid toll highways';
+  searchPanel.querySelector('.searchrow').after(tollLabel);
+  const tollToggle=tollLabel.firstElementChild;
+  tollToggle.checked=avoidTollHighways();
+  tollToggle.onchange=()=>{
+   try{localStorage.setItem('rahyar.avoidTollHighways',String(tollToggle.checked));}
+   catch{tollToggle.checked=avoidTollHighways();return;}
+   if(watch!==null&&lastPos)refreshTollRoute();
+  };
+
   const toggleSearch=show=>{searchPanel.hidden=!show;searchToggle.setAttribute('aria-expanded',String(show));if(show){$('query').focus();sheet.setState('collapsed');}};
   const searchToggle=button('search','Search destinations',()=>toggleSearch(searchPanel.hidden));searchToggle.id='nav-search-toggle';
   const vehicle=button('truck','Vehicle selection',()=>vehicleDialog.showModal());vehicle.id='nav-vehicle';header.append(vehicle);
@@ -74,6 +85,7 @@
   menuItem('route','Show route alternatives on map',()=>{sheet.setState('collapsed');if(coords.length)window.RahyarRouteOptions?.fit({nearby:true});window.RahyarLocalCorridors?.discover({force:true,manual:true}).catch(()=>{});});
   const extraDialog=featureDialog('nav-extra-dialog','Road alerts & carrier reviews',$('tools-menu'));
   const turn=node('section','nav-turn',icon('arrow'));turn.id='nav-turn';turn.setAttribute('aria-label','Next maneuver');turn.append($('focus-guidance'));
+  const laneGuidance=createLaneGuidance(turn);
   const junctionPreview=createJunctionPreview(turn);shell.append(turn);const roadPill=$('focus-current-road');roadPill.classList.add('nav-road-pill');const roadSlot=node('div','nav-road-slot');roadSlot.id='nav-road-slot';roadSlot.append(roadPill);shell.append(roadSlot);
   function layoutRoadSlot(){const sheet=$('nav-trip-sheet'),km=$('nav-km-marker');const box=sheet?.getBoundingClientRect();if(box)document.documentElement.style.setProperty('--station-sheet-edge',box.right+'px');const docked=box&&box.left<innerWidth*.25&&box.right<innerWidth*.75;const left=docked?box.right+12:12;const marker=km&&!km.hidden?km.getBoundingClientRect():null;const right=marker?Math.max(12,innerWidth-marker.left+12):96;roadSlot.hidden=(!docked&&sheet?.dataset.state!=='collapsed')||innerWidth-right-left<60;roadSlot.style.left=left+'px';roadSlot.style.right=right+'px';roadSlot.style.bottom=docked?'calc(16px + env(safe-area-inset-bottom,0px))':'calc(120px + env(safe-area-inset-bottom,0px))';}
   window.rahyarLayoutRoadSlot=layoutRoadSlot;window.addEventListener('resize',layoutRoadSlot);
@@ -112,18 +124,14 @@
   const report=$('report-open');report.innerHTML=icon('report');report.className='nav-icon nav-report';report.setAttribute('aria-label','Report road condition');rightRail.append(report);shell.append(rail);
   // Keep the attribution independent of controls that disappear while driving.
   const credits=node('details','nav-map-credits');
-  credits.innerHTML='<summary aria-label="Map sources"><span class="nav-tomtom-credit" hidden>© TomTom</span><span aria-hidden="true">ⓘ</span></summary><div class="nav-credit-panel"></div>';
+  credits.innerHTML='<summary aria-label="Map sources"><span aria-hidden="true">ⓘ</span></summary><div class="nav-credit-panel"></div>';
   shell.append(credits);
   const creditSummary=credits.querySelector('summary'),creditPanel=credits.querySelector('.nav-credit-panel');
   let creditSource='';
   function refreshCredits(){
-   const km=$('nav-km-marker'),sheet=$('nav-trip-sheet');
-   const edge=Math.max(14,km&&!km.hidden?innerHeight-km.getBoundingClientRect().top+6:0,
-    innerWidth<=600&&sheet?innerHeight-sheet.getBoundingClientRect().top+5:0);
+   const sheet=$('nav-trip-sheet');
+   const edge=Math.max(14,innerWidth<=600&&sheet?innerHeight-sheet.getBoundingClientRect().top+5:0);
    shell.style.setProperty('--nav-credit-bottom',Math.ceil(edge)+'px');
-   const showingTomTom=typeof activeTomTomMap==='function'&&!!activeTomTomMap();
-   creditSummary.classList.toggle('nav-tomtom-attribution',showingTomTom);
-   creditSummary.querySelector('.nav-tomtom-credit')?.toggleAttribute('hidden',!showingTomTom);
    if(!credits.open)return;
    const native=navigationReady&&!watchlistPlace?document.querySelector('.maplibregl-ctrl-attrib-inner'):map?.attributionControl?.getContainer();
    const source=native?.innerHTML||'';
@@ -136,15 +144,16 @@
   shell.addEventListener('pointerdown',event=>{if(credits.open&&!credits.contains(event.target))credits.open=false;});
   credits.addEventListener('keydown',event=>{if(event.key==='Escape'&&credits.open){event.stopPropagation();credits.open=false;creditSummary.focus();}});
   window.addEventListener('pageshow',()=>{credits.open=false;});
+  const idleControls=[rightRail,header,roadSlot];
   let railTimer;
   function revealControls(){
-   rightRail.classList.remove('nav-controls-idle');
-   rightRail.removeAttribute('inert');
+   for(const element of idleControls){element.classList.remove('nav-controls-idle');element.removeAttribute('inert');}
    clearTimeout(railTimer);
    railTimer=setTimeout(()=>{
-    if(rightRail.contains(document.activeElement))document.activeElement.blur();
-    rightRail.classList.add('nav-controls-idle');
-    rightRail.setAttribute('inert','');
+    for(const element of idleControls){
+     if(element.contains(document.activeElement))document.activeElement.blur();
+     element.classList.add('nav-controls-idle');element.setAttribute('inert','');
+    }
    },7000);
   }
   for(const event of ['pointerdown','pointerup','click','keydown','wheel']){
@@ -201,7 +210,10 @@
    if(valid&&!document.body.classList.contains('driving'))startCockpitLayout();
    if(active&&!navigationWasActive){toggleSearch(false);sheet.setState('half');}navigationWasActive=active;
    shell.classList.toggle('nav-has-route',valid);endControl.disabled=!valid&&watch===null;fitRoute.disabled=!valid;nightToggle.setAttribute('aria-pressed',String(navigationNight));go.hidden=watch!==null||!dest;turn.hidden=!valid;$('nav-destination').textContent=dest?.name||'The road ahead';
-   if(valid){const seconds=Math.max(0,(timeAtDistance(routeLength)||0)-(timeAtDistance(progress)||0));const minutes=Math.ceil(seconds/60);$('nav-remaining-time').textContent=(minutes>=60?Math.floor(minutes/60)+' h ':'')+(minutes%60)+' min';const end={...dest,at:routeLength};$('nav-trip-meta').textContent=fa(roadDistance(routeLength-progress))+' '+distanceUnit()+' · Arrival '+arrivalLabel(arrivalFor(end),end).time;refreshFocusSummary(true);}else{$('nav-remaining-time').textContent=dest?'Start your trip':'Ready to go';$('nav-trip-meta').textContent=dest?'Route will use your selected vehicle':'Search a destination or tap the map';}
+   if(valid&&(guidanceOffRoute||!$('retry-route').hidden)){
+    $('nav-remaining-time').textContent=$('retry-route').hidden?'Recalculating':'Route unavailable';
+    $('nav-trip-meta').textContent=$('retry-route').hidden?'Updating from current location':'Previous route shown · Retry route';
+   }else if(valid){const seconds=Math.max(0,(timeAtDistance(routeLength)||0)-(timeAtDistance(progress)||0));const minutes=Math.ceil(seconds/60);$('nav-remaining-time').textContent=(minutes>=60?Math.floor(minutes/60)+' h ':'')+(minutes%60)+' min';const end={...dest,at:routeLength};$('nav-trip-meta').textContent=fa(roadDistance(routeLength-progress))+' '+distanceUnit()+' · Arrival '+arrivalLabel(arrivalFor(end),end).time;refreshFocusSummary(true);}else{$('nav-remaining-time').textContent=dest?'Start your trip':'Ready to go';$('nav-trip-meta').textContent=dest?'Route will use your selected vehicle':'Search a destination or tap the map';}
    const selected=$('route-vehicle').value;
    if(vehicle.dataset.vehicle!==selected){
     vehicle.dataset.vehicle=selected;
@@ -215,6 +227,7 @@
    const next=routeManeuvers.find(step=>step.at>=progress-12);
    const live=active&&!isDemo&&!guidanceOffRoute&&!routeBusy&&gpsTime&&Date.now()-gpsTime<=15000;
    junctionPreview.update(live?next:null,trip);
+   laneGuidance(live?next:null);
    turn.firstElementChild.querySelector('path').setAttribute('d',next?.direction==='right'?'M5 21V13a5 5 0 0 1 5-5h9m-5-5 5 5-5 5':next?.direction==='left'?'M19 21V13a5 5 0 0 0-5-5H5m5-5-5 5 5 5':paths.arrow);
    for(const d of [$('hud-upcoming'),...document.querySelectorAll('.nav-feature-dialog')])if(d.tagName==='DIALOG'&&d.open)d.classList.add('nav-open');
   }

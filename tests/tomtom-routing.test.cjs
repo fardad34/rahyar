@@ -30,3 +30,11 @@ test('TomTom speed limits preserve validated index ranges of the original route'
  ];
  assert.deepEqual(convert(data).routes[0].speedLimits,[{first:0,last:2,limit:90},{first:2,last:3,limit:70}]);
 });
+
+test('the toll preference reaches TomTom and toll sections remain identifiable',()=>{
+ const request=buildRequest(route.validate({...truck,avoidTolls:true}),'test_key_123456789');
+ assert.equal(request.url.searchParams.get('avoid'),'tollRoads');
+ assert.deepEqual(request.url.searchParams.getAll('sectionType'),['speedLimit','toll']);
+ const data=fixture();data.routes[0].sections=[{sectionType:'TOLL',startPointIndex:0,endPointIndex:2}];
+ assert.equal(convert(data).routes[0].hasTolls,true);
+});

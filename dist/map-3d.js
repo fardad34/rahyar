@@ -139,30 +139,18 @@ try{
   navigationNight=localStorage.getItem('rahyar-map-theme')==='night';
   navigationSatellite=localStorage.getItem('rahyar-map-layer')==='satellite';
 }catch{}
-function activeTomTomMap(){
-  const settings=window.RahyarRoutingSettings;
-  return !navigationSatellite&&settings?.getProvider()==='tomtom'?(settings.getTomTomKey()||''):'';
-}
-function tomtomStreetTiles(key){
-  return 'https://api.tomtom.com/map/1/tile/basic/'+(navigationNight?'night':'main')+
-    '/{z}/{x}/{y}.png?tileSize=256&key='+encodeURIComponent(key);
-}
 function navigationStyle(){
-  const key=activeTomTomMap();
-  if(key)return {version:8,sources:{'tomtom-street':{type:'raster',tiles:[tomtomStreetTiles(key)],tileSize:256,maxzoom:22,attribution:'© TomTom'}},
-    layers:[{id:'tomtom-street',type:'raster',source:'tomtom-street'}]};
   if(!navigationSatellite)return 'https://tiles.openfreemap.org/styles/'+(navigationNight?'dark':'liberty');
   return {version:8,sources:{imagery:{type:'raster',tiles:[imageryTiles],tileSize:256,maxzoom:19,attribution:imageryCredit}},
     layers:[{id:'imagery',type:'raster',source:'imagery',paint:{'raster-brightness-max':navigationNight ? .8 : 1}}]};
 }
 function syncFallbackBasemap(){
-  const key=activeTomTomMap();
-  const tiles=navigationSatellite?imageryTiles:key?tomtomStreetTiles(key):'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+  const tiles=navigationSatellite?imageryTiles:'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
   if(!map||fallbackSatellite===tiles)return;
   if(fallbackBasemap)map.removeLayer(fallbackBasemap);
   fallbackSatellite=tiles;
   fallbackBasemap=L.tileLayer(tiles,
-    {maxZoom:19,attribution:navigationSatellite?imageryCredit:key?'© TomTom':'© OpenStreetMap contributors'}).addTo(map);
+    {maxZoom:19,attribution:navigationSatellite?imageryCredit:'© OpenStreetMap contributors'}).addTo(map);
 }
 function initMapTheme(){
   const night=$('map-night'),satellite=$('map-satellite');
@@ -187,12 +175,6 @@ function initMapTheme(){
   };
   night.onclick=()=>{navigationNight=!navigationNight;update()};
   satellite.onclick=()=>{navigationSatellite=!navigationSatellite;update()};
-  let currentKey=activeTomTomMap();
-  window.addEventListener('rahyar:routing-provider',()=>{
-    const key=activeTomTomMap();
-    if(currentKey===key)return;
-    currentKey=key;update();
-  });
   render();
 }
 function showRasterMapFallback(reason){
@@ -216,7 +198,7 @@ function waitForNavigationStyle(){
     if(typeof message==='function')message('3D map tiles could not load. Showing 2D streets; your trip is preserved.',true);
   },20000);
 }
-function navigationBaseSourceIds(style,satellite){return new Set(Object.entries(style.sources||{}).filter(([id,source])=>id==='tomtom-street'||source.type===(satellite?'raster':'vector')).map(([id])=>id));}
+function navigationBaseSourceIds(style,satellite){return new Set(Object.entries(style.sources||{}).filter(([id,source])=>source.type===(satellite?'raster':'vector')).map(([id])=>id));}
 function navigationBaseTileReady(event,sourceIds){return sourceIds.has(event.sourceId)&&event.tile?.state==='loaded';}
 function completeNavigationBasemap(event){
   if(navigationBasemapReady||navigationContextLost||!navigationBaseTileReady(event,navigationBasemapSources))return;
@@ -228,7 +210,7 @@ function completeNavigationBasemap(event){
   }
   host.hidden=false;host.classList.add('ready');host.style.visibility='visible';host.style.pointerEvents='auto';
   $('map').hidden=!watchlistPlace;$('map-dimension').disabled=false;
-  $('map-render-status').textContent=navigationSatellite?'Satellite · Esri World Imagery':activeTomTomMap()?'Street map · TomTom':'3D · OpenFreeMap / OpenStreetMap';
+  $('map-render-status').textContent=navigationSatellite?'Satellite · Esri World Imagery':'3D · OpenFreeMap / OpenStreetMap';
   navigationRouteRevision='';syncNavigationData();navigationMap.resize();
   const position=navigationLastPosition||lastPos||(coords.length?pointOnRoute(progress):null);
   if(position)followNavigationPosition(position,true);else if(coords.length)fitNavigationRoute();

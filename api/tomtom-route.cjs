@@ -9,11 +9,13 @@ function buildRequest(request,key){
  const points=request.locations.map(p=>`${p.lat},${p.lon}`).join(':');
  const url=new URL('https://api.tomtom.com/routing/1/calculateRoute/'+points+'/json');
  const params={key,travelMode:truck?'truck':'car',routeType:'fastest',traffic:'true',instructionsType:'text',language:'en-GB',routeRepresentation:'polyline',maxAlternatives:request.alternates,computeBestOrder:'false',sectionType:'speedLimit'};
+ if(request.avoidTolls)params.avoid='tollRoads';
  if(request.alternates>0)params.alternativeType='anyRoute';
  if(truck)Object.assign(params,{vehicleHeight:v.height,vehicleWidth:v.width,vehicleLength:v.length,vehicleWeight:Math.round(v.weight*1000),vehicleAxleWeight:Math.round(v.axle_load*1000),vehicleNumberOfAxles:v.axle_count,vehicleCommercial:'true'});
  if(Number.isFinite(request.locations[0].heading))params.vehicleHeading=request.locations[0].heading;
  for(const [k,value]of Object.entries(params))url.searchParams.set(k,String(value));
  const rectangles=(request.exclude_locations||[]).map(p=>({southWestCorner:{latitude:Math.max(-90,p.lat-.00015),longitude:Math.max(-180,p.lon-.00015)},northEastCorner:{latitude:Math.min(90,p.lat+.00015),longitude:Math.min(180,p.lon+.00015)}}));
+ if(request.avoidTolls)url.searchParams.append('sectionType','toll');
  const options={method:'GET',signal:AbortSignal.timeout(27000)};
  if(rectangles.length)Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({avoidAreas:{rectangles}})});
  return {url,options};
@@ -69,15 +71,23 @@ function convert(data){
    section.startPointIndex>=0&&section.endPointIndex<coordinates.length&&section.startPointIndex<section.endPointIndex&&
    Number.isFinite(section.maxSpeedLimitInKmh)&&section.maxSpeedLimitInKmh>0&&section.maxSpeedLimitInKmh<255
   ).map(section=>({first:section.startPointIndex,last:section.endPointIndex,limit:section.maxSpeedLimitInKmh}));
-  return {distance,duration,geometry:{type:'LineString',coordinates},legs,provider:'tomtom',speedLimits};
+  return {distance,duration,geometry:{type:'LineString',coordinates},legs,provider:'tomtom',speedLimits,hasTolls:(route.sections||[]).some(section=>section.sectionType==='TOLL')};
  })};
 }
 async function handle(req,res,request){
  try{
   const key=req.headers?.['x-rahyar-tomtom-key'];
   const upstream=buildRequest(request,key),r=await fetch(upstream.url,upstream.options);
-  if(!r.ok){const status=[400,401,403,422,429].includes(r.status)?r.status:503;return res.status(status).json({error:r.status===401||r.status===403?'TomTom key refused: enable Routing API and check domain restrictions.':r.status===429?'TomTom quota reached. Routing paused; no provider switch.':r.status===400?'TomTom rejected the route request.':r.status===422?'TomTom found no route for the selected vehicle and points.':'TomTom routing service unavailable.'});}
-  return res.status(200).json(convert(await r.json()));
+  if(!r.ok){const detail=r.status===400?await r.json().catch(()=>null):null;
+   const code=detail?.detailedError?.code;
+   const safeCode=typeof code==='string'&&/^[A-Z_]{3,45}$/.test(code)&&/^(BAD_|INVALID_|MAP_|NO_|POINT_|ROUTE_|UNSUPPORTED_)/.test(code)?code:'';
+   const status=[400,401,403,422,429].includes(r.status)?r.status:503;return res.status(status).json({error:r.status===401||r.status===403?'TomTom key refused: enable Routing API and check domain restrictions.':r.status===429?'TomTom quota reached. Routing paused; no provider switch.':r.status===400?'TomTom rejected the route request'+(safeCode?' ('+safeCode+')':'')+'.':r.status===422?'TomTom found no route for the selected vehicle and points.':'TomTom routing service unavailable.'});}
+  const response=convert(await r.json());
+  if(request.avoidTolls){
+   response.routes=response.routes.filter(route=>!route.hasTolls);
+   if(!response.routes.length)return res.status(422).json({error:'TomTom found no route without tolls for this vehicle.'});
+  }
+  return res.status(200).json(response);
  }catch(e){return res.status(e.status||(['TimeoutError','AbortError'].includes(e.name)?504:503)).json({error:e.status?e.message:'TomTom routing unavailable; your current trip is preserved.'});}
 }
 module.exports={buildRequest,convert,maneuver,handle};

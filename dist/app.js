@@ -386,11 +386,19 @@ function usesBC17And91(route){
     !after17.some(step=>/\bBC 91A\b/i.test(step.ref||''));
 }
 function preferredRouteIndex(routes){if(!selectedAlternative||!coords.length||guidanceOffRoute)return 0;const scores=routes.map(routeContinuity);return scores.indexOf(Math.max(...scores));}
-let detourRecoverySession=null;
+let detourRecoverySession=null,routeRetryAt=0,lastOffRouteAttempt=null,tollRouteRefresh=false;
+function refreshTollRoute(){
+  if(!dest||watch===null||!lastPos)return;
+  if(routeBusy){tollRouteRefresh=true;return;}
+  displayRouteChoices([]);
+  guidanceOffRoute=true;
+  calculate(lastPos,session);
+}
 async function calculate(c,token,heading,{repairDetour=false}={}) {
   if(!dest||routeBusy||token!==session)return;
   routeBusy=repairDetour?'detour-repair':true;
   lastRouteAt=Date.now();
+  const tollPreference=typeof avoidTollHighways==='function'&&avoidTollHighways();
   const preset=pendingVia?.ontarioHighway;
   const via=preset?northernOntarioVia(preset,c,dest.coord):pendingVia;
   if(preset){
@@ -428,6 +436,7 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
       preference?requestRoadRoutes([c,...preference.points,dest.coord],0,undefined,heading,canadaOnly,{through:true}).catch(()=>[]):[],
     ]);
     if(token!==session)return;
+    if(typeof avoidTollHighways==='function'&&tollPreference!==avoidTollHighways()){tollRouteRefresh=true;return;}
     if(via?.points)for(const route of routes){route.highwayName=via.name;route.highwayVia=via}
     else if(via)for(const route of routes)route.cityVia=via;
     if(suggested){
@@ -459,13 +468,53 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
     console.warn('Route loading failed',error);
     if(repairDetour)return;
     const routeError = truckRouteErrorMessage(error);
+    routeRetryAt=(!Number.isFinite(error.status)||error.status>=500)&&!['RouteRegionMismatch','RouteCountryUnavailable'].includes(error.code)?Date.now()+30000:Infinity;
     message(routeError,true);
     $('hero-state').textContent='Route unavailable';
     if(!coords.length)$('trip-summary-empty').textContent=routeError;
     $('retry-route').hidden=false;
   } finally {
-    if(token===session){routeBusy=false;updateRouteGuidance();if(coords.length)window.RahyarJournal?.offer(c).catch(()=>{});}
+    if(token===session){routeBusy=false;if(tollRouteRefresh){tollRouteRefresh=false;refreshTollRoute();return;}updateRouteGuidance();if(coords.length)window.RahyarJournal?.offer(c).catch(()=>{});}
   }
+}
+let previousSnapFix=null,snapFix=null,snapPending=false,lastSnapAt=0;
+function trackRoadSnapFix(coord,fix,token){
+  if(fix.coords.accuracy>25||!Number.isFinite(fix.coords.accuracy))return;
+  if(snapFix?.token===token&&hav(snapFix.coord,coord)<12)return;
+  previousSnapFix=snapFix?.token===token?snapFix:null;
+  snapFix={coord,token,time:fix.timestamp};
+}
+async function tryOffRouteRecovery(coord,token,heading){
+  if(routeBusy||snapPending)return;
+  if(lastOffRouteAttempt?.token===token&&Date.now()-lastOffRouteAttempt.time<60000&&
+     hav(coord,lastOffRouteAttempt.coord)<120)return;
+  lastOffRouteAttempt={coord,time:Date.now(),token};
+  const settings=window.RahyarRoutingSettings;
+  const key=settings?.getProvider()==='tomtom'?settings.getTomTomKey():'';
+  const first=previousSnapFix,second=snapFix;
+  if(!key||first?.token!==token||second?.token!==token||Date.now()-first.time>20000||
+     hav(second.coord,coord)>30||Date.now()-lastSnapAt<60000){calculate(coord,token,heading);return;}
+  const month=new Date().toISOString().slice(0,7),usageKey='rahyar.tomtom-snap-usage';
+  try{
+    const used=JSON.parse(localStorage.getItem(usageKey)||'{}');
+    const count=used.month===month?Number(used.count)||0:0;
+    if(count>=250){calculate(coord,token,heading);return;}
+    localStorage.setItem(usageKey,JSON.stringify({month,count:count+1}));
+  }catch{calculate(coord,token,heading);return;}
+  snapPending=true;lastSnapAt=Date.now();
+  const revision=routeRevision;
+  let origin=coord;
+  try{
+    const params=new URLSearchParams({key,points:[first,second].map(f=>f.coord.join(',')).join(';'),
+      timestamps:[first,second].map(f=>new Date(f.time).toISOString()).join(';'),
+      offroadMargin:'25',fields:'{projectedPoints{geometry{coordinates}}}'});
+    const result=await getJSON('https://api.tomtom.com/snapToRoads/1?'+params,{},3500);
+    const matched=result.projectedPoints?.at(-1)?.geometry?.coordinates;
+    if(matched?.length===2&&matched.every(Number.isFinite)&&hav(matched,coord)<=25)origin=matched;
+  }catch{}finally{snapPending=false;}
+  if(token!==session||revision!==routeRevision||!guidanceOffRoute)return;
+  if(lastPos&&hav(lastPos,coord)>30){origin=lastPos;heading=null;}
+  calculate(origin,token,heading);
 }
 function recoverRouteDetour(c,token,heading){
   if(routeBusy||pendingVia||isDemo||detourRecoverySession===token)return;
@@ -491,6 +540,7 @@ function onPosition(p,token) {
   if(Number.isFinite(p.timestamp)&&Date.now()-p.timestamp>20000){updateGpsStatus('Waiting for a fresh GPS fix; selected route retained.',true);return;}
   const c=[p.coords.longitude,p.coords.latitude];
   lastPos=c;
+  if(typeof trackRoadSnapFix==='function')trackRoadSnapFix(c,p,token);
   window.RahyarJournal?.begin(c,token).then(()=>{if(token===session)window.RahyarJournal?.record(p);}).catch(()=>{});
   gpsTime=Date.now();
   if(!tripDeparture)tripDeparture={place:{coord:c},time:new Date(gpsTime)};
@@ -506,7 +556,7 @@ function onPosition(p,token) {
   $('hero-state').textContent='Live GPS';
   $('update').textContent='Updated: '+new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
   const heading=p.coords.speed>=3&&p.coords.accuracy<=25&&Date.now()-p.timestamp<=5000?p.coords.heading:null;
-  const mayRetry=$('retry-route').hidden&&Date.now()-lastRouteAt>=8000;
+  const mayRetry=($('retry-route').hidden||(typeof routeRetryAt==='number'&&Date.now()>=routeRetryAt))&&Date.now()-lastRouteAt>=8000;
   if(!coords.length) {
     drawPosition(c);
     updateRegionPanel();
@@ -523,12 +573,16 @@ function onPosition(p,token) {
     drawPosition(c);
     updateRegionPanel();
     updateRouteGuidance();
-    if(mayRetry&&reliable&&(offRouteFixes>=2||point.off>=150))calculate(c,token,heading);
+    if(mayRetry&&reliable&&(offRouteFixes>=2||point.off>=150)){
+      if(typeof tryOffRouteRecovery==='function')tryOffRouteRecovery(c,token,heading);
+      else calculate(c,token,heading);
+    }
     return;
   }
   guidanceOffRoute=false;
   offRouteFixes=0;
   progress=Math.max(0,point.along);
+  window.RahyarRouteOptions?.onProgress?.(progress);
   drawPosition(c);
   if(pendingVia?.points&&reliable&&highwayWaypoints[0]?.at<=progress-15){
     highwayWaypoints=highwayWaypoints.filter(point=>point.at>progress-15);
@@ -554,7 +608,7 @@ function stopWatch(){setScreenAwakeReason('trip',false);
   if(watch!==null)navigator.geolocation.clearWatch(watch);
   watch=null;
   session++;
-  routeBusy=false;
+  routeBusy=false;routeRetryAt=0;lastOffRouteAttempt=null;tollRouteRefresh=false;
   $('route-vehicle').disabled=false;
   displayRouteChoices([]);
   selectedAlternative=false;

@@ -59,7 +59,7 @@ function currentStationObservation(station) {
 
 function stationThreshold(distance, stages) {
   if(distance<0)return 0;
-  const stage=[1,3,10,30].find(km=>distance<=km*1000);
+  const stage=[1,3,10,20].find(km=>distance<=km*1000);
   return stage&&!stages.has(stage)?stage:0;
 }
 let displayedStation=null;
@@ -93,7 +93,7 @@ function updateStationWarning() {
   const stages = stationWarnings.get(key);
   const stage = stationThreshold(Math.max(0,station.at-progress),stages);
   if (!stage) return;
-  for(const threshold of [1,3,10,30])if(threshold>=stage)stages.add(threshold);
+  for(const threshold of [1,3,10,20])if(threshold>=stage)stages.add(threshold);
   displayedStation={at:station.at,revision:routeRevision};
   const government=isGovernmentFacility(station);
   const observation = government?currentStationObservation(station):null;
@@ -117,7 +117,7 @@ function updateStationWarning() {
   feedback.setAttribute('role','status');
   for(const [state,label] of [['open','Open'],['closed','Closed']]){
     const button=document.createElement('button');
-    button.type='button';button.textContent=label;
+    button.type='button';button.textContent=label;button.dataset.state=state;
     button.onclick=async()=>{
       notice.dataset.status=state;
       if(Math.abs(station.at-progress)>1500||!lastPos||hav(lastPos,station.coord)>1500){
@@ -138,7 +138,7 @@ function updateStationWarning() {
     };
     actions.append(button);
   }
-  notice.replaceChildren(lamps,name,detail,...(government?[actions,feedback]:[]));
+  notice.replaceChildren(lamps,name,detail,...(government&&stage===1?[actions,feedback]:[]));
   clearTimeout(stationNoticeTimer);
   if(stage!==1)dismissStationWarning(notice);
   if(typeof speedAlertBeep==='function')speedAlertBeep(3);

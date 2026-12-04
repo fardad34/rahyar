@@ -135,6 +135,7 @@ function clearTrafficLayers() {
   trafficLeafletLayer = null;
 }
 
+let trafficRecoveryTimer;
 function trafficFailed() {
   if (!trafficEnabled) return;
   trafficEnabled = false;
@@ -144,7 +145,13 @@ function trafficFailed() {
   setTimeout(() => {
     clearTrafficLayers();
     renderTrafficControls();
-    trafficStatus('Traffic unavailable. Open TomTom setup to reconnect.');
+    trafficStatus('Traffic tiles unavailable. Retrying separately from navigation…');
+    clearTimeout(trafficRecoveryTimer);
+    trafficRecoveryTimer=setTimeout(()=>{
+      const usage=trafficUsageNow();
+      if(!trafficKey||usage.daily>=trafficLimits.daily||usage.monthly>=trafficLimits.monthly)return;
+      trafficSuspended=false;applyTrafficMode();
+    },60000);
   }, 0);
 }
 

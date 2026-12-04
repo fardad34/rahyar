@@ -1,4 +1,7 @@
 'use strict';
+function avoidTollHighways(){
+ try{return localStorage.getItem('rahyar.avoidTollHighways')==='true';}catch{return false;}
+}
 
 const truckProfileKey = 'rahyar-truck-profile-v1';
 const truckFields = ['height', 'width', 'length', 'weight', 'axle_load', 'axle_count'];
@@ -162,7 +165,7 @@ async function vehicleRoutingRequest(request,timeout,purpose=''){
   const settings=typeof window!=='undefined'?window.RahyarRoutingSettings:null;
   if(settings?.getProvider?.()==='tomtom'){
     const key=settings.takeTomTomRequest();
-    return getJSON('/api/route',{method:'POST',headers:{'Content-Type':'application/json','X-Rahyar-TomTom-Key':key},body:JSON.stringify({...request,provider:'tomtom'})},timeout??32000);
+    return getJSON('/api/route',{method:'POST',headers:{'Content-Type':'application/json','X-Rahyar-TomTom-Key':key},body:JSON.stringify({...request,provider:'tomtom',...(avoidTollHighways()?{avoidTolls:true}:{})})},timeout??32000);
   }
   const endpoint=typeof window!=='undefined'?window.RahyarRoutingSettings?.getEndpoint():null;
   if(endpoint&&endpoint!=='https://valhalla1.openstreetmap.de/route')return getJSON(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)},timeout??32000);
@@ -184,6 +187,7 @@ async function fetchVehicleRoutes(points, alternatives, timeout, heading, {canad
     use_truck_route: 0.7,
     hgv_no_access_penalty: 43200,
   } : {};
+  if(avoidTollHighways())costingOptions.use_tolls=0;
   if (canadaOnly) costingOptions.country_crossing_penalty = 43200;
   const request = {
     locations: points.map(([lon, lat]) => ({lon, lat})),
