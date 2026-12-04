@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RAHYAR private beta</title>
+<style>
+body{font:16px system-ui;background:#061331;color:#fff;margin:0;padding:24px}
+main{max-width:420px;margin:6vh auto}img{width:90px}
+form{display:grid;gap:12px}label{display:grid;gap:5px}input,button{font:inherit;padding:12px;border-radius:8px;border:1px solid #8296be}button{color:#082747;background:#74ebba;font-weight:700}a{color:#91f2cb}
+#status{min-height:2em}small{display:block;margin-top:16px}
+</style><script defer src="/vendor/seelane-beta.js"></script></head>
+<body><main><img src="/seelane-mark.png" alt=""><h1>RAHYAR private beta</h1>
+<form id="beta-form"><label>Email<input id="beta-email" required type="email" autocomplete="email"></label>
+<label>Invitation code<input id="beta-code" autocomplete="off" autocapitalize="none"></label>
+<button name="action" value="activate" type="submit">Activate and open map</button>
+<button name="action" value="email" type="submit">Send sign-in link</button></form>
+<p id="status" role="status"></p>
+<small>Owner: activate once with the owner code, then sign in on your other devices. Test invitations activate one browser installation.</small>
+<section id="beta-management" hidden><h2>Tester invitations</h2>
+<label>How many codes?<input id="beta-count" type="number" min="1" max="100" value="10"></label><button id="beta-issue" type="button">Issue and download codes</button>
+<ul id="beta-list"></ul></section>
+</main></body></html>

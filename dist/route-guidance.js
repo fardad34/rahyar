@@ -28,7 +28,7 @@ function maneuverInstruction(step, previousRoad) {
     step.ref && previousRoad.ref ? step.ref === previousRoad.ref :
     step.name && step.name === previousRoad.name
   )) {
-    return 'Stay on ' + road;
+    return direction ? 'Keep ' + direction + ' to stay on ' + road : 'Stay on ' + road;
   } else if (type === 'fork' || type === 'merge') {
     instruction = (type === 'fork' ? 'Keep' : 'Merge') + (direction ? ' ' + direction : ' ahead');
   } else if (type === 'end of road' && direction) {
@@ -66,7 +66,7 @@ function buildRouteManeuvers(route) {
         if (routeRoads.at(-1)?.road !== road) routeRoads.push({at: distance, road});
       }
       if (type && !(type === 'arrive' && index < legs.length - 1) && !['depart', 'notification', 'new name'].includes(type)) {
-        maneuvers.push({at: distance, instruction: maneuverInstruction(step, previousRoad), symbol: maneuverSymbol(step.maneuver), direction: step.maneuver.modifier?.includes('left') ? 'left' : step.maneuver.modifier?.includes('right') ? 'right' : null});
+        maneuvers.push({destinations:step.destinations?.replace(/;/g,' / '),speech:{type,modifier:step.maneuver.modifier,exit:step.exits?.replace(/;/g,' / '),roundaboutExit:step.maneuver.exit,road:routeRoadLabel(step)},at: distance, instruction: maneuverInstruction(step, previousRoad), symbol: maneuverSymbol(step.maneuver), direction: step.maneuver.modifier?.includes('left') ? 'left' : step.maneuver.modifier?.includes('right') ? 'right' : null});
       }
       if (step.distance > 0) previousRoad = step;
       distance += Number.isFinite(step.distance) ? step.distance : 0;
@@ -78,8 +78,9 @@ function buildRouteManeuvers(route) {
 function updateRouteGuidance() {
   const banner = $('focus-guidance');
   if (!banner) return;
+  const routeUpdateBlocksGuidance = routeBusy && routeBusy!=='detour-repair';
   const live = !isDemo && watch !== null && !!gpsTime && Date.now()-gpsTime <= 15000 &&
-    !guidanceOffRoute && !routeBusy && coords.length;
+    !guidanceOffRoute && !routeUpdateBlocksGuidance && coords.length;
   const upcoming = live ? routeManeuvers.find(step => step.at >= progress - 12) : null;
   const remaining = upcoming ? Math.max(0, upcoming.at-progress) : Infinity;
   const cue = live ? navigationCue(upcoming, remaining) : '';
@@ -94,11 +95,13 @@ function updateRouteGuidance() {
   let distance = '';
   let symbol = '';
   let currentRoad = '';
+  let exitNumber = '';
   if (isDemo) instruction = 'Demo map · Start a live trip for turn guidance';
+  else if(watch===null&&coords.length&&document.body.classList.contains('navigation-redesign')) instruction='Saved route · Start to resume GPS guidance';
   else if (watch !== null) {
-    if (!$('retry-route').hidden) instruction = 'Route unavailable · Retry route';
+    if (!$('retry-route').hidden) instruction = 'Route unavailable · Previous route shown';
     else if (!gpsTime || !lastPos || Date.now() - gpsTime > 25000) instruction = 'Waiting for a fresh GPS fix';
-    else if (guidanceOffRoute || routeBusy || !coords.length) instruction = 'Updating your route…';
+    else if (guidanceOffRoute || routeUpdateBlocksGuidance || !coords.length) instruction = 'Updating your route…';
     else if (progress >= routeLength) instruction = 'Near your destination';
     else {
       for (const segment of routeRoads) {
@@ -109,6 +112,7 @@ function updateRouteGuidance() {
       instruction = next?.instruction || 'Follow the highlighted route';
       if (next) {
         symbol = next.symbol;
+        exitNumber=next.speech?.exit||'';
         const remaining = Math.max(0, next.at - progress);
         distance = remaining < 200
           ? usesMiles(currentCountry) ? integer(remaining * 3.28084) + ' ft' : integer(remaining) + ' m'
@@ -121,12 +125,24 @@ function updateRouteGuidance() {
   } else if (dest) instruction = 'Start the live trip for turn guidance';
 
   const label = $('focus-guidance-instruction');
-  if (label.textContent !== instruction) label.textContent = instruction;
+  if (label.textContent !== instruction || (label.dataset&&label.dataset.exitNumber!==exitNumber)) {
+    const start=exitNumber?instruction.indexOf('exit '+exitNumber):-1;
+    if(start>=0&&label.replaceChildren){
+      const at=start+5,number=document.createElement('strong');
+      number.className='seelane-inline-exit';
+      number.textContent=exitNumber;
+      label.replaceChildren(instruction.slice(0,at),number,instruction.slice(at+exitNumber.length));
+    }else label.textContent=instruction;
+    if(label.dataset)label.dataset.exitNumber=exitNumber;
+  }
   $('focus-guidance-distance').textContent = distance;
   const road = $('focus-current-road');
-  road.textContent = currentRoad ? 'On ' + currentRoad : '';
+  road.textContent = currentRoadLabelText(currentRoad);
   road.hidden = !currentRoad;
   const icon = $('focus-guidance-symbol');
   icon.textContent = symbol;
   icon.hidden = !symbol;
 }
+
+// Road aliases/route references get a dedicated second line in the fixed slot.
+function currentRoadLabelText(road){return road?'On '+String(road).replace(/\s*[;·]\s*/, '\n'):'';}

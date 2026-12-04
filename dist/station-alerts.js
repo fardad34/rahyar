@@ -52,56 +52,109 @@ function readStationObservations() {
 }
 
 function currentStationObservation(station) {
-  if(station.reportByDirection && !stationMatchesRoute(station)) return null;
-  return readStationObservations().find(r=>r.key===stationIdentity(station));
+  if(typeof window==='undefined' || !window.RahyarCloud) return null;
+  const result=window.RahyarCloud.stationStatus(station,stationRouteBearing(station));
+  return result.latest ? {...result,time:Date.parse(result.latest.observed_at)} : null;
 }
 
 function stationThreshold(distance, stages) {
-  if (distance < 0) return 0;
-  if (distance <= 3000 && !stages.has(3)) return 3;
-  if (distance > 3000 && distance <= 20000 && !stages.has(20)) return 20;
-  return 0;
+  if(distance<0)return 0;
+  const stage=[1,3,10,20].find(km=>distance<=km*1000);
+  return stage&&!stages.has(stage)?stage:0;
 }
-
+let displayedStation=null;
 function updateStationWarning() {
   if (stationWarningSession !== session) {
-    stationWarnings.clear();
+    stationWarnings.clear();displayedStation=null;
     stationWarningSession = session;
-    $('station-warning-notice').textContent = '';
+    clearTimeout(stationNoticeTimer);
+    $('station-warning-notice').replaceChildren();
+    const brake=$('brake-warning-notice');if(brake)brake.hidden=true;
   }
+  const brakeSign=$('brake-warning-notice');
   if (watch === null || activeRouteVehicle !== 'truck' || isDemo || !coords.length ||
       guidanceOffRoute || !gpsTime || Date.now()-gpsTime > 15000 ||
-      !Number.isFinite(lastAccuracyMeters) || lastAccuracyMeters > 50) return;
+      !Number.isFinite(lastAccuracyMeters) || lastAccuracyMeters > 50) {if(brakeSign)brakeSign.hidden=true;return;}
+  const notice = $('station-warning-notice');
+  if(displayedStation&&(displayedStation.revision!==routeRevision||progress>displayedStation.at)){
+    clearTimeout(stationNoticeTimer);notice.replaceChildren();displayedStation=null;
+  }
+  const liveDistance=notice.querySelector('.station-live-distance');
+  if(displayedStation&&liveDistance)liveDistance.textContent=nearDistance(Math.max(0,displayedStation.at-progress));
+  if(brakeSign){
+    const brake=roadFacilities.find(f=>f.kind==='brake'&&f.at>=progress&&f.at-progress<=500&&f.off<=200);
+    brakeSign.hidden=!brake;
+    if(brake)brakeSign.querySelector('span').textContent=brake.name;
+  }
   const station = nextAlertStation();
   if (!station) return;
   const key = stationIdentity(station);
   if (!stationWarnings.has(key)) stationWarnings.set(key,new Set());
   const stages = stationWarnings.get(key);
-  const stage = stationThreshold(station.at-progress,stages);
+  const stage = stationThreshold(Math.max(0,station.at-progress),stages);
   if (!stage) return;
-  stages.add(stage);
-  if (stage === 3) stages.add(20);
-  const observation = currentStationObservation(station);
-  const status = observation ? 'Your last report: '+observation.status : 'Current status unknown';
-  const distance = usesMiles(currentCountry) ? (stage === 20 ? '12.4 miles' : '1.9 miles') : stage+' km';
-  const message = stage === 20
-    ? 'Inspection station ahead: '+station.name+'. Review its status. Report it when you can see the sign.'
-    : 'Inspection station approaching: '+station.name+'. '+status+'. Follow posted signs.';
-  const notice = $('station-warning-notice');
-  notice.textContent = 'Within '+distance+' · '+message;
-  clearTimeout(stationNoticeTimer);
-  stationNoticeTimer = setTimeout(()=>{notice.textContent='';},20000);
-  // Inspection prompts use English while the existing voice toggle controls playback.
-  if (spokenAlerts && window.speechSynthesis && window.SpeechSynthesisUtterance) {
-    const utterance = new SpeechSynthesisUtterance(message);
-    utterance.lang = 'en-CA';
-    window.speechSynthesis.speak(utterance);
+  for(const threshold of [1,3,10,20])if(threshold>=stage)stages.add(threshold);
+  displayedStation={at:station.at,revision:routeRevision};
+  const government=isGovernmentFacility(station);
+  const observation = government?currentStationObservation(station):null;
+  const status = observation && observation.status!=='unknown' ? 'Drivers report '+observation.status+'; not official' : 'Current status unknown';
+  const message = (government?'Inspection station ahead: ':'Truck scale ahead: ')+station.name+'. '+status+'. Follow posted signs.';
+  const lamps=document.createElement('span');
+  lamps.className='station-lamps';
+  lamps.setAttribute('aria-hidden','true');
+  lamps.append(document.createElement('i'),document.createElement('i'));
+  const name=document.createElement('strong');
+  name.textContent=government?'Inspection Station':'Truck Scale';
+  const detail=document.createElement('span');
+  detail.className='station-live-distance';
+  detail.textContent=nearDistance(Math.max(0,station.at-progress));
+
+  notice.dataset.status=observation?.status||'unknown';
+  notice.dataset.leaving='false';
+  const actions=document.createElement('div');
+  actions.className='station-warning-actions';
+  const feedback=document.createElement('small');
+  feedback.setAttribute('role','status');
+  for(const [state,label] of [['open','Open'],['closed','Closed']]){
+    const button=document.createElement('button');
+    button.type='button';button.textContent=label;button.dataset.state=state;
+    button.onclick=async()=>{
+      notice.dataset.status=state;
+      if(Math.abs(station.at-progress)>1500||!lastPos||hav(lastPos,station.coord)>1500){
+        feedback.textContent='Report when you can see the station within 1.5 km.';
+        return;
+      }
+      const controls=[...actions.querySelectorAll('button')];
+      controls.forEach(control=>control.disabled=true);
+      clearTimeout(stationNoticeTimer);
+      try{
+        const result=await window.rahyarSubmitStation(station,state);
+        feedback.textContent=result.queued?'Observation queued offline.':'Observation shared.';
+      }catch(error){feedback.textContent=error.message;}
+      finally{
+        controls.forEach(control=>control.disabled=false);
+
+      }
+    };
+    actions.append(button);
   }
+  notice.replaceChildren(lamps,name,detail,...(government&&stage===1?[actions,feedback]:[]));
+  clearTimeout(stationNoticeTimer);
+  if(stage!==1)dismissStationWarning(notice);
+  if(typeof speedAlertBeep==='function')speedAlertBeep(3);
+  if(typeof speakNavigationText==='function')speakNavigationText(message);
+}
+
+function dismissStationWarning(notice){
+  clearTimeout(stationNoticeTimer);
+  stationNoticeTimer=setTimeout(()=>{
+    notice.dataset.leaving='true';
+    stationNoticeTimer=setTimeout(()=>notice.replaceChildren(),350);
+  },30000);
 }
 
 function nextAlertStation() {
-  return roadFacilities.find(station=>station.at>=progress && isGovernmentFacility(station) &&
-    facilityVisible(station) && stationMatchesRoute(station)) || null;
+  return roadFacilities.find(station=>station.at>=progress-50 && (isGovernmentFacility(station)||station.kind==='scale') && Number.isFinite(station.off) && station.off<=(isGovernmentFacility(station)?350:150)) || null;
 }
 
 function createStationReportPanel(station) {
@@ -116,23 +169,20 @@ function createStationReportPanel(station) {
   const refresh = () => {
     const observation = currentStationObservation(station);
     panel.dataset.status = observation?.status || 'unknown';
-    title.textContent = observation ? 'Your last report: '+observation.status : 'Current status unknown';
-    detail.textContent = observation ? new Date(observation.time).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+' · This device' : 'Follow posted signs';
+    title.textContent = observation && observation.status!=='unknown' ? 'Drivers report: '+observation.status+' · Not official' : 'Current status Unknown';
+    detail.textContent = observation ? new Date(observation.time).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+' · '+observation.source+' · '+observation.count+' independent driver(s). Latest: '+observation.latest.status : 'No fresh, direction-matched corroboration. Follow posted signs';
     actions.hidden = !stationMatchesRoute(station) || isDemo || watch === null || activeRouteVehicle !== 'truck';
   };
-  buttons.forEach((button,index)=>button.onclick=()=>{
-    if (watch === null || guidanceOffRoute || station.at-progress > 20000 || station.at < progress ||
-        !gpsTime || Date.now()-gpsTime > 15000 || !stationMatchesRoute(station)) {
-      detail.textContent = 'Report this station when it is ahead within 20 km and GPS is ready.';
-      return;
-    }
+  buttons.forEach((button,index)=>button.onclick=async()=>{
+    button.disabled=true;
     try {
-      const key = stationIdentity(station);
-      const rows = readStationObservations().filter(r=>r.key!==key);
-      localStorage.setItem(stationReportKey,JSON.stringify([{key,status:index?'closed':'open',time:Date.now()},...rows]));
-      refresh();
-    } catch { detail.textContent = 'Could not save on this device.'; }
+      if(!stationMatchesRoute(station))throw Error('This station does not match your route direction.');
+      const result=await window.rahyarSubmitStation(station,index?'closed':'open');
+      detail.textContent=result.queued?'Observation queued offline; not shared yet.':'Observation shared. Waiting for independent corroboration.';
+    } catch(error){detail.textContent=error.message;}
+    finally{button.disabled=false;}
   });
+
   panel.refreshStatus = refresh;
   refresh();
   return panel;

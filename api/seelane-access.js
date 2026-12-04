@@ -1,0 +1,32 @@
+'use strict';
+const {randomBytes}=require('node:crypto');
+
+module.exports=async(req,res)=>{
+ res.setHeader('Cache-Control','no-store');
+ const base=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY;
+ if(!base||!key)return res.status(503).json({error:'Account service unavailable'});
+ const method=req.method;
+ if(!['GET','POST'].includes(method))return res.status(405).json({error:'Method unavailable'});
+ try{
+  const activating=method==='POST';
+  const token=req.headers.authorization;
+  if(activating&&!/^Bearer [\w.-]+$/i.test(token||''))return res.status(401).json({error:'Sign in with a verified email first.'});
+  const proof=activating?randomBytes(32).toString('hex'):
+   (req.headers.cookie||'').match(/(?:^|;\s*)__Host-seelane=([a-f0-9]{64})(?:;|$)/)?.[1]||'';
+  let code='';
+  if(activating){
+   code=String(JSON.parse(req.body||'{}').code||'').trim().toLowerCase();
+   if(code&&!/^[a-f0-9]{32}$/.test(code))return res.status(400).json({error:'Check the invitation code.'});
+  }
+  const upstream=await fetch(base+'/rest/v1/rpc/seelane_beta_'+(activating?'enter':'check'),{
+   method:'POST',headers:{apikey:key,'Content-Type':'application/json',...(activating?{Authorization:token}:{})},
+   body:JSON.stringify(activating?{proof,code}:{proof}),signal:AbortSignal.timeout(7000)
+  });
+  if(!upstream.ok)return res.status(503).json({error:'Access verification unavailable.'});
+  const data=await upstream.json();
+  if(!activating)return res.status(200).json(data);
+  if(data!==true)return res.status(403).json({error:'This invitation cannot be activated on this installation. Check your code and verified account.'});
+  res.setHeader('Set-Cookie','__Host-seelane='+proof+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=315360000');
+  return res.status(200).json({allowed:true});
+ }catch{return res.status(503).json({error:'Access verification unavailable.'});}
+};

@@ -20,16 +20,22 @@ test('speed change stages play one, two and three tones', () => {
 
 test('arrival requires two distinct, reliable positions near the destination', () => {
   const context = vm.createContext({routeLength:1000,progress:970,lastAccuracyMeters:18,
-    lastSpeedMps:2,routeBusy:false,dest:{coord:[0,0]},coords:[[0,0]],hav:()=>20});
+    activeRouteVehicle:'auto',roadDistanceToPin:20,routeBusy:false,dest:{coord:[0,0]},coords:[[0,0]],hav:()=>context.roadDistanceToPin});
   vm.runInContext(fs.readFileSync('dist/navigation-alerts.js','utf8'),context);
   const now = Date.now();
   const arrival = timestamp=>vm.runInContext('confirmTripArrival([0,0],'+timestamp+')',context);
   assert.equal(arrival(now-1),false);
   assert.equal(arrival(now-1),false);
   assert.equal(arrival(now),true);
-  context.lastSpeedMps = 15;
+  context.roadDistanceToPin = 75;
+  assert.equal(arrival(now),false,'75 metres is outside the passenger threshold');
+  context.activeRouteVehicle = 'truck';
+  context.progress = 925;
+  assert.equal(arrival(now-1),false);
+  assert.equal(arrival(now),true,'75 metres is inside the truck threshold');
+  context.roadDistanceToPin = 101;
   assert.equal(arrival(now),false);
-  context.lastSpeedMps = 2;
+  context.roadDistanceToPin = 29;
   context.lastAccuracyMeters = 50;
   assert.equal(arrival(now),false);
 });

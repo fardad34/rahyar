@@ -33,6 +33,17 @@ function drawMapPin(coord) {
 }
 
 async function findMapPinAddress([lon, lat]) {
+  const key=typeof tomtomPlacesKey==='function'&&tomtomPlacesKey();
+  if(key){
+    try{
+      const query=new URLSearchParams({key,returnSpeedLimit:'false'});
+      const data=await getJSON('https://api.tomtom.com/search/2/reverseGeocode/'+lat+','+lon+'.json?'+query,{},6500);
+      const address=data.addresses?.[0]?.address;
+      if(address?.freeformAddress)return {label:address.freeformAddress,locality:address.municipality,
+       regionLabel:address.countrySubdivision,country:address.countryCode};
+    }catch{}
+    return null;
+  }
   try {
     const params = new URLSearchParams({location:`${lon},${lat}`,f:'json',featureTypes:'PointAddress,StreetAddress'});
     const {address} = await getJSON('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?'+params,{},6500);
@@ -113,6 +124,12 @@ function initMapPin() {
     $('results').replaceChildren();
     $('search-status').textContent = '';
   });
-  map?.on('click', event => selectMapPin(event.latlng));
-  navigationMap?.on('click', event => selectMapPin(event.lngLat));
+  const choosePin = event => {
+    if(event.originalEvent?._rahyarRoute||watch!==null)return;
+    if(coords.length&&!confirm('Choose a new destination on the map?'))return;
+    setMapPinPicking(true);
+    selectMapPin(event.lngLat || event.latlng);
+  };
+  map?.on('click', choosePin);
+  navigationMap?.on('click', choosePin);
 }
