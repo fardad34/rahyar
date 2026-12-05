@@ -98,7 +98,7 @@ function setupNavigationWeather(dialog,badge){
    findMapPinAddress(point),
    getJSON('https://api.open-meteo.com/v1/forecast?'+params,{},8000).catch(()=>{
     const fallback=new URLSearchParams({lat:point[1].toFixed(2),lon:point[0].toFixed(2),current:'1'});
-    return getJSON('/api/weather?'+fallback,{},9000);
+    return requestWeatherFallback(fallback);
    })
   ]);
   if(weatherOrigin!==point||!location)return;

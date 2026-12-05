@@ -13,6 +13,12 @@ NODE_VERSION = "24"
 node_bundler = "esbuild"
 
 [[redirects]]
+from = "/api/weather"
+to = "/.netlify/functions/weather"
+status = 200
+force = true
+
+[[redirects]]
 from = "/api/config"
 to = "/.netlify/functions/config"
 status = 200
@@ -82,9 +88,3 @@ path = "/road-test"
 [[edge_functions]]
 function = "seelane-beta"
 path = "/index"
-
-[[redirects]]
-from = "/api/weather"
-to = "/.netlify/functions/weather"
-status = 200
-force = true

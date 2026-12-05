@@ -1032,6 +1032,12 @@ function renderWeather(cell,city,date=arrivalFor(city)){
   }
   cell.append(main,desc);
 }
+function requestWeatherFallback(params){
+  return getJSON('/api/weather?'+params,{},9000).catch(error=>{
+    if(error.status!==404)throw error;
+    return getJSON('/.netlify/functions/weather?'+params,{},9000);
+  });
+}
 function ensureWeather(city,date=arrivalFor(city)){
   if(isDemo||!date)return;
   const key=forecastKey(city),cached=forecastCache.get(key);
@@ -1057,7 +1063,7 @@ async function pumpWeather(){
     await Promise.all(batch.map(async([key,city],index)=>{
       if(saveForecast(key,data[index]))return;
       const query=new URLSearchParams({lat:city.coord[1].toFixed(2),lon:city.coord[0].toFixed(2)});
-      const fallback=await getJSON('/api/weather?'+query,{},9000).catch(()=>null);
+      const fallback=await requestWeatherFallback(query).catch(()=>null);
       if(saveForecast(key,fallback))return;
       forecastCache.set(key,{status:'error',retryAt:Date.now()+120000});
     }));
