@@ -85,6 +85,13 @@
     const kind=isGovernmentFacility(facility)?'inspection':facility.kind;
     if(['inspection','scale','truck','rest'].includes(kind))show(facility.coord,kind,facility.name);
    }
+   for(const coord of window.RahyarSharedPlaces?.reportedTruckStops()||[]){
+    if(hav(lastPos,coord)>1200)continue;
+    const point=project(coord);
+    if(point.off<=100&&point.along>=progress&&point.along-progress<=1000){
+     show(coord,'truck','Driver-reported truck stop · Approximate location');
+    }
+   }
    if(dest?.coord&&routeLength-progress>0&&routeLength-progress<=1000)show(dest.coord,'arrival','Destination');
   }
   for(const [id,marker] of figures)if(!visible.has(id)){marker.remove();figures.delete(id);}

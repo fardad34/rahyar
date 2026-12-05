@@ -22,7 +22,11 @@
   if(!map)return;
   for(const row of rows){
    const label=()=>{const node=element('span',row.name===passByName?'Truck stop · Driver report · Approximate location':row.name+' · '+options.find(([id])=>id===row.kind)?.[1]);node.className='shared-place-pin';return node;};
-   markers.push(L.circleMarker([row.latitude,row.longitude],{radius:6,color:'#63eeb4',fillOpacity:.85}).bindTooltip(label).addTo(map));
+   const latLng=[row.latitude,row.longitude];
+   const leafletMarker=row.name===passByName
+    ?L.marker(latLng,{icon:L.divIcon({className:'shared-place-pin shared-truck-stop-pin',html:'🚚',iconSize:[28,28]})})
+    :L.circleMarker(latLng,{radius:6,color:'#63eeb4',fillOpacity:.85});
+   markers.push(leafletMarker.bindTooltip(label).addTo(map));
    if(navigationMap){
     const pin=element('button',row.name===passByName?'🚚':'◆');pin.type='button';pin.className='shared-place-pin';pin.title=row.name;
     pin.onclick=event=>{event.stopPropagation();new maplibregl.Popup().setLngLat([row.longitude,row.latitude]).setDOMContent(label()).addTo(navigationMap);};
@@ -178,7 +182,7 @@
   const {data}=await cloud.client().rpc('rahyar_claim_admin');
   if(cloud.user?.id===user.id)button.hidden=data!==true;
  }
- window.RahyarSharedPlaces={reload,onRoute,reportPassingStop,nearbyFuel:()=>rows.filter(row=>row.kind==='fuel').map(row=>({name:row.name,coord:[row.longitude,row.latitude]}))};
+ window.RahyarSharedPlaces={reload,onRoute,reportPassingStop,reportedTruckStops:()=>rows.filter(row=>row.name===passByName).map(row=>[row.longitude,row.latitude]),nearbyFuel:()=>rows.filter(row=>row.kind==='fuel').map(row=>({name:row.name,coord:[row.longitude,row.latitude]}))};
  const contribute=element('button','Report missing fuel or truck rest area');contribute.type='button';contribute.className='secondary';contribute.onclick=reportPlace;
  const quick=element('button','🚚 Truck stop');quick.type='button';quick.className='secondary';quick.onclick=reportPassingStop;
  $('report-dialog').querySelector('.report-buttons').append(quick,contribute);
