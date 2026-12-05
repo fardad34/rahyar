@@ -93,7 +93,7 @@ function setupNavigationWeather(dialog,badge){
   if(dialog.open&&layer.value==='radar'&&gpsMarker&&gpsMarker.getLatLng().distanceTo([location[1],location[0]])>15)gpsMarker.setLatLng([location[1],location[0]]);
   if(!changed&&Date.now()-checkedAt<600000){render();return;}
   const point=[...lastPos];weatherOrigin=point;checkedAt=Date.now();if(changed)weather=null;render();
-  const params=new URLSearchParams({latitude:point[1],longitude:point[0],current:'temperature_2m,weather_code'});
+  const params=new URLSearchParams({latitude:point[1],longitude:point[0],timezone:'auto',current:'temperature_2m,weather_code'});
   const [place,forecast]=await Promise.allSettled([
    findMapPinAddress(point),
    getJSON('https://api.open-meteo.com/v1/forecast?'+params,{},8000).catch(()=>{
@@ -108,8 +108,9 @@ function setupNavigationWeather(dialog,badge){
    const distance=hav(point,city.coord);
    return distance<(best?.distance??25000)?{city,distance}:best;
   },null);
-  weather={name:place.value?.locality||nearby?.city.name,temp:now?.temperature_2m,code:now?.weather_code};
+  weather={zone:forecast.value?.timezone,name:place.value?.locality||nearby?.city.name,temp:now?.temperature_2m,code:now?.weather_code};
   render();
  }
+ window.RahyarMapTimeZone=point=>point&&weatherOrigin&&hav(point,weatherOrigin)<25000?weather?.zone:undefined;
  return refresh;
 }

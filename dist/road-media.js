@@ -5,7 +5,8 @@
   const audio = byId('road-audio');
   const picker = byId('media-playlist');
   const quickToggle = byId('dashboard-media-toggle');
-  const previousTrack=byId('media-previous-track'),nextTrack=byId('media-next-track');
+  const previousTrack=byId('media-previous-track'),nextTrack=byId('media-next-track'),repeatTrack=byId('media-repeat-track');
+  let repeatMode=0;
   const statuses = [byId('media-status'), byId('dashboard-media-status')];
   const stations = [
     ['Iran International', 'https://radio.iraninternational.app/iintl_c'],
@@ -40,6 +41,13 @@
   }
 
   function refreshControls() {
+    if(repeatTrack){
+      repeatTrack.hidden=!selectedMedia?.entry.file;
+      repeatTrack.textContent=repeatMode===1?'↻¹':'↻';
+      const label=['Repeat off','Repeat this track','Repeat playlist'][repeatMode];
+      repeatTrack.title=label;repeatTrack.setAttribute('aria-label',label);
+      repeatTrack.setAttribute('aria-pressed',String(repeatMode!==0));
+    }
     for(const [control,offset] of [[previousTrack,-1],[nextTrack,1]]){
       if(!control)continue;
       control.hidden=!selectedMedia?.entry.file;
@@ -151,6 +159,7 @@
   };
 
   quickToggle.onclick = togglePlayback;
+  if(repeatTrack)repeatTrack.onclick=()=>{repeatMode=(repeatMode+1)%3;refreshControls();};
   for(const [control,offset] of [[previousTrack,-1],[nextTrack,1]]){
     if(control)control.onclick=()=>{const track=adjacentTrack(offset);if(track)selectMedia(selectedMedia.list,track);};
   }
@@ -159,8 +168,11 @@
     if (!selectedMedia) return;
     const {list, entry} = selectedMedia;
     const index = list.entries.findIndex(item => item.id === entry.id);
-    const next = list !== radio && index >= 0 && list.entries[index + 1];
-    if (next) selectMedia(list, next);
+    let next=list!==radio&&index>=0&&list.entries[index+1];
+    if(entry.file&&repeatMode===1)next=entry;
+    else if(entry.file&&repeatMode===2&&!next)next=list.entries[0];
+    if(next===entry){audio.currentTime=0;resumePlayback();}
+    else if(next)selectMedia(list,next);
     else {
       pausePlayback();
       status('Playback ended · ' + entry.name);
@@ -228,6 +240,13 @@
     dashboard.replaceChildren();
     for (const item of [radio, ...playlists]) {
       if (!item.entries.length) continue;
+      if(item.folder){
+        const play=document.createElement('button');play.type='button';play.className='secondary';
+        play.textContent=item.name;
+        play.onclick=()=>selectedMedia?.list===item?togglePlayback():selectMedia(item,item.entries[0]);
+        dashboard.append(play);
+        continue;
+      }
       const heading = document.createElement('h3');
       heading.textContent = item.name;
       dashboard.append(heading, buildList(item, false));
@@ -273,10 +292,15 @@
   function importAudio(event){
     const input=event.currentTarget;
     const files=Array.from(input.files).filter(file=>file.type.startsWith('audio/')||/\.(mp3|m4a|aac|wav|flac|ogg|opus|aiff|aif|wma|m4b)$/i.test(file.name));
-    if(input.id==='media-folder')files.sort((a,b)=>(a.webkitRelativePath||a.name).localeCompare(b.webkitRelativePath||b.name,undefined,{numeric:true}));
     if(files.length){
+      const isFolder=input.id==='media-folder';
+      if(isFolder){
+        files.sort((a,b)=>(a.webkitRelativePath||a.name).localeCompare(b.webkitRelativePath||b.name,undefined,{numeric:true}));
+        selectedId=crypto.randomUUID();
+        playlists.push({id:selectedId,name:files[0].webkitRelativePath?.split('/')[0]||'Music folder',folder:true,entries:[]});
+      }
       const added=addEntries(files.map(file=>({name:file.name,file})));
-      if(!selectedMedia)selectMedia(selectedPlaylist(),added[0]);
+      if(!selectedMedia||isFolder)selectMedia(selectedPlaylist(),added[0]);
     }else byId('media-save-status').textContent='No audio files were found in the selection.';
     input.value='';
   }

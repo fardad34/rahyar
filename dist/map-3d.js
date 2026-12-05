@@ -152,8 +152,36 @@ function syncFallbackBasemap(){
   fallbackBasemap=L.tileLayer(tiles,
     {maxZoom:19,attribution:navigationSatellite?imageryCredit:'© OpenStreetMap contributors'}).addTo(map);
 }
+// Approximate solar altitude at the vehicle, independent of the device time zone.
+function mapNightAt(coord,date){
+  const radians=Math.PI/180,minutes=date.getUTCHours()*60+date.getUTCMinutes();
+  const day=(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())-Date.UTC(date.getUTCFullYear(),0,1))/86400000;
+  const g=2*Math.PI/365*(day+(minutes-720)/1440);
+  const equation=229.18*(.000075+.001868*Math.cos(g)-.032077*Math.sin(g)-.014615*Math.cos(2*g)-.040849*Math.sin(2*g));
+  const declination=.006918-.399912*Math.cos(g)+.070257*Math.sin(g)-.006758*Math.cos(2*g)+.000907*Math.sin(2*g)-.002697*Math.cos(3*g)+.00148*Math.sin(3*g);
+  const latitude=coord[1]*radians,hourAngle=((minutes+equation+4*coord[0])/4-180)*radians;
+  const elevation=Math.sin(latitude)*Math.sin(declination)+Math.cos(latitude)*Math.cos(declination)*Math.cos(hourAngle);
+  return elevation<Math.sin(-.833*radians);
+}
+function mapLocalDay(date,zone){
+  try{return new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:zone}).format(date);}
+  catch{return mapLocalDay(date);}
+}
 function initMapTheme(){
-  const night=$('map-night'),satellite=$('map-satellite');
+  const night=$('map-night'),satellite=$('map-satellite'),select=$('map-theme-mode');
+  let mode=navigationNight?'night':'day',override=null,position=null;
+  try{
+    const saved=localStorage.getItem('rahyar-map-theme-mode');
+    if(['auto','day','night'].includes(saved))mode=saved;
+    override=JSON.parse(localStorage.getItem('rahyar-map-theme-override')||'null');
+  }catch{}
+  function saveMode(){
+    try{
+      localStorage.setItem('rahyar-map-theme-mode',mode);
+      if(override)localStorage.setItem('rahyar-map-theme-override',JSON.stringify(override));
+      else localStorage.removeItem('rahyar-map-theme-override');
+    }catch{}
+  }
   const render=()=>{
     document.body.classList.toggle('night-map',navigationNight);
     document.body.classList.toggle('satellite-map',navigationSatellite);
@@ -173,9 +201,39 @@ function initMapTheme(){
       waitForNavigationStyle();
     }
   };
-  night.onclick=()=>{navigationNight=!navigationNight;update()};
-  satellite.onclick=()=>{navigationSatellite=!navigationSatellite;update()};
-  render();
+  function tick(){
+    if(typeof roadPositionFresh==='function'&&roadPositionFresh())position=[...lastPos];
+    if(mode!=='auto')return;
+    const now=new Date();
+    if(override&&mapLocalDay(now,override.zone)!==override.day){override=null;saveMode();}
+    const next=override?override.night:position?mapNightAt(position,now):navigationNight;
+    if(next!==navigationNight){navigationNight=next;update();}
+  }
+  if(select){
+    select.value=mode;
+    select.onchange=()=>{
+      mode=select.value;override=null;saveMode();
+      if(mode==='auto'){tick();return;}
+      const next=mode==='night';
+      if(next!==navigationNight){navigationNight=next;update();}
+    };
+  }
+  night.onclick=()=>{
+    navigationNight=!navigationNight;
+    if(mode==='auto'){
+      const zone=window.RahyarMapTimeZone?.(position)||Intl.DateTimeFormat().resolvedOptions().timeZone;
+      override={zone,day:mapLocalDay(new Date(),zone),night:navigationNight};
+    }else{
+      mode=navigationNight?'night':'day';
+      if(select)select.value=mode;
+    }
+    saveMode();update();
+  };
+  satellite.onclick=()=>{navigationSatellite=!navigationSatellite;update();};
+  if(mode!=='auto')navigationNight=mode==='night';
+  render();tick();
+  setInterval(tick,30000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();});
 }
 function showRasterMapFallback(reason){
   navigationReady=false;navigationFailed=true;
