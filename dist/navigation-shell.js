@@ -121,7 +121,7 @@
   rail.append(button('layers','Map layers',()=>layersDialog.showModal()),button('locate','Recenter on vehicle',()=>{recoverGpsOnRecenter();recenterOnVehicle();}),nightToggle,fitRoute);
   const rightRail=node('nav','nav-right-controls');rightRail.setAttribute('aria-label','Navigation controls');rightRail.append(searchToggle,voiceControl);shell.append(rightRail);
   rightRail.append(...rail.children);rail.hidden=true;
-  const report=$('report-open');report.innerHTML=icon('report');report.className='nav-icon nav-report';report.setAttribute('aria-label','Report road condition');rightRail.append(report);shell.append(rail);
+  const report=$('report-open');report.innerHTML=icon('report');report.className='nav-icon nav-report';report.setAttribute('aria-label','Report road condition');const quickStop=button('truck','Report roadside truck stop',()=>window.RahyarSharedPlaces?.reportPassingStop());quickStop.id='nav-report-truck-stop';rightRail.append(report,quickStop);shell.append(rail);
   // Keep the attribution independent of controls that disappear while driving.
   const credits=node('details','nav-map-credits');
   credits.innerHTML='<summary aria-label="Map sources"><span aria-hidden="true">ⓘ</span></summary><div class="nav-credit-panel"></div>';

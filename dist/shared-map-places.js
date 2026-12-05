@@ -3,11 +3,13 @@
  let rows=[],markers=[],revision=0;
  const options=[['scale','Truck scale'],['truck','Truck stop'],['rest','Rest area'],['fuel','Commercial truck fuel'],['parking','Truck parking']];
  const directions=['','Both','Northbound','Southbound','Eastbound','Westbound'];
+ const passByName='Truck stop reported from road';
  const fields='id,name,kind,latitude,longitude,direction';
  const element=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
  function onRoute(){
   if(coords.length<2)return;
   const places=rows.flatMap(row=>{
+   if(row.name===passByName)return [];
    const coord=[row.longitude,row.latitude],p=project(coord);
    if(p.off>2500||p.along<progress-150)return [];
    return [{name:row.name,coord,kind:row.kind==='parking'?'rest':row.kind==='fuel'?'diesel':row.kind,access:'public',
@@ -19,10 +21,10 @@
   markers.forEach(marker=>marker.remove());markers=[];
   if(!map)return;
   for(const row of rows){
-   const label=()=>{const node=element('span',row.name+' · '+options.find(([id])=>id===row.kind)?.[1]);node.className='shared-place-pin';return node;};
+   const label=()=>{const node=element('span',row.name===passByName?'Truck stop · Driver report · Approximate location':row.name+' · '+options.find(([id])=>id===row.kind)?.[1]);node.className='shared-place-pin';return node;};
    markers.push(L.circleMarker([row.latitude,row.longitude],{radius:6,color:'#63eeb4',fillOpacity:.85}).bindTooltip(label).addTo(map));
    if(navigationMap){
-    const pin=element('button','◆');pin.type='button';pin.className='shared-place-pin';pin.title=row.name;
+    const pin=element('button',row.name===passByName?'🚚':'◆');pin.type='button';pin.className='shared-place-pin';pin.title=row.name;
     pin.onclick=event=>{event.stopPropagation();new maplibregl.Popup().setLngLat([row.longitude,row.latitude]).setDOMContent(label()).addTo(navigationMap);};
     markers.push(new maplibregl.Marker({element:pin}).setLngLat([row.longitude,row.latitude]).addTo(navigationMap));
    }
@@ -141,6 +143,32 @@
    }catch(error){status.textContent=error.message;save.disabled=false;}
   };
  }
+ let savingPassingStop=false;
+ async function reportPassingStop(){
+  if(savingPassingStop)return;
+  const reportStatus=(text,error=false)=>{$('dashboard-report-status').textContent=text;message(text,error);};
+  const cloud=window.RahyarCloud,client=cloud?.client();
+  if(!client||!cloud.user||cloud.user.is_anonymous){reportStatus('Sign in to RAHYAR to add a truck stop.',true);return;}
+  if(!roadPositionFresh()||!lastPos?.every(Number.isFinite)||!Number.isFinite(lastAccuracyMeters)||lastAccuracyMeters>75){
+   reportStatus('A fresh GPS location is needed to report a truck stop.',true);return;
+  }
+  const point=[...lastPos];
+  if(rows.some(row=>row.name===passByName&&hav(point,[row.longitude,row.latitude])<=75)){
+   reportStatus('This truck stop was already reported nearby.');return;
+  }
+  savingPassingStop=true;
+  try{
+   const {data,error}=await client.from('rahyar_map_places').insert({
+    name:passByName,kind:'rest',longitude:point[0],latitude:point[1]
+   }).select(fields).single();
+   if(error||!data)throw Error('Truck stop could not be saved. Check your connection.');
+   revision++;
+   if(!rows.some(row=>row.id===data.id))rows.push(data);
+   draw();
+   reportStatus('Truck stop saved for everyone · approximate location.');
+  }catch(error){reportStatus(error.message,true);}
+  finally{savingPassingStop=false;}
+ }
  async function account(){
   const button=$('shared-place-admin');
   if(!button)return;
@@ -150,9 +178,10 @@
   const {data}=await cloud.client().rpc('rahyar_claim_admin');
   if(cloud.user?.id===user.id)button.hidden=data!==true;
  }
- window.RahyarSharedPlaces={reload,onRoute,nearbyFuel:()=>rows.filter(row=>row.kind==='fuel').map(row=>({name:row.name,coord:[row.longitude,row.latitude]}))};
+ window.RahyarSharedPlaces={reload,onRoute,reportPassingStop,nearbyFuel:()=>rows.filter(row=>row.kind==='fuel').map(row=>({name:row.name,coord:[row.longitude,row.latitude]}))};
  const contribute=element('button','Report missing fuel or truck rest area');contribute.type='button';contribute.className='secondary';contribute.onclick=reportPlace;
- $('report-dialog').querySelector('.report-buttons').append(contribute);
+ const quick=element('button','🚚 Truck stop');quick.type='button';quick.className='secondary';quick.onclick=reportPassingStop;
+ $('report-dialog').querySelector('.report-buttons').append(quick,contribute);
  const admin=element('button','Add or edit permanent map places');admin.id='shared-place-admin';admin.type='button';admin.className='secondary';admin.hidden=true;
  admin.onclick=()=>edit().catch(error=>message(error.message,true));
  $('report-dialog').append(admin);
