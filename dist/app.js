@@ -1035,18 +1035,33 @@ function renderWeather(cell,city,date=arrivalFor(city)){
 function ensureWeather(city,date=arrivalFor(city)){
   if(isDemo||!date)return;
   const key=forecastKey(city),cached=forecastCache.get(key);
-  if(cached&&(cached.status==='queued'||cached.status==='loading'||cached.status==='error'||Date.now()-cached.fetchedAt<1800000))return;
+  if(cached&&(cached.status==='queued'||cached.status==='loading'||(cached.status==='error'?Date.now()<cached.retryAt:Date.now()-cached.fetchedAt<1800000)))return;
   forecastCache.set(key,{status:'queued'});weatherQueue.set(key,city);pumpWeather();
 }
 async function pumpWeather(){
   if(weatherBusy||!weatherQueue.size)return;weatherBusy=true;
   const batch=[...weatherQueue.entries()].slice(0,4);for(const [key]of batch){weatherQueue.delete(key);forecastCache.set(key,{status:'loading'})}
   updateTripCells();
+  const requestForecast=async(cities,days)=>{
+    const parameters=new URLSearchParams({latitude:cities.map(city=>city.coord[1]).join(','),longitude:cities.map(city=>city.coord[0]).join(','),hourly:'temperature_2m,weather_code,is_day',timezone:'auto',timeformat:'unixtime',forecast_days:String(days)});
+    const response=await getJSON('https://api.open-meteo.com/v1/forecast?'+parameters,{},10000);
+    return Array.isArray(response)?response:[response];
+  };
+  const saveForecast=(key,data)=>{
+    if(!data?.hourly?.time?.length)return false;
+    forecastCache.set(key,{status:'ready',data,fetchedAt:Date.now()});
+    return true;
+  };
   try{
-    const parameters=new URLSearchParams({latitude:batch.map(([,c])=>c.coord[1]).join(','),longitude:batch.map(([,c])=>c.coord[0]).join(','),hourly:'temperature_2m,weather_code,is_day',timezone:'auto',timeformat:'unixtime',forecast_days:'16'});
-    const response=await getJSON('https://api.open-meteo.com/v1/forecast?'+parameters,{},18000),data=Array.isArray(response)?response:[response];
-    batch.forEach(([key],i)=>{if(!data[i]?.hourly?.time?.length)throw Error('Missing forecast');forecastCache.set(key,{status:'ready',data:data[i],fetchedAt:Date.now()})});
-  }catch{for(const [key]of batch)if(forecastCache.get(key)?.status!=='ready')forecastCache.set(key,{status:'error'})}
+    const data=await requestForecast(batch.map(([,city])=>city),16).catch(()=>[]);
+    await Promise.all(batch.map(async([key,city],index)=>{
+      if(saveForecast(key,data[index]))return;
+      const query=new URLSearchParams({lat:city.coord[1].toFixed(2),lon:city.coord[0].toFixed(2)});
+      const fallback=await getJSON('/api/weather?'+query,{},9000).catch(()=>null);
+      if(saveForecast(key,fallback))return;
+      forecastCache.set(key,{status:'error',retryAt:Date.now()+120000});
+    }));
+  }
   finally{weatherBusy=false;updateTripCells();if(weatherQueue.size)pumpWeather()}
 }
 function updateMainTripSummary(){

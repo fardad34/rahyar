@@ -26,7 +26,11 @@ async function connectReports(){
  }catch{}
  if(state.user){const phone=state.user.user_metadata?.contact_phone;if(typeof phone==='string'&&/^\+[1-9][0-9]{7,14}$/.test(phone))await state.client.from('rahyar_trip_contacts').upsert({user_id:state.user.id,phone});}document.dispatchEvent(new CustomEvent('rahyar:auth'));
  if(state.channel){await state.client.removeChannel(state.channel);state.channel=null;}
- if(!state.user){state.reports=[];notify();return;}
+ if(!state.user){
+  state.reports=[];
+  if($('cloud-status').textContent.trim()==='Connecting…')message('');
+  notify();return;
+ }
  state.channel=state.client.channel('rahyar-road-reports').on('postgres_changes',{event:'*',schema:'public',table:'rahyar_road_reports'},()=>fetchReports()).subscribe(status=>{
   if(status==='SUBSCRIBED')fetchReports();
   else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')message('Live updates interrupted; checking every 30 seconds.');
@@ -100,14 +104,37 @@ async function init(){
   await connectReports();
  }catch{message('Shared reports unavailable. Existing navigation remains usable.');}
 }
-const phoneLabel=document.createElement('label');phoneLabel.textContent='Phone for registration (international format, no SMS verification)';const phoneInput=document.createElement('input');phoneInput.type='tel';phoneInput.id='cloud-phone';phoneInput.placeholder='+16045551234';phoneLabel.append(phoneInput);$('cloud-password').after(phoneLabel);
-const emailLink=document.createElement('button');emailLink.type='button';emailLink.className='secondary';emailLink.textContent='Send email sign-in link';emailLink.onclick=async()=>{if(!state.client){message('Account service unavailable.');return;}const email=$('cloud-email').value.trim();if(!email){message('Enter your email first.');return;}const {error}=await state.client.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin}});message(error?error.message:'Check your email for the secure sign-in link.');};$('cloud-auth').append(emailLink);
-$('cloud-auth').onsubmit=async event=>{
- event.preventDefault();if(!state.client){message('Backend unavailable. Try reloading after reconnecting.');return;}
- const email=$('cloud-email').value.trim(),password=$('cloud-password').value;
- const signup=event.submitter?.value==='signup';if(signup&&!/^\+[1-9][0-9]{7,14}$/.test(phoneInput.value.trim())){message('Enter your phone in international format, for example +16045551234. No SMS is sent.');return;}
- const result=signup?await state.client.auth.signUp({email,password,options:{emailRedirectTo:location.origin,data:{contact_phone:phoneInput.value.trim()}}}):await state.client.auth.signInWithPassword({email,password});
- $('cloud-password').value='';message(result.error?result.error.message:signup&&!result.data.session?'Check your email to confirm your account, then sign in.':'Signed in.');
+const authForm=$('cloud-auth'),emailField=$('cloud-email'),passwordField=$('cloud-password');
+const passwordLabel=passwordField.closest('label');
+const authActions=document.createElement('div');authActions.id='cloud-auth-actions';
+const [signIn,signUp]=authForm.querySelectorAll('button[type="submit"]');
+const passwordMode=document.createElement('button');passwordMode.type='button';passwordMode.className='secondary';
+const emailLink=document.createElement('button');emailLink.type='submit';emailLink.className='primary';emailLink.value='email-link';emailLink.textContent='Email me a sign-in link';
+authActions.append(signIn,signUp);authForm.append(emailLink,authActions,passwordMode);
+function showPasswordMode(enabled){
+ passwordLabel.hidden=!enabled;passwordField.disabled=!enabled;
+ authActions.hidden=!enabled;emailLink.hidden=enabled;
+ passwordMode.textContent=enabled?'Use an email link':'Use a password';
+}
+passwordMode.onclick=()=>showPasswordMode(passwordField.disabled);
+showPasswordMode(false);
+const callbackParams=new URLSearchParams(location.hash.slice(1));
+const callbackError=callbackParams.get('error_description')||new URLSearchParams(location.search).get('error_description');
+if(callbackError)message('Email sign-in failed. Request a new link or use your password.');
+authForm.onsubmit=async event=>{
+ event.preventDefault();
+ if(!state.client){message('Account service is still connecting. Try again shortly.');return;}
+ const email=emailField.value.trim(),password=passwordField.value;
+ const redirect=location.origin+'/';
+ const action=event.submitter?.value||(passwordField.disabled?'email-link':'signin');
+ if(action==='email-link'){
+  const {error}=await state.client.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:redirect}});
+  message(error?error.message:'Check your email and open the latest sign-in link on this device.');return;
+ }
+ const signup=action==='signup';
+ const result=signup?await state.client.auth.signUp({email,password,options:{emailRedirectTo:redirect}}):await state.client.auth.signInWithPassword({email,password});
+ if(!result.error)passwordField.value='';
+ message(result.error?result.error.message:signup&&!result.data.session?'Check your email to confirm your account, then sign in.':'Signed in.');
 };
 $('cloud-signout').onclick=async()=>{
  if(!state.client)return;

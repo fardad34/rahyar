@@ -61,12 +61,12 @@
   queueMicrotask(promptVehicle);
   const menu=node('div','nav-menu-list');const menuDialog=featureDialog('nav-menu-dialog','Your road, your way',menu);
   function menuItem(name,label,action){const b=node('button','nav-menu-item',icon(name)+'<span>'+label+'</span>');b.type='button';b.onclick=event=>{event.stopPropagation();menuDialog.close();action();};menu.append(b);}
-  const cloudDialog=featureDialog('nav-cloud-dialog','Account & driver reports',$('cloud-panel'));const cloudOpen=()=>{cloudDialog.showModal();$('cloud-panel').open=true;};$('open-account').onclick=cloudOpen;
+  const cloudDialog=featureDialog('nav-cloud-dialog','Account',$('cloud-panel'));const cloudOpen=()=>{cloudDialog.showModal();$('cloud-panel').open=true;};$('open-account').onclick=cloudOpen;
   const askDialog=featureDialog('nav-ask-dialog','Ask Rahyar',$('ask-form').closest('details'));
   const offlineDialog=featureDialog('nav-offline-dialog','Offline preparation',$('prepare-offline').closest('details'));
   const mediaDialog=featureDialog('nav-media-dialog','Radio & media',$('dashboard-media'));const mediaOpen=()=>{mediaDialog.showModal();$('dashboard-media').open=true;};const mediaSettings=featureDialog('nav-media-settings','Media settings',$('road-media'));
   const askButton=button('spark','Ask Rahyar',()=>{askDialog.showModal();askDialog.querySelector('details').open=true;});askButton.classList.add('nav-ask-button');askButton.append(node('span','nav-ask-label','Ask Rahyar'));const radioButton=button('radio','Radio & media',mediaOpen);radioButton.id='nav-radio';radioButton.innerHTML='<img src="navigation-icons/radio-3d.svg" alt="">';const playback=$('dashboard-media-toggle');playback.classList.add('nav-icon','nav-playback');tools.append(radioButton,playback,askButton,button('menu','More controls',()=>menuDialog.showModal()));
-  menuItem('user','Account & shared reports',cloudOpen);
+  menuItem('user','Account',cloudOpen);
   const audioDialog=featureDialog('nav-audio-dialog','Voice & alert sound');
   const enabled=document.createElement('input');enabled.type='checkbox';enabled.id='nav-voice-enabled';const enabledLabel=document.createElement('label');enabledLabel.append(enabled,document.createTextNode(' Voice guidance'));audioDialog.append(enabledLabel);enabled.onchange=()=>setNavigationVoiceEnabled(enabled.checked,true);
   for(const id of ['voice-language','voice-choice','voice-volume']){const control=$(id);audioDialog.append(control.closest('label'));}
@@ -121,7 +121,7 @@
   rail.append(button('layers','Map layers',()=>layersDialog.showModal()),button('locate','Recenter on vehicle',()=>{recoverGpsOnRecenter();recenterOnVehicle();}),nightToggle,fitRoute);
   const rightRail=node('nav','nav-right-controls');rightRail.setAttribute('aria-label','Navigation controls');rightRail.append(searchToggle,voiceControl);shell.append(rightRail);
   rightRail.append(...rail.children);rail.hidden=true;
-  const report=$('report-open');report.innerHTML=icon('report');report.className='nav-icon nav-report';report.setAttribute('aria-label','Report road condition');const quickStop=button('truck','Report roadside truck stop',()=>window.RahyarSharedPlaces?.reportPassingStop());quickStop.id='nav-report-truck-stop';rightRail.append(report,quickStop);shell.append(rail);
+  const report=$('report-open');report.innerHTML=icon('report');report.className='nav-icon nav-report';report.setAttribute('aria-label','Report road condition');const quickStop=button('truck','Report roadside truck stop',()=>window.RahyarSharedPlaces?.reportPassingStop());quickStop.id='nav-report-truck-stop';rightRail.append(quickStop,report);shell.append(rail);
   // Keep the attribution independent of controls that disappear while driving.
   const credits=node('details','nav-map-credits');
   credits.innerHTML='<summary aria-label="Map sources"><span aria-hidden="true">ⓘ</span></summary><div class="nav-credit-panel"></div>';

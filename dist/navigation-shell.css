@@ -279,3 +279,16 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .nav-turn{flex-wrap:wrap}
 .nav-lane-guidance{flex:0 0 100%;box-sizing:border-box}
 .nav-header.nav-controls-idle .nav-brand{visibility:visible}
+
+.navigation-redesign .nav-right-controls #nav-report-truck-stop{width:52px;height:52px;min-width:52px;min-height:52px}
+#report-dialog #report-truck-stop{min-height:52px;font-size:26px}
+#nav-cloud-dialog #cloud-panel{display:block;margin:0;padding:0;border:0}
+#nav-cloud-dialog #cloud-panel summary{display:none}
+#nav-cloud-dialog #cloud-auth{display:grid;gap:12px}
+#nav-cloud-dialog #cloud-auth label{min-width:0}
+#nav-cloud-dialog #cloud-auth input{min-height:46px;width:100%;box-sizing:border-box}
+#nav-cloud-dialog #cloud-auth button{min-height:46px}
+#nav-cloud-dialog #cloud-auth-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+#nav-cloud-dialog #cloud-auth [hidden]{display:none!important}
+.nav-status #message.truck-stop-notice:not(:empty){display:block}

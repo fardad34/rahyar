@@ -76,8 +76,9 @@ function setupNavigationWeather(dialog,badge){
   const arrival=city&&arrivalFor(city);
   const forecast=arrival&&forecastAt(forecastCache.get(forecastKey(city))?.data,arrival);
   if(city&&arrival)ensureWeather(city,arrival);
-  const place=city?.en||city?.name||weather?.name||currentRegion?.name||'Your location';
-  const temp=city?forecast?.temp:weather?.temp;
+  const hasCityForecast=Number.isFinite(forecast?.temp);
+  const place=hasCityForecast?city.en||city.name:weather?.name||(Number.isFinite(weather?.temp)?'Your location':city?.en||city?.name||currentRegion?.name||'Your location');
+  const temp=hasCityForecast?forecast.temp:weather?.temp;
   const degrees=Number.isFinite(temp)?formatTemperature(temp):'—';
   badge.querySelector('.nav-weather-caption').textContent=place;
   badge.querySelector('.nav-weather-degrees').textContent=degrees;
@@ -95,10 +96,14 @@ function setupNavigationWeather(dialog,badge){
   const params=new URLSearchParams({latitude:point[1],longitude:point[0],current:'temperature_2m,weather_code'});
   const [place,forecast]=await Promise.allSettled([
    findMapPinAddress(point),
-   getJSON('https://api.open-meteo.com/v1/forecast?'+params,{},8000)
+   getJSON('https://api.open-meteo.com/v1/forecast?'+params,{},8000).catch(()=>{
+    const fallback=new URLSearchParams({lat:point[1].toFixed(2),lon:point[0].toFixed(2),current:'1'});
+    return getJSON('/api/weather?'+fallback,{},9000);
+   })
   ]);
   if(weatherOrigin!==point||!location)return;
   const now=forecast.value?.current;
+  if(!Number.isFinite(now?.temperature_2m))checkedAt=Date.now()-480000;
   const nearby=[...known,...cityTargets].reduce((best,city)=>{
    const distance=hav(point,city.coord);
    return distance<(best?.distance??25000)?{city,distance}:best;

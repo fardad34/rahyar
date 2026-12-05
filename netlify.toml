@@ -82,3 +82,9 @@ path = "/road-test"
 [[edge_functions]]
 function = "seelane-beta"
 path = "/index"
+
+[[redirects]]
+from = "/api/weather"
+to = "/.netlify/functions/weather"
+status = 200
+force = true
