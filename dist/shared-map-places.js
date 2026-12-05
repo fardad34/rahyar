@@ -9,6 +9,18 @@
  const passByName='Truck stop reported from road';
  const fields='id,name,kind,latitude,longitude,direction';
  const element=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
+ const cardinalDirections=['Northbound','Eastbound','Southbound','Westbound'];
+ function reportedDirection(mode,heading){
+  if(mode==='both')return 'Both';
+  if(!Number.isFinite(heading))return null;
+  return cardinalDirections[Math.round((heading+(mode==='return'?180:0))/90)%4];
+ }
+ function coversDirection(existing,requested){
+  return existing==='Both'||existing===requested;
+ }
+ function truckIcon(rotation=90){
+  return '<svg viewBox="0 0 32 32" aria-hidden="true"><g transform="rotate('+rotation+' 16 16)"><path d="M9 14V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v7" fill="#2b89da" stroke="#133a64" stroke-width="1.5"/><path d="M12 7h8l1 4H11z" fill="#d5f2ff"/><path d="M9 12h14v15a1 1 0 0 1-1 1H10a1 1 0 0 1-1-1z" fill="#edf6ff" stroke="#133a64" stroke-width="1.5"/><path d="M8 15v4m16-4v4M8 23v4m16-4v4" stroke="#192736" stroke-width="2.5" stroke-linecap="round"/></g></svg>';
+ }
  function onRoute(){
   if(coords.length<2)return;
   const places=rows.flatMap(row=>{
@@ -26,12 +38,15 @@
   for(const row of [...rows,...guestStops]){
    const label=()=>{const node=element('span',row.name===passByName?(row.local?'Truck stop · On this device · Approximate location':'Truck stop · Driver report · Approximate location'):row.name+' · '+options.find(([id])=>id===row.kind)?.[1]);node.className='shared-place-pin';return node;};
    const latLng=[row.latitude,row.longitude];
+   const isReportedStop=row.name===passByName;
    const leafletMarker=row.name===passByName
-    ?L.marker(latLng,{icon:L.divIcon({className:'shared-place-pin shared-truck-stop-pin',html:'🚚',iconSize:[28,28]})})
+    ?L.marker(latLng,{icon:L.divIcon({className:'shared-truck-stop-pin',html:truckIcon(),iconSize:[28,28]})})
     :L.circleMarker(latLng,{radius:6,color:'#63eeb4',fillOpacity:.85});
    markers.push(leafletMarker.bindTooltip(label).addTo(map));
    if(navigationMap){
-    const pin=element('button',row.name===passByName?'🚚':'◆');pin.type='button';pin.className='shared-place-pin';pin.title=row.name;
+    const pin=element('button',isReportedStop?'':'◆');pin.type='button';
+    pin.className=isReportedStop?'shared-truck-stop-pin':'shared-place-pin';pin.title=row.name;
+    if(isReportedStop){pin.innerHTML=truckIcon();pin.setAttribute('aria-label',row.name+(row.direction?' · '+row.direction:''));}
     pin.onclick=event=>{event.stopPropagation();new maplibregl.Popup().setLngLat([row.longitude,row.latitude]).setDOMContent(label()).addTo(navigationMap);};
     markers.push(new maplibregl.Marker({element:pin}).setLngLat([row.longitude,row.latitude]).addTo(navigationMap));
    }
@@ -151,7 +166,7 @@
   };
  }
  let savingPassingStop=false,stopStatusTimer;
- async function reportPassingStop(){
+ async function reportPassingStop(mode){
   if(savingPassingStop)return;
   const reportStatus=(text,error=false)=>{
    $('dashboard-report-status').textContent=text;message(text,error);
@@ -165,11 +180,13 @@
   if(!roadPositionFresh()||!lastPos?.every(Number.isFinite)||!Number.isFinite(lastAccuracyMeters)||lastAccuracyMeters>75){
    reportStatus('A fresh GPS location is needed to report a truck stop.',true);return;
   }
+  const direction=reportedDirection(mode,gpsTravelHeading);
+  if(!direction){reportStatus('GPS travel direction is unavailable. Try again once the direction is known.',true);return;}
   const point=[...lastPos];
-  if([...rows,...guestStops].some(row=>row.name===passByName&&hav(point,[row.longitude,row.latitude])<=75)){
+  if([...rows,...guestStops].some(row=>row.name===passByName&&coversDirection(row.direction,direction)&&hav(point,[row.longitude,row.latitude])<=75)){
    reportStatus('This truck stop was already reported nearby.');return;
   }
-  const values={name:passByName,kind:'rest',longitude:point[0],latitude:point[1]};
+  const values={name:passByName,kind:'rest',longitude:point[0],latitude:point[1],direction};
   if(!client||!cloud.user||cloud.user.is_anonymous){
    const next=[...guestStops,{...values,local:true}];
    try{localStorage.setItem(guestKey,JSON.stringify(next));}
@@ -198,10 +215,21 @@
   const {data}=await cloud.client().rpc('rahyar_claim_admin');
   if(cloud.user?.id===user.id)button.hidden=data!==true;
  }
- window.RahyarSharedPlaces={reload,onRoute,reportPassingStop,reportedTruckStops:()=>[...rows,...guestStops].filter(row=>row.name===passByName).map(row=>[row.longitude,row.latitude]),nearbyFuel:()=>rows.filter(row=>row.kind==='fuel').map(row=>({name:row.name,coord:[row.longitude,row.latitude]}))};
+ window.RahyarSharedPlaces={reload,onRoute,reportedTruckStops:()=>[...rows,...guestStops].filter(row=>row.name===passByName).map(row=>({coord:[row.longitude,row.latitude],direction:row.direction})),nearbyFuel:()=>rows.filter(row=>row.kind==='fuel').map(row=>({name:row.name,coord:[row.longitude,row.latitude]}))};
  const contribute=element('button','Report missing fuel or truck rest area');contribute.type='button';contribute.className='secondary';contribute.onclick=reportPlace;
- const quick=element('button','🚚');quick.type='button';quick.className='secondary';quick.id='report-truck-stop';quick.setAttribute('aria-label','Report truck stop');quick.title='Report truck stop';quick.onclick=reportPassingStop;
- $('report-dialog').querySelector('.report-buttons').append(quick,contribute);
+ const choices=element('div');choices.className='truck-stop-report-options';
+ choices.setAttribute('role','group');choices.setAttribute('aria-label','Truck stop direction');
+ const reportButtons=$('report-dialog').querySelector('.report-buttons');
+ for(const [mode,label,rotation] of [['forward','Your direction',0],['return','Opposite direction',180],['both','Both directions',90]]){
+  const button=element('button');button.type='button';button.className='secondary';
+  button.innerHTML=truckIcon(rotation);
+  button.append(element('span',label));
+  button.onclick=()=>reportPassingStop(mode);
+  choices.append(button);
+ }
+ const title=element('strong','Report a truck stop');
+ title.className='truck-stop-report-title';
+ reportButtons.append(title,choices,contribute);
  const sync=element('button','Share truck stops saved on this device');sync.type='button';sync.className='secondary';
  sync.onclick=async()=>{
   const cloud=window.RahyarCloud,client=cloud?.client();
@@ -210,9 +238,9 @@
   sync.disabled=true;
   try{
    for(const row of [...guestStops]){
-    const {name,kind,latitude,longitude}=row;
-    if(!rows.some(place=>place.name===name&&hav([longitude,latitude],[place.longitude,place.latitude])<=75)){
-     const {data,error}=await client.from('rahyar_map_places').insert({name,kind,latitude,longitude}).select(fields).single();
+    const {name,kind,latitude,longitude,direction=null}=row;
+    if(!rows.some(place=>place.name===name&&coversDirection(place.direction,direction)&&hav([longitude,latitude],[place.longitude,place.latitude])<=75)){
+     const {data,error}=await client.from('rahyar_map_places').insert({name,kind,latitude,longitude,direction}).select(fields).single();
      if(error||!data)throw Error('Sharing paused. The remaining stops are saved on this device.');
      revision++;rows.push(data);
     }
