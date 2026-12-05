@@ -337,3 +337,9 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
  #nav-shell .nav-header:has(#media-repeat-track:not([hidden])) :is(.nav-brand span,#nav-vehicle span){display:none}
  #nav-shell .nav-header:has(#media-repeat-track:not([hidden])) #nav-vehicle{min-width:36px;width:36px;padding:4px}
 }
+@media(max-width:480px){
+ #nav-shell .nav-header:has(#media-repeat-track:not([hidden])) .nav-header-tools{gap:3px!important}
+ #nav-shell .nav-header:has(#media-repeat-track:not([hidden])) .nav-header-tools button.nav-icon{
+  width:36px!important;min-width:36px!important;max-width:36px!important;padding-inline:4px!important;
+ }
+}
