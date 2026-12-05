@@ -269,11 +269,11 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .nav-lane-guidance[hidden]{display:none}
 .nav-lane-guidance span{flex:1;text-align:center;min-width:0;color:#8ab4aa;font-size:clamp(19px,3vw,32px);font-weight:800}
 .nav-lane-guidance .recommended{color:#fff}
-.seelane-junction-art img{width:100%;height:100%;object-fit:contain}
-.nav-brand-pin{display:grid;place-items:center;min-width:32px;min-height:32px;padding:4px 7px;color:#14263a;background:white;border:1px solid #b5c7cd;border-radius:7px;font:bold 12px system-ui;white-space:nowrap;box-shadow:0 2px 8px #0006;pointer-events:none}
-.nav-brand-pin img{width:26px;height:26px;object-fit:contain}
+.seelane-junction-art{min-height:0}
+.nav-brand-pin{display:grid;place-items:center;min-width:64px;min-height:64px;padding:6px 9px;color:#14263a;background:white;border:1px solid #b5c7cd;border-radius:7px;font:bold 12px system-ui;white-space:nowrap;box-shadow:0 2px 8px #0006;pointer-events:none}
+.nav-brand-pin img{width:52px;height:52px;object-fit:contain}
 
-.seelane-junction-preview .junction-image-credit{position:absolute;bottom:4px;left:5px;padding:3px;color:white;background:#101c26;font-size:10px;pointer-events:auto}
+.junction-scene-caption{position:absolute;bottom:6px;left:7px;max-width:calc(100% - 14px);padding:4px 6px;color:white;background:#101c26e8;border-radius:4px;font-size:11px}
 .seelane-junction-preview{position:absolute}
 
 .nav-turn{flex-wrap:wrap}

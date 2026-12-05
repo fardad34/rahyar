@@ -2,6 +2,7 @@
 (() => {
  const colors={inspection:'#2889dd',scale:'#2889dd',truck:'#c93a43',rest:'#37bb79',arrival:'#9a65d4'};
  const brandPins=new Map();
+ void window.loadFacilityCatalog?.().catch(()=>{});
  const brands=[
   ['petro.?pass','Petro‑Pass','petropass'],['\\bbvd\\b','BVD','bvd'],['flying.?j','Flying J','flyingj'],['\\bpilot\\b','Pilot'],
   ["love.s","Love’s"],['esso.*cardlock','Esso Cardlock'],
@@ -15,26 +16,39 @@
   }else node.textContent=brand.label;
   const coord=place.coord;
   return navigationReady&&!watchlistPlace
-   ?new maplibregl.Marker({element:node,anchor:'bottom',offset:[0,-30]}).setLngLat(coord).addTo(navigationMap)
-   :L.marker([coord[1],coord[0]],{interactive:false,icon:L.divIcon({className:'nav-brand-leaflet',html:node,iconAnchor:[18,45]})}).addTo(map);
+   ?new maplibregl.Marker({element:node,anchor:'bottom',offset:[0,-38]}).setLngLat(coord).addTo(navigationMap)
+   :L.marker([coord[1],coord[0]],{interactive:false,icon:L.divIcon({className:'nav-brand-leaflet',html:node,iconAnchor:[40,75]})}).addTo(map);
  }
- function updateBrands(live){
+ function updateBrands(onRoute){
   const candidates=[];
-  if(live&&map){
-   for(const facility of roadFacilities){
-    if(!facility.commercialDiesel&&facility.kind!=='diesel'&&facility.commercial!==true)continue;
-    if(facility.at>=progress&&facility.at-progress<=1000&&facility.off<=180)candidates.push(facility);
+  if(map&&roadPositionFresh()){
+   const commercial=place=>place.commercialDiesel||place.kind==='diesel'||place.commercial===true||
+    (place.kind==='truck'&&brands.slice(0,6).some(brand=>brand.pattern.test(place.brand||place.name)));
+   candidates.push(...roadFacilities.filter(commercial));
+   candidates.push(...(window.RahyarSharedPlaces?.nearbyFuel()||[]));
+   for(const place of window.RAHYAR_FACILITY_CATALOG?.facilities||[]){
+    if(commercial(place)&&hav(lastPos,place.coord)<=750)candidates.push(place);
    }
-   for(const node of (typeof mappedBrandPlaces==='undefined'?[]:mappedBrandPlaces)){
-    const coord=[node.lon,node.lat],p=project(coord);
-    if(p.off<=150&&p.along>=progress&&p.along-progress<=1000)candidates.push({name:node.tags.brand,coord});
+   for(const node of mappedBrandPlaces){
+    if(node.tags.access==='private'||node.tags.access==='no')continue;
+    candidates.push({name:node.tags.name||node.tags.brand,brand:node.tags.brand,coord:[node.lon,node.lat]});
    }
   }
-  const visible=new Set();
+  const visible=new Set(),shown=[];
   for(const place of candidates){
-   const brand=brands.find(b=>b.pattern.test(place.brand||place.name));
-   if(!brand)continue;
-   const id=[brand.label,...place.coord.map(n=>n.toFixed(3)),navigationReady&&!watchlistPlace].join(':');
+   const brand=brands.find(b=>b.pattern.test(place.brand||'')||b.pattern.test(place.name||''));
+   if(!brand||!place.coord?.every(Number.isFinite))continue;
+   const distance=hav(lastPos,place.coord);
+   if(distance>700)continue;
+   const point=onRoute?project(place.coord):null;
+   if(point?(point.off>350||point.along<progress||point.along-progress>500):distance>500)continue;
+   if(!point&&distance>40&&lastSpeedMps>=3&&Number.isFinite(gpsTravelHeading)){
+    const bearing=bearingBetween(lastPos,place.coord);
+    if(Number.isFinite(bearing)&&Math.abs(((bearing-gpsTravelHeading+540)%360)-180)>98)continue;
+   }
+   if(shown.some(item=>item.brand===brand&&hav(item.coord,place.coord)<110))continue;
+   shown.push({brand,coord:place.coord});
+   const id=[brand.label,...place.coord,navigationReady&&!watchlistPlace].join(':');
    visible.add(id);
    if(!brandPins.has(id))brandPins.set(id,brandPinAt(place,brand));
   }

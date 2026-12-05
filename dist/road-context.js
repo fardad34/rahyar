@@ -134,7 +134,7 @@ function classifyFacility(tags){
   if((tags.highway==='checkpoint'||tags.barrier==='checkpoint')&&['police','inspection','vehicle_inspection'].includes(tags.checkpoint))return government?'inspection':null;
   if(tags.highway==='rest_area')return 'rest';
   if(tags.amenity==='truck_stop'||tags.highway==='truck_stop'||tags.truck_stop==='yes')return 'truck';
-  if(tags.amenity==='fuel'&&/petro[ -]?pass|cardlock/i.test(name))return 'diesel';
+  if(tags.amenity==='fuel'&&/petro[\s\p{Pd}]?pass|cardlock|\bbvd\b/iu.test(name))return 'diesel';
   if(tags.amenity==='fuel'&&(['yes','designated'].includes(tags.hgv)||/\b(love.s|pilot|flying j|travelcenters of america|ta travel|petro stopping)\b/i.test(name)))return 'truck';
   if(tags.highway==='services')return tags.hgv==='yes'||/truck|flying j|pilot|love.s|travelcenters|petro stopping/i.test(name)?'truck':'service';
   return null;
@@ -149,12 +149,12 @@ function parseFacilityElements(elements){
     const p=project(coord);if(p.off>2500||p.along<progress-150||p.along>routeLength+100)continue;
     const name=tags['name:en']||tags.name||tags.brand||facilityKinds[kind];
     const zone=null; // Open-Meteo supplies the facility's actual time zone when its forecast loads.
-    found.push({name,en:name,coord,kind,commercialDiesel:kind==='diesel',authority:['weigh','inspection'].includes(kind)?'government':kind==='scale'?'commercial':null,access:kind==='scale'?'public':null,at:p.along,off:p.off,country:region?.country,zone,osmType:n.type,osmId:n.id,accessNote:'Near-route facility; verify travel direction and access.'});
+    found.push({name,en:name,brand:tags.brand,coord,kind,commercialDiesel:kind==='diesel'||(tags.amenity==='fuel'&&kind==='truck'),authority:['weigh','inspection'].includes(kind)?'government':kind==='scale'?'commercial':null,access:kind==='scale'?'public':null,at:p.along,off:p.off,country:region?.country,zone,osmType:n.type,osmId:n.id,accessNote:'Near-route facility; verify travel direction and access.'});
   }return found;
 }
 function mergeFacilities(items){
   for(const item of items){
-    const duplicate=roadFacilities.some(f=>(f.osmType===item.osmType&&f.osmId===item.osmId)||(f.kind===item.kind&&hav(f.coord,item.coord)<200));
+    const duplicate=roadFacilities.some(f=>(f.osmType===item.osmType&&f.osmId===item.osmId)||(f.kind===item.kind&&hav(f.coord,item.coord)<200&&(!item.commercialDiesel||String(f.brand||f.name).toLowerCase()===String(item.brand||item.name).toLowerCase())));
     if(!duplicate)roadFacilities.push(item)}
   roadFacilities.sort((a,b)=>a.at-b.at);rebuildRoadTargets();render();drawRoute();
 }
