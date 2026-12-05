@@ -5,6 +5,7 @@
   const audio = byId('road-audio');
   const picker = byId('media-playlist');
   const quickToggle = byId('dashboard-media-toggle');
+  const previousTrack=byId('media-previous-track'),nextTrack=byId('media-next-track');
   const statuses = [byId('media-status'), byId('dashboard-media-status')];
   const stations = [
     ['Iran International', 'https://radio.iraninternational.app/iintl_c'],
@@ -32,7 +33,18 @@
     for (const element of statuses) element.textContent = text;
   }
 
+  function adjacentTrack(offset){
+    if(!selectedMedia?.entry.file)return null;
+    const tracks=selectedMedia.list.entries.filter(entry=>entry.file);
+    return tracks[tracks.findIndex(entry=>entry.id===selectedMedia.entry.id)+offset]||null;
+  }
+
   function refreshControls() {
+    for(const [control,offset] of [[previousTrack,-1],[nextTrack,1]]){
+      if(!control)continue;
+      control.hidden=!selectedMedia?.entry.file;
+      control.disabled=!adjacentTrack(offset);
+    }
     const playing = starting || !audio.paused || ((navigationSpeechHolds > 0 || navigationResumePending) && playbackWanted);
     const action = playing ? 'Pause' : 'Play';
     quickToggle.disabled = !selectedMedia;
@@ -139,6 +151,9 @@
   };
 
   quickToggle.onclick = togglePlayback;
+  for(const [control,offset] of [[previousTrack,-1],[nextTrack,1]]){
+    if(control)control.onclick=()=>{const track=adjacentTrack(offset);if(track)selectMedia(selectedMedia.list,track);};
+  }
   audio.onplay = audio.onpause = refreshControls;
   audio.onended = () => {
     if (!selectedMedia) return;
@@ -226,8 +241,11 @@
   }
 
   function addEntries(entries) {
-    selectedPlaylist().entries.push(...entries.map(entry => ({...entry, id: crypto.randomUUID()})));
+    const list=selectedPlaylist(),added=entries.map(entry=>({...entry,id:crypto.randomUUID()}));
+    list.entries.push(...added);
     updateLibrary();
+    return added;
+
   }
 
   byId('media-new-list').onsubmit = event => {
@@ -252,12 +270,22 @@
     selectedId = playlists[0].id;
     updateLibrary();
   };
-  byId('media-files').onchange = event => {
-    const input = event.currentTarget;
-    const entries = Array.from(input.files, file => ({name: file.name, file}));
-    if (entries.length) addEntries(entries);
-    input.value = '';
-  };
+  function importAudio(event){
+    const input=event.currentTarget;
+    const files=Array.from(input.files).filter(file=>file.type.startsWith('audio/')||/\.(mp3|m4a|aac|wav|flac|ogg|opus|aiff|aif|wma|m4b)$/i.test(file.name));
+    if(input.id==='media-folder')files.sort((a,b)=>(a.webkitRelativePath||a.name).localeCompare(b.webkitRelativePath||b.name,undefined,{numeric:true}));
+    if(files.length){
+      const added=addEntries(files.map(file=>({name:file.name,file})));
+      if(!selectedMedia)selectMedia(selectedPlaylist(),added[0]);
+    }else byId('media-save-status').textContent='No audio files were found in the selection.';
+    input.value='';
+  }
+  byId('media-files').onchange=importAudio;
+  const folderPicker=byId('media-folder');
+  if(folderPicker){
+    if('webkitdirectory' in folderPicker)folderPicker.onchange=importAudio;
+    else folderPicker.closest?.('label')?.setAttribute('hidden','');
+  }
   byId('media-stream-form').onsubmit = event => {
     event.preventDefault();
     const form = event.currentTarget;
