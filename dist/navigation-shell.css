@@ -441,3 +441,7 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 
 #nav-shell #report-open polygon{fill:#ffda36!important;stroke:#b71d22!important}
 #nav-shell #report-open svg path{fill:none!important;stroke:#b71d22!important}
+#nav-shell .nav-header .nav-header-tools #nav-radio img,
+.night-map #nav-shell .nav-header .nav-header-tools #nav-radio img{
+ filter:sepia(.95) saturate(3.7) hue-rotate(335deg) brightness(1.25) drop-shadow(0 2px 1px #68330d);
+}
