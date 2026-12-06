@@ -1,5 +1,7 @@
 import {createClient} from '@supabase/supabase-js';
 import model from './report-model.cjs';
+import assistant from './assistant-data.cjs';
+window.RahyarAnswerFromTrip=assistant.answer;
 const {stationKey,stationStatus,activeReports,pruneQueue,relevantReport}=model;
 const $=id=>document.getElementById(id);
 const state={client:null,user:null,reports:[],queue:[],channel:null,flushing:false,started:false,layer:null,rejections:new Map()};
@@ -7,7 +9,22 @@ const queueKey='rahyar.sharedReportQueue.v1';
 function message(text){$('cloud-status').textContent=text;}
 function saveQueue(){localStorage.setItem(queueKey,JSON.stringify(state.queue));}
 function notify(){document.dispatchEvent(new CustomEvent('rahyar:reports'));renderReports();}
-function sessionLabel(){ $('cloud-account').textContent=state.user?'Signed in':'Sign in to share reports';$('cloud-signout').hidden=!state.user;$('cloud-auth').hidden=!!state.user; }
+function sessionLabel(){
+ const user=state.user,meta=user?.user_metadata||{};
+ $('cloud-account').textContent=user?'Signed in · '+(user.email||'Account'):'Signed out';
+ $('cloud-signout').hidden=!user;$('cloud-auth').hidden=!!user;
+ profile.hidden=!user;
+ if(user){
+  profile.querySelector('.profile-role').textContent='';
+  profileName.value=meta.display_name||'';
+  profilePhone.value=meta.contact_phone||'';
+  profileEmail.textContent=user.email||'';
+  showAvatar(meta.profile_photo);
+ }
+ document.body.classList.toggle('rahyar-account-signed-in',!!user);
+ window.dispatchEvent(new CustomEvent('rahyar:account-state',{detail:{signedIn:!!user}}));
+}
+
 async function fetchReports(){
  if(!state.user)return;
  let q=state.client.from('rahyar_road_reports').select('*').gt('expires_at',new Date().toISOString()).order('observed_at',{ascending:false}).limit(500);
@@ -24,7 +41,18 @@ async function connectReports(){
    location.replace('/beta.html');return;
   }
  }catch{}
- if(state.user){const phone=state.user.user_metadata?.contact_phone;if(typeof phone==='string'&&/^\+[1-9][0-9]{7,14}$/.test(phone))await state.client.from('rahyar_trip_contacts').upsert({user_id:state.user.id,phone});}document.dispatchEvent(new CustomEvent('rahyar:auth'));
+ if(state.user){
+  const user=state.user,phone=user.user_metadata?.contact_phone;
+  if(typeof phone==='string'&&/^\+[1-9][0-9]{7,14}$/.test(phone)){
+   await state.client.from('rahyar_trip_contacts').upsert({user_id:user.id,phone});
+  }else if(user.user_metadata?.contact_phone===undefined){
+   const {data}=await state.client.from('rahyar_trip_contacts').select('phone').eq('user_id',user.id).maybeSingle();
+   if(state.user?.id===user.id&&data?.phone&&!profilePhone.value)profilePhone.value=data.phone;
+  }
+  const {data:admin}=await state.client.rpc('rahyar_claim_admin');
+  if(state.user?.id===user.id)profile.querySelector('.profile-role').textContent=admin===true?'Administrator':'Driver account';
+ }
+ document.dispatchEvent(new CustomEvent('rahyar:auth'));
  if(state.channel){await state.client.removeChannel(state.channel);state.channel=null;}
  if(!state.user){
   state.reports=[];
@@ -104,6 +132,49 @@ async function init(){
   await connectReports();
  }catch{message('Shared reports unavailable. Existing navigation remains usable.');}
 }
+const profile=document.createElement('form');
+profile.id='rahyar-profile';profile.hidden=true;
+profile.innerHTML='<div class="profile-heading"><span class="profile-avatar" role="img" aria-label="Profile photo">●</span><div><strong>Your profile</strong><div class="profile-email"></div><div class="profile-role"></div></div></div><label>Display name <input name="displayName" maxlength="60" autocomplete="name"></label><label>Phone (optional) <input name="phone" type="tel" maxlength="18" autocomplete="tel" placeholder="+1"></label><label>Profile photo <input name="photo" type="file" accept="image/*"></label><button class="primary" type="submit">Save profile</button><p role="status"></p>';
+$('cloud-account').after(profile);
+const profileName=profile.elements.displayName,profilePhone=profile.elements.phone,profilePhoto=profile.elements.photo;
+const profileAvatar=profile.querySelector('.profile-avatar'),profileEmail=profile.querySelector('.profile-email');
+function showAvatar(value){
+ profileAvatar.replaceChildren();
+ if(typeof value!=='string'||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,18000}$/.test(value)){
+  profileAvatar.textContent=(state.user?.user_metadata?.display_name||state.user?.email||'•').slice(0,1).toUpperCase();return;
+ }
+ const img=document.createElement('img');img.alt='';img.src=value;profileAvatar.append(img);
+}
+async function prepareAvatar(file){
+ if(file.size>12*1024*1024)throw Error('Choose a photo smaller than 12 MB.');
+ const address=URL.createObjectURL(file);
+ try{
+  const img=new Image();
+  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('This image could not be opened.'));img.src=address;});
+  const canvas=document.createElement('canvas');canvas.width=96;canvas.height=96;
+  const size=Math.min(img.naturalWidth,img.naturalHeight),ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,96,96);
+  ctx.drawImage(img,(img.naturalWidth-size)/2,(img.naturalHeight-size)/2,size,size,0,0,96,96);
+  return canvas.toDataURL('image/jpeg',.72);
+ }finally{URL.revokeObjectURL(address);}
+}
+profile.onsubmit=async event=>{
+ event.preventDefault();
+ if(!state.client||!state.user)return;
+ const button=profile.querySelector('button'),status=profile.querySelector('[role=status]');
+ const phone=profilePhone.value.trim();
+ if(phone&&!/^\+[1-9][0-9]{7,14}$/.test(phone)){status.textContent='Enter a phone number in international format, e.g. +1…';return;}
+ button.disabled=true;
+ try{
+  const data={display_name:profileName.value.trim(),contact_phone:phone||null};
+  if(profilePhoto.files[0])data.profile_photo=await prepareAvatar(profilePhoto.files[0]);
+  const {data:updated,error}=await state.client.auth.updateUser({data});
+  if(error)throw error;
+  state.user=updated.user||state.user;profilePhoto.value='';sessionLabel();
+  status.textContent='Profile saved.';
+ }catch(error){status.textContent=error.message||'Profile could not be saved.';}
+ finally{button.disabled=false;}
+};
 const authForm=$('cloud-auth'),emailField=$('cloud-email'),passwordField=$('cloud-password');
 const passwordLabel=passwordField.closest('label');
 const authActions=document.createElement('div');authActions.id='cloud-auth-actions';
@@ -117,7 +188,7 @@ function showPasswordMode(enabled){
  passwordMode.textContent=enabled?'Use an email link':'Use a password';
 }
 passwordMode.onclick=()=>showPasswordMode(passwordField.disabled);
-showPasswordMode(false);
+showPasswordMode(true);
 const callbackParams=new URLSearchParams(location.hash.slice(1));
 const callbackError=callbackParams.get('error_description')||new URLSearchParams(location.search).get('error_description');
 if(callbackError)message('Email sign-in failed. Request a new link or use your password.');
@@ -134,12 +205,12 @@ authForm.onsubmit=async event=>{
  const signup=action==='signup';
  const result=signup?await state.client.auth.signUp({email,password,options:{emailRedirectTo:redirect}}):await state.client.auth.signInWithPassword({email,password});
  if(!result.error)passwordField.value='';
- message(result.error?result.error.message:signup&&!result.data.session?'Check your email to confirm your account, then sign in.':'Signed in.');
+ message(result.error?result.error.message:signup&&!result.data.session?'Confirm your email, then return to this RAHYAR tab and sign in with your password.':'Signed in.');
 };
 $('cloud-signout').onclick=async()=>{
  if(!state.client)return;
  const {error}=await state.client.auth.signOut();if(error){message('Sign out failed. Retry when connected.');return;}
- state.user=null;state.reports=[];sessionLabel();notify();
+ state.user=null;state.reports=[];profilePhoto.value='';sessionLabel();message('Signed out.');notify();
 };
 $('shared-retry').onclick=async()=>{await flush();await fetchReports();};
 window.addEventListener('online',flush);

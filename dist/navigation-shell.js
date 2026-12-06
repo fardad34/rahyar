@@ -60,13 +60,25 @@
   firstVehicleObserver.observe(document.body,{attributes:true,attributeFilter:['class']});
   queueMicrotask(promptVehicle);
   const menu=node('div','nav-menu-list');const menuDialog=featureDialog('nav-menu-dialog','Your road, your way',menu);
-  function menuItem(name,label,action){const b=node('button','nav-menu-item',icon(name)+'<span>'+label+'</span>');b.type='button';b.onclick=event=>{event.stopPropagation();menuDialog.close();action();};menu.append(b);}
+  function menuItem(name,label,action){const b=node('button','nav-menu-item',icon(name)+'<span>'+label+'</span>');b.type='button';b.onclick=event=>{event.stopPropagation();menuDialog.close();action();};menu.append(b);return b;}
   const cloudDialog=featureDialog('nav-cloud-dialog','Account',$('cloud-panel'));const cloudOpen=()=>{cloudDialog.showModal();$('cloud-panel').open=true;};$('open-account').onclick=cloudOpen;
   const askDialog=featureDialog('nav-ask-dialog','Ask Rahyar',$('ask-form').closest('details'));
   const offlineDialog=featureDialog('nav-offline-dialog','Offline preparation',$('prepare-offline').closest('details'));
   const mediaDialog=featureDialog('nav-media-dialog','Radio & media',$('dashboard-media'));const mediaOpen=()=>{mediaDialog.showModal();$('dashboard-media').open=true;};const mediaSettings=featureDialog('nav-media-settings','Media settings',$('road-media'));
-  const askButton=button('spark','Ask Rahyar',()=>{askDialog.showModal();askDialog.querySelector('details').open=true;});askButton.classList.add('nav-ask-button');askButton.append(node('span','nav-ask-label','Ask Rahyar'));const radioButton=button('radio','Radio & media',mediaOpen);radioButton.id='nav-radio';radioButton.innerHTML='<img src="navigation-icons/radio-3d.svg" alt="">';const playback=$('dashboard-media-toggle');playback.classList.add('nav-icon','nav-playback');const trackControls=[$('media-previous-track'),$('media-next-track'),$('media-repeat-track')];for(const control of trackControls)control?.classList.add('nav-icon','nav-track-control');tools.append(radioButton,...[trackControls[0],playback,trackControls[1],trackControls[2]].filter(Boolean),askButton,Object.assign(button('menu','More controls',()=>menuDialog.showModal()),{id:'nav-more-controls'}));
-  menuItem('user','Account',cloudOpen);
+  const askOpen=()=>{askDialog.showModal();askDialog.querySelector('details').open=true;};
+  const askButton=button('spark','Ask Rahyar',askOpen);askButton.id='nav-ask-rahyar';askButton.classList.add('nav-ask-button');askButton.append(node('span','nav-ask-label','Ask Rahyar'));const radioButton=button('radio','Radio & media',mediaOpen);radioButton.id='nav-radio';radioButton.innerHTML='<img src="navigation-icons/radio-3d.svg" alt="">';const playback=$('dashboard-media-toggle');playback.classList.add('nav-icon','nav-playback');const trackControls=[$('media-previous-track'),$('media-next-track'),$('media-repeat-track')];for(const control of trackControls)control?.classList.add('nav-icon','nav-track-control');tools.append(radioButton,...[trackControls[0],playback,trackControls[1],trackControls[2]].filter(Boolean),askButton,Object.assign(button('menu','More controls',()=>menuDialog.showModal()),{id:'nav-more-controls'}));
+  const accountMenu=menuItem('user','Account · Signed out',cloudOpen);
+  menuItem('spark','Ask Rahyar',askOpen);
+  const accountState=node('span','nav-account-indicator');
+  accountState.setAttribute('aria-hidden','true');
+  $('nav-more-controls').append(accountState);
+  function refreshAccountMenu(){
+   const signedIn=!!window.RahyarCloud?.user;
+   accountMenu.querySelector('span').textContent=signedIn?'Account · Signed in':'Account · Signed out';
+   $('nav-more-controls').title=signedIn?'Menu · Signed in':'Menu · Signed out';
+  }
+  window.addEventListener('rahyar:account-state',refreshAccountMenu);
+  refreshAccountMenu();
   const audioDialog=featureDialog('nav-audio-dialog','Voice & alert sound');
   const enabled=document.createElement('input');enabled.type='checkbox';enabled.id='nav-voice-enabled';const enabledLabel=document.createElement('label');enabledLabel.append(enabled,document.createTextNode(' Voice guidance'));audioDialog.append(enabledLabel);enabled.onchange=()=>setNavigationVoiceEnabled(enabled.checked,true);
   for(const id of ['voice-language','voice-choice','voice-volume']){const control=$(id);audioDialog.append(control.closest('label'));}
@@ -144,11 +156,35 @@
   shell.addEventListener('pointerdown',event=>{if(credits.open&&!credits.contains(event.target))credits.open=false;});
   credits.addEventListener('keydown',event=>{if(event.key==='Escape'&&credits.open){event.stopPropagation();credits.open=false;creditSummary.focus();}});
   window.addEventListener('pageshow',()=>{credits.open=false;});
-  const idleControls=[rightRail,header,roadSlot];
+  const clock=node('button','nav-map-clock');
+  clock.type='button';clock.id='nav-map-clock';
+  let clockStyle=0;
+  try{const saved=Number(localStorage.getItem('rahyar.clockStyle'));if(Number.isInteger(saved)&&saved>=0&&saved<5)clockStyle=saved;}catch{}
+  function updateClock(){
+   if(clock.classList.contains('nav-controls-idle'))return;
+   const zone=window.RahyarMapTimeZone?.(lastPos);
+   const now=new Date(),options={hour:'numeric',minute:'2-digit'};
+   if(clockStyle===2)options.second='2-digit';
+   if(clockStyle===3)options.hourCycle='h23';
+   if(zone)options.timeZone=zone;
+   let shown;
+   try{shown=new Intl.DateTimeFormat(undefined,options).format(now);}
+   catch{delete options.timeZone;shown=new Intl.DateTimeFormat(undefined,options).format(now);}
+   clock.textContent=shown;
+   clock.dataset.style=String(clockStyle);
+   clock.setAttribute('aria-label',shown+' · Change clock style');
+  }
+  clock.onclick=()=>{
+   clockStyle=(clockStyle+1)%5;
+   try{localStorage.setItem('rahyar.clockStyle',String(clockStyle));}catch{}
+   updateClock();
+  };
+  shell.append(clock);updateClock();setInterval(updateClock,1000);
+  const idleControls=[rightRail,header,roadSlot,clock];
   let railTimer;
   function revealControls(){
    for(const element of idleControls){element.classList.remove('nav-controls-idle');element.removeAttribute('inert');}
-   clearTimeout(railTimer);
+   updateClock();clearTimeout(railTimer);
    railTimer=setTimeout(()=>{
     for(const element of idleControls){
      if(element.contains(document.activeElement))document.activeElement.blur();

@@ -367,3 +367,35 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 #nav-shell .nav-header-tools :is(.nav-playback,.nav-track-control) svg{filter:drop-shadow(0 -1px #ffd589) drop-shadow(0 2px #62270a)}
 .nav-road-speed-marker{box-sizing:border-box;width:108px;height:108px;display:grid;place-items:center;border:11px solid #e4383f;border-radius:50%;background:#fff;color:#161616;box-shadow:0 3px 8px #0008;font:900 49px/1 system-ui;pointer-events:none}
 .seelane-figure-marker:has(.nav-road-speed-marker){display:flex;align-items:flex-end;justify-content:center}
+
+#nav-shell .nav-header .vehicle-graphic,
+.night-map #nav-shell .nav-header .vehicle-graphic{filter:drop-shadow(0 1px 2px #13243999)}
+#nav-shell .nav-header-tools #nav-more-controls,
+#nav-shell .nav-header-tools #nav-ask-rahyar,
+#nav-shell .nav-header #nav-vehicle{color:#ff8e2d!important;text-shadow:0 1px 2px #5e280d99}
+#nav-shell #nav-more-controls{position:relative}
+.nav-account-indicator{position:absolute;top:7px;right:5px;width:8px;height:8px;border-radius:50%;background:#b3bac2;border:1px solid #253b48}
+.rahyar-account-signed-in .nav-account-indicator{background:#3de49b}
+.nav-map-clock{position:absolute;z-index:8;top:max(48px,calc(env(safe-area-inset-top) + 15px));left:50%;translate:-50% 0;
+ min-width:88px;min-height:38px;padding:3px 8px;border:0;background:transparent;color:#172631;
+ font:800 clamp(17px,2.1vw,25px)/1.1 system-ui;white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 0 5px #f8ffff}
+.night-map .nav-map-clock{color:#fff;text-shadow:0 0 5px #091825}
+.nav-map-clock.nav-controls-idle{visibility:hidden;pointer-events:none}
+.nav-map-clock[data-style="1"]{font-family:monospace;letter-spacing:.08em;color:#08745b}
+.nav-map-clock[data-style="2"]{font-family:system-ui;letter-spacing:.025em;color:#2b64a8}
+.nav-map-clock[data-style="3"]{font-family:monospace;letter-spacing:.04em;color:#964c0f}
+.nav-map-clock[data-style="4"]{font-family:Georgia,serif;font-style:italic;color:#753f9c}
+.night-map .nav-map-clock[data-style="1"]{color:#82ffd9}.night-map .nav-map-clock[data-style="2"]{color:#99c8ff}
+.night-map .nav-map-clock[data-style="3"]{color:#ffb975}.night-map .nav-map-clock[data-style="4"]{color:#edc4ff}
+@media(max-width:780px){
+ .nav-map-clock{top:max(55px,calc(env(safe-area-inset-top) + 38px));min-height:30px}
+ #nav-shell:has(.nav-map-clock:not(.nav-controls-idle)) .nav-turn{top:max(88px,calc(env(safe-area-inset-top) + 70px))}
+}
+#rahyar-profile:not([hidden]){display:grid;gap:10px;margin:12px 0}
+#rahyar-profile label{display:grid;gap:4px}
+#rahyar-profile :is(input,button){min-height:44px}
+.profile-heading{display:flex;gap:12px;align-items:center;overflow-wrap:anywhere}
+.profile-avatar{width:58px;height:58px;flex:none;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:#1e4557;color:white;font-size:26px}
+.profile-avatar img{width:100%;height:100%;object-fit:cover}
+.profile-email,.profile-role{font-size:13px;color:var(--nav-muted)}
+#cloud-signout:not([hidden]){min-height:44px;color:#ffbcaa;border-color:#a45846}

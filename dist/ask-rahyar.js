@@ -1,6 +1,6 @@
 'use strict';
 (() => {
- const panel=document.createElement('details');panel.className='panel cloud-panel';panel.innerHTML='<summary>Ask Rahyar</summary><p>Route-data answers · No AI model connected. No paid inference. Never use this assistant as proof of truck legality.</p><form id="ask-form"><label>Ask about your trip <input id="ask-input" maxlength="500" placeholder="Where is the next weigh station?" required></label><button type="submit" class="secondary">Ask</button><button type="button" class="secondary" id="ask-talk">Push to talk</button></form><p id="ask-answer" role="status"></p><button type="button" class="secondary" id="ask-action" hidden>Confirm map change</button><p id="ask-source" class="small"></p>';$('cloud-panel').after(panel);
+ const panel=document.createElement('details');panel.className='panel cloud-panel';panel.innerHTML='<summary>Ask Rahyar</summary><p>Ask about the stops, weather or map settings for your trip.</p><form id="ask-form"><label>Ask about your trip <input id="ask-input" maxlength="500" placeholder="Where is the next weigh station?" required></label><button type="submit" class="secondary">Ask</button><button type="button" class="secondary" id="ask-talk">Push to talk</button></form><p id="ask-answer" role="status"></p><button type="button" class="secondary" id="ask-action" hidden>Confirm map change</button><p id="ask-source" class="small"></p>';$('cloud-panel').after(panel);
  function context(){
   const describe=stop=>stop?stop.name+' · '+fa(roadDistance(stop.at-progress))+' '+distanceUnit()+' ahead':null;
   const flyingJ=roadFacilities.find(f=>f.at>=progress&&facilityVisible(f)&&fuelBrandKey(f)==='flying-j');
@@ -13,14 +13,15 @@
  }
  let action=null;
  $('ask-form').onsubmit=async event=>{
-  event.preventDefault();const client=window.RahyarCloud?.client();if(!client){$('ask-answer').textContent='Account service unavailable.';return;}
-  const {data}=await client.auth.getSession();if(!data.session){$('ask-answer').textContent='Sign in before using the data assistant.';return;}
-  $('ask-answer').textContent='Checking loaded trip data…';$('ask-action').hidden=true;
+  event.preventDefault();$('ask-action').hidden=true;action=null;
+  $('ask-source').textContent='';
   try{
-   const response=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({question:$('ask-input').value,context:context()})});
-   const result=await response.json();if(!response.ok)throw Error(result.error);
-   $('ask-answer').textContent=result.text;$('ask-source').textContent='Source: '+result.source+' · Data lookup; no language model';action=result.action;$('ask-action').hidden=!action;
-  }catch(error){$('ask-answer').textContent=error.message||'Assistant unavailable.';}
+   if(typeof window.RahyarAnswerFromTrip!=='function')throw Error('Trip assistant is loading. Try again in a moment.');
+   const result=window.RahyarAnswerFromTrip($('ask-input').value,context());
+   $('ask-answer').textContent=result.text;
+   $('ask-source').textContent=result.source;action=result.action;$('ask-action').hidden=!action;
+  }catch(error){$('ask-answer').textContent=error.message||'Trip data is currently unavailable.';}
+
  };
  $('ask-action').onclick=()=>{if(action==='night'&&!navigationNight)$('map-night').click();if(action==='3d'&&!navigationPitch)$('map-dimension').click();$('ask-action').hidden=true;};
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
