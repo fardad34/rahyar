@@ -445,3 +445,20 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .night-map #nav-shell .nav-header .nav-header-tools #nav-radio img{
  filter:sepia(.95) saturate(3.7) hue-rotate(335deg) brightness(1.25) drop-shadow(0 2px 1px #68330d);
 }
+
+#nav-shell .nav-header-tools :is(#nav-more-controls,#nav-ask-rahyar) svg{
+ width:42px;height:42px;flex:none;filter:drop-shadow(0 1px 1px #5b2d20aa);
+}
+#nav-shell .nav-header-tools :is(#nav-more-controls,#nav-ask-rahyar) svg path{stroke-width:2.6}
+#nav-shell .nav-header-tools #nav-more-controls{align-self:flex-start;transform:translateY(-7px)}
+#nav-shell .nav-header-tools #nav-ask-rahyar .nav-ask-label{font-size:17px;font-weight:800}
+@media(max-width:600px){
+ #nav-shell .nav-header-tools #nav-ask-rahyar{display:inline-flex!important}
+ #nav-shell .nav-header-tools :is(#nav-more-controls,#nav-ask-rahyar) svg{width:32px;height:32px}
+}
+@media(max-width:480px){
+ #nav-shell .nav-header-tools:has(#media-repeat-track:not([hidden])) button.nav-icon{
+  width:30px!important;min-width:30px!important;max-width:30px!important;padding-inline:2px!important;
+ }
+ #nav-shell .nav-header-tools:has(#media-repeat-track:not([hidden])){gap:2px!important}
+}

@@ -69,7 +69,8 @@
   const coord=pointOnRoute(at),heading=bearingBetween(pointOnRoute(at-22),pointOnRoute(at+22));
   if(!coord||!Number.isFinite(heading))return coord;
   const right=(heading+side*90)*Math.PI/180;
-  return [coord[0]+Math.sin(right)*20/(111320*Math.max(.1,Math.cos(coord[1]*Math.PI/180))),coord[1]+Math.cos(right)*20/111320];
+  const shoulderOffset=32;
+  return [coord[0]+Math.sin(right)*shoulderOffset/(111320*Math.max(.1,Math.cos(coord[1]*Math.PI/180))),coord[1]+Math.cos(right)*shoulderOffset/111320];
  }
  function nearbyCityEntry(){
   if(typeof cityTargets==='undefined'||!Array.isArray(cityTargets)||typeof activeCityBoundaries==='undefined'||!activeCityBoundaries.size)return null;
