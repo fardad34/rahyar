@@ -32,9 +32,14 @@ function junctionScene(type,side,lanes,turnAngle){
   <marker id="junction-arrow-tip" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="2.4" markerHeight="2.4" orient="auto-start-reverse"><path d="M0 0L12 6L0 12L3.5 6Z" fill="#f787ff"/></marker>
  </defs>
  <path fill="url(#junction-sky)" d="M0 0h360v360H0z"/>
+ <path fill="#abc0a6" d="M0 115V92L30 79l25 21 24-23 32 20 22-10 38 24 61-14 38-22 24 16 31-14 35 23v15z"/>
  <path fill="#69805d" d="M0 112L27 96 42 100 63 81 92 96 115 88 150 106 162 102 176 109 201 101 228 95 262 105 293 81 324 97 360 90V360H0z"/>
  <path fill="url(#junction-land)" d="M0 117Q73 100 157 116H205Q298 99 360 116V360H0z"/>
  <path fill="url(#junction-pavement)" stroke="#e7e6dc" stroke-width="2" d="${road}"/>
+ <path d="M-53 360L157 116M412 360L203 116" fill="none" stroke="#eeca76" stroke-width="3" opacity=".9"/>
+ <path d="M-32 252L108 134l28-12M404 246L246 136l-27-14" fill="none" stroke="#c5d0cf" stroke-width="3"/>
+ <path d="M26 204v19m42-49v13m31-32v10m228 39v19m-43-50v14m-31-33v10" stroke="#7b8a90" stroke-width="4"/>
+ <path d="M10 120h53m-48 0V80m41 40V80m-41 4h41" stroke="#4e655c" stroke-width="2" opacity=".75"/>
  <g transform="${flip}">
   ${hasBranch?`<path fill="url(#junction-pavement)" stroke="#e7e6dc" stroke-width="2" d="${branch}"/><path fill="none" stroke="#cfd3cc" stroke-width="4" d="${branchLine}"/>`:''}
   <path fill="none" stroke="#928d7d" stroke-width="2" d="M-18 210L85 145 149 117"/>
@@ -61,23 +66,30 @@ function createJunctionPreview(turn){
  card.append(sign,picture,caption);turn.append(card);
  let signature='';
  function update(next,tripSheet){
-  const type=next?.speech?.type;
-  if(!next||next.at-progress<0||next.at-progress>650||!['off ramp','on ramp','merge','fork'].includes(type)){card.hidden=true;return;}
+  const speech=next?.speech||{};
+  let type=speech.type;
+  if(!['off ramp','on ramp','merge','fork'].includes(type)){
+   const instruction=next?.instruction||'';
+   type=speech.exit||/\btake (?:the )?exit\b/i.test(instruction)?'off ramp':
+    /\bmerge\b/i.test(instruction)?'merge':/\b(?:entrance|on)[ -]ramp\b/i.test(instruction)?'on ramp':null;
+  }
+  if(!next||next.at-progress<0||next.at-progress>1000||!type){card.hidden=true;return;}
   const gap=Math.floor(tripSheet.getBoundingClientRect().top-turn.getBoundingClientRect().bottom)-18;
-  if(gap<120){card.hidden=true;return;}
-  const height=Math.min(432,gap);
+  const crowded=gap<150;
+  card.classList.toggle('junction-inset',crowded);
+  const height=crowded?180:Math.min(400,gap);
   card.style.setProperty('--junction-height',height+'px');
-  card.style.setProperty('--junction-width',Math.floor(Math.min(tripSheet.getBoundingClientRect().width,height*.76))+'px');
-  action.textContent=next.speech.exit?'EXIT '+next.speech.exit:({'off ramp':'Exit','on ramp':'Entrance ramp',merge:'Merge',fork:'Fork'})[type];
-  destination.textContent=next.destinations||next.speech.road||'';
-  const direction=next.direction||next.speech.modifier||'';
+  card.style.setProperty('--junction-width',Math.floor(Math.min(Math.max(154,tripSheet.getBoundingClientRect().width),height*.9))+'px');
+  action.textContent=speech.exit?'EXIT '+speech.exit:({'off ramp':'Exit','on ramp':'Entrance ramp',merge:'Merge',fork:'Fork'})[type];
+  destination.textContent=next.destinations||speech.road||'';
+  const direction=next.direction||speech.modifier||'';
   const before=bearingBetween(pointOnRoute(next.at-70),pointOnRoute(next.at-15));
   const after=bearingBetween(pointOnRoute(next.at+20),pointOnRoute(next.at+90));
   const change=Number.isFinite(before)&&Number.isFinite(after)?((after-before+540)%360)-180:NaN;
   const side=direction.includes('left')?'left':direction.includes('right')?'right':Math.abs(change)>=10?(change<0?'left':'right'):null;
   const lanes=mappedLanesForManeuver(next);
   const turnAngle=Number.isFinite(change)?Math.abs(change):20;
-  const key=JSON.stringify([type,side,lanes?.length,turnAngle]);
+  const key=JSON.stringify([type,side,lanes,turnAngle]);
   if(key!==signature){signature=key;picture.innerHTML=junctionScene(side?type:'straight',side,lanes,turnAngle);}
   caption.textContent=lanes?'Illustrated guidance':'Illustrated guidance · lane data unavailable';
   card.hidden=false;

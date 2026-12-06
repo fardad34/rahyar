@@ -63,6 +63,7 @@
   function menuItem(name,label,action){const b=node('button','nav-menu-item',icon(name)+'<span>'+label+'</span>');b.type='button';b.onclick=event=>{event.stopPropagation();menuDialog.close();action();};menu.append(b);return b;}
   const cloudDialog=featureDialog('nav-cloud-dialog','Account',$('cloud-panel'));const cloudOpen=()=>{cloudDialog.showModal();$('cloud-panel').open=true;};$('open-account').onclick=cloudOpen;
   const askDialog=featureDialog('nav-ask-dialog','Ask Rahyar',$('ask-form').closest('details'));
+  askDialog.addEventListener('close',()=>window.RahyarStopMicrophone?.());
   const offlineDialog=featureDialog('nav-offline-dialog','Offline preparation',$('prepare-offline').closest('details'));
   const mediaDialog=featureDialog('nav-media-dialog','Radio & media',$('dashboard-media'));const mediaOpen=()=>{mediaDialog.showModal();$('dashboard-media').open=true;};const mediaSettings=featureDialog('nav-media-settings','Media settings',$('road-media'));
   const askOpen=()=>{askDialog.showModal();askDialog.querySelector('details').open=true;};
@@ -156,6 +157,21 @@
   shell.addEventListener('pointerdown',event=>{if(credits.open&&!credits.contains(event.target))credits.open=false;});
   credits.addEventListener('keydown',event=>{if(event.key==='Escape'&&credits.open){event.stopPropagation();credits.open=false;creditSummary.focus();}});
   window.addEventListener('pageshow',()=>{credits.open=false;});
+  // A backdrop tap dismisses the top dialog without activating the map.
+  let outsideDialog=null;
+  const isOutside=(dialog,event)=>{
+   const rect=dialog.getBoundingClientRect();
+   return event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom;
+  };
+  document.addEventListener('pointerdown',event=>{
+   const dialog=event.target;
+   outsideDialog=dialog instanceof HTMLDialogElement&&dialog.open&&isOutside(dialog,event)?dialog:null;
+  },true);
+  document.addEventListener('click',event=>{
+   const dialog=outsideDialog;outsideDialog=null;
+   if(!dialog?.open||event.target!==dialog||!isOutside(dialog,event))return;
+   event.preventDefault();event.stopImmediatePropagation();dialog.close();
+  },true);
   const clock=node('button','nav-map-clock');
   clock.type='button';clock.id='nav-map-clock';
   let clockStyle=0;
@@ -253,7 +269,7 @@
    const selected=$('route-vehicle').value;
    if(vehicle.dataset.vehicle!==selected){
     vehicle.dataset.vehicle=selected;
-    vehicle.innerHTML='<img class="vehicle-graphic" src="navigation-icons/'+(selected==='truck'?'truck':'car')+'-side-3d.svg" alt=""><span>'+(selected==='truck'?'Truck':'Car')+'</span>';
+    vehicle.innerHTML='<img class="vehicle-graphic" src="navigation-icons/'+(selected==='truck'?'truck':'car')+'-side-3d.svg" alt="">';
    }
    dimension.setAttribute('aria-pressed',String(navigationPitch));dimension.innerHTML='<span class="nav-dimension-label">'+(navigationPitch?'3D':'2D')+'</span>';
    if(vehicleDialog.open)vehicleStatus.textContent=vehiclePicker.disabled?'Pause the trip to change the vehicle.':'';

@@ -284,7 +284,7 @@
   if(cloud.user?.id===user.id)button.hidden=data!==true;
  }
  window.RahyarSharedPlaces={reload,onRoute,reportedTruckStops:()=>[...rows,...guestStops].filter(row=>row.name===passByName).map(row=>({coord:[row.longitude,row.latitude],direction:row.direction})),nearbyFuel:()=>rows.filter(row=>row.kind==='fuel').map(row=>({name:row.name,coord:[row.longitude,row.latitude]}))};
- const contribute=element('button','Report missing fuel or truck rest area');contribute.type='button';contribute.className='secondary';contribute.onclick=reportPlace;
+ const contribute=element('button','Fuel / truck rest area');contribute.type='button';contribute.className='secondary';contribute.onclick=reportPlace;
  const choices=element('div');choices.className='truck-stop-report-options';
  choices.setAttribute('role','group');choices.setAttribute('aria-label','Truck stop direction');
  const reportButtons=$('report-dialog').querySelector('.report-buttons');
@@ -297,7 +297,10 @@
  }
  const title=element('strong','Report a truck stop');
  title.className='truck-stop-report-title';
- reportButtons.append(title,choices,contribute);
+ const secondaryChoices=element('div');secondaryChoices.className='truck-stop-report-options report-other-options';
+ for(const [category,label] of [['construction','Construction'],['closed','Road closed']]){const control=reportButtons.querySelector('[data-report="'+category+'"]');if(control){control.append(element('span',label));secondaryChoices.append(control);}}
+ secondaryChoices.prepend(contribute);
+ reportButtons.append(title,choices,secondaryChoices);
  const sync=element('button','Share truck stops saved on this device');sync.type='button';sync.className='secondary';
  sync.onclick=async()=>{
   const status=$('cloud-status');

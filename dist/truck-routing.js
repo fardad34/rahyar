@@ -159,7 +159,7 @@ async function segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternat
     const routes=await fetchVehicleRoutes(pair,alternatives,timeout,hav(pair[0],points[0])<10?heading:null,{canadaOnly,segmenting:true,reserveExtra});
     return canadaOnly?routes.filter(r=>!routeEntersUnitedStates(r)):routes;
   },{canadaOnly,maxRequests:47,alternativeCount:alternatives,onProgress:count=>{if(typeof message==='function'&&(typeof routeBusy==='undefined'||routeBusy!=='detour-repair'))message('Calculating '+vehicleLabel(activeRouteVehicle)+' route · section '+count+'…');}});
-  const {alternativeRoutes=[],...primary}=route;const provider=typeof window!=='undefined'&&window.RahyarRoutingSettings?.getProvider?.()==='tomtom'?'tomtom':null;return [primary,...alternativeRoutes].slice(0,3).map(r=>provider?{...r,provider}:r);
+  const {alternativeRoutes=[],...primary}=route;const provider=typeof window!=='undefined'&&window.RahyarRoutingSettings?.getProvider?.()==='tomtom'?'tomtom':null;return [primary,...alternativeRoutes].slice(0,6).map(r=>provider?{...r,provider}:r);
 }
 async function vehicleRoutingRequest(request,timeout,purpose=''){
   const settings=typeof window!=='undefined'?window.RahyarRoutingSettings:null;
@@ -217,7 +217,7 @@ async function fetchVehicleRoutes(points, alternatives, timeout, heading, {canad
   const valid=(result.routes || []).filter(route =>
     Number.isFinite(route.distance) && Number.isFinite(route.duration) &&
     route.geometry?.coordinates?.length >= 2 && route.legs?.some(leg => leg.steps?.length)
-  ).slice(0, 3);
+  ).slice(0, 6);
   if(typeof window!=='undefined'&&result.provider!=='tomtom'&&points.length===2&&alternatives>0&&valid.length&&valid.length<3&&(!segmenting||valid.length===1||localWindow))return diversifyVehicleRoutes(request,valid,r=>vehicleRoutingRequest(r,Math.min(timeout??10000,10000),requestPurpose),reserveExtra,canadaOnly);
   return valid;
 }

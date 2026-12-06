@@ -399,3 +399,31 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .profile-avatar img{width:100%;height:100%;object-fit:cover}
 .profile-email,.profile-role{font-size:13px;color:var(--nav-muted)}
 #cloud-signout:not([hidden]){min-height:44px;color:#ffbcaa;border-color:#a45846}
+
+#nav-shell{--posted-speed-diameter:76px}
+.nav-posted-sign{display:grid;justify-items:center;align-content:start;pointer-events:none;isolation:isolate}
+.nav-posted-sign::after{content:'';display:block;width:7px;height:28px;background:linear-gradient(90deg,#4c575b,#c5ced0 55%,#64747a);border-radius:0 0 2px 2px;box-shadow:1px 2px 3px #1126}
+.nav-road-speed-post span{display:grid;place-items:center;width:var(--posted-speed-diameter,76px);height:var(--posted-speed-diameter,76px);background:#fff;color:#121417;border:7px solid #e1393d;border-radius:50%;font:900 32px/1 system-ui;box-shadow:0 2px 5px #0006}
+.nav-city-post span{background:#075f46;color:white;border:2px solid #f5fbf8;border-radius:5px;padding:7px 12px;max-width:150px;text-align:center;font:800 16px/1.12 system-ui;box-shadow:0 2px 5px #0007}
+.seelane-figure-marker:has(.nav-posted-sign){display:flex;justify-content:center;align-items:flex-end}
+@media(max-width:600px){.nav-road-speed-post span{width:58px;height:58px;font-size:25px;border-width:6px}}
+#nav-shell .nav-header #nav-vehicle{min-width:47px;width:47px;padding:4px}
+#nav-shell .nav-header #nav-vehicle .vehicle-graphic{width:42px;height:32px;filter:none!important}
+#nav-shell .nav-header-tools :is(#nav-more-controls,#nav-ask-rahyar) svg{width:34px;height:34px;flex:none}
+#nav-shell .nav-header-tools #nav-more-controls{transform:translateY(-6px)}
+#nav-shell .nav-right-controls #report-open svg path{stroke:#b91e20;fill:#ffd84f}
+#nav-shell .nav-right-controls #report-open svg path:not(:first-child){fill:none;stroke:#b91e20}
+#report-dialog .report-buttons{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#report-dialog .report-other-options button{white-space:normal;overflow-wrap:anywhere;text-align:center;line-height:1.15}
+#nav-shell .nav-map-clock{font-size:clamp(19px,calc(2.1vw + 2px),27px);font-weight:750;letter-spacing:.025em}
+#nav-shell .nav-map-clock[data-style="1"]{border:1px solid #64776f;background:#e6eee3eb;color:#233c30;border-radius:5px;font-family:monospace;text-shadow:none}
+.night-map #nav-shell .nav-map-clock[data-style="1"]{background:#1c3029;color:#c8eed2}
+.seelane-junction-preview.junction-inset{z-index:11;top:calc(100% + 8px);border-color:#e1f2ed}
+@media(min-width:800px){.seelane-junction-preview.junction-inset{left:calc(100% + 12px)}}
+@media(max-width:480px){#nav-shell .nav-header-tools :is(#nav-more-controls,#nav-ask-rahyar) svg{width:27px;height:27px}}
+
+.navigation-redesign #report-dialog .report-buttons{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.navigation-redesign #report-dialog .truck-stop-report-options button{
+ width:100%;min-width:0;height:auto;min-height:68px;padding:6px;border-radius:12px;
+}
+.navigation-redesign #report-dialog .report-other-options button{align-content:center;line-height:1.15}

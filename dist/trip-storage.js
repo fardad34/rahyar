@@ -44,7 +44,7 @@
  };
  window.rahyarPersistTrip=async(route,via)=>{
   previewAttempted=true;
-  const value={version:1,route,tollPreference:typeof activeRouteTollPreference==='boolean'&&activeRouteTollPreference,alternatives:routeChoices.slice(0,3),selectedChoice:Number($('route-choice').value)||0,maneuvers:routeManeuvers,via,viaValue:$('route-via').value,destination:dest,vehicle:activeRouteVehicle,profile:activeTruckProfile,origin:route.geometry.coordinates[0],savedAt:Date.now(),progress,departure:tripDeparture,cities:cityTargets.map(c=>({...c}))};
+  const value={version:1,route,tollPreference:typeof activeRouteTollPreference==='boolean'&&activeRouteTollPreference,alternatives:routeChoices.slice(0,6),selectedChoice:Number($('route-choice').value)||0,maneuvers:routeManeuvers,via,viaValue:$('route-via').value,destination:dest,vehicle:activeRouteVehicle,profile:activeTruckProfile,origin:route.geometry.coordinates[0],savedAt:Date.now(),progress,departure:tripDeparture,cities:cityTargets.map(c=>({...c}))};
   snapshot=value;mirror(value);try{await transaction('readwrite',s=>s.put(value,'last'));render();}catch(error){$('offline-status').textContent=error.message;}
  };
  $('review-saved-route').onclick=()=>{

@@ -65,12 +65,40 @@
   if(kind==='arrival')node.querySelector('svg').insertAdjacentHTML('beforeend','<path d="M20 16l-2-9 8 4 8-7 8 7 8-4-3 9z" fill="#f6c65b" stroke="#563624"/><path d="M20 21q-8 13 0 21M47 21q8 13 0 21" fill="none" stroke="#5d3124" stroke-width="4"/><path d="M25 47l-9 16h36L43 47" fill="#9a65d4"/>');
   return node;
  }
+ function roadsidePoint(at){
+  const coord=pointOnRoute(at),heading=bearingBetween(pointOnRoute(at-22),pointOnRoute(at+22));
+  if(!coord||!Number.isFinite(heading))return coord;
+  const right=(heading+90)*Math.PI/180;
+  return [coord[0]+Math.sin(right)*20/(111320*Math.max(.1,Math.cos(coord[1]*Math.PI/180))),coord[1]+Math.cos(right)*20/111320];
+ }
+ function nearbyCityEntry(){
+  if(typeof cityTargets==='undefined'||!Array.isArray(cityTargets)||typeof activeCityBoundaries==='undefined'||!activeCityBoundaries.size)return null;
+  const start=Math.max(0,progress),end=Math.min(routeLength,progress+1000);
+  for(const city of cityTargets){
+   if(!city.coord||hav(lastPos,city.coord)>24000)continue;
+   for(const area of activeCityBoundaries.get(searchKey(city.en||city.name))||[]){
+    if(!cityBoundaryContains(area.rings,city.coord)||cityBoundaryContains(area.rings,pointOnRoute(start)))continue;
+    let previous=start;
+    for(let at=Math.min(start+75,end);at>previous;at=Math.min(at+75,end)){
+     if(cityBoundaryContains(area.rings,pointOnRoute(at))){
+      let lo=previous,hi=at;
+      while(hi-lo>3){const mid=(lo+hi)/2;if(cityBoundaryContains(area.rings,pointOnRoute(mid)))hi=mid;else lo=mid;}
+      return {at:Math.ceil(hi/10)*10,name:city.en||city.name};
+     }
+     previous=at;
+    }
+   }
+  }
+  return null;
+ }
  function place(coord,kind,label){
-  const node=kind==='speed'?document.createElement('div'):graphic(kind,label);
-  if(kind==='speed'){
-   node.className='nav-road-speed-marker';
-   node.setAttribute('role','img');node.setAttribute('aria-label','Upcoming speed limit '+label+' '+speedUnit());
-   node.textContent=label;
+  const sign=kind==='speed'||kind==='city';
+  const node=sign?document.createElement('div'):graphic(kind,label);
+  if(sign){
+   node.style.setProperty('--posted-speed-diameter',($('nav-shell')?.querySelector('.nav-current-speed')?.getBoundingClientRect().width||76)+'px');
+   node.className='nav-posted-sign '+(kind==='speed'?'nav-road-speed-post':'nav-city-post');
+   node.setAttribute('role','img');node.setAttribute('aria-label',kind==='speed'?'Upcoming speed limit '+label+' '+speedUnit():'Entering '+label);
+   const face=document.createElement('span');face.textContent=label;node.append(face);
   }
   return navigationReady&&!watchlistPlace
    ?new maplibregl.Marker({element:node,anchor:'bottom'}).setLngLat(coord).addTo(navigationMap)
@@ -81,15 +109,18 @@
   updateBrands(live);
   const visible=new Set();
   function show(coord,kind,label){
+   if(!coord)return;
    const id=[session,routeRevision,kind,...coord,navigationReady&&!watchlistPlace].join(':');
    visible.add(id);
    if(!figures.has(id))figures.set(id,place(coord,kind,label));
   }
   if(live){
    const speed=typeof speedContext==='function'?speedContext():null;
-   if(Number.isFinite(lastAccuracyMeters)&&lastAccuracyMeters<=35&&speed?.next&&speed.distance>0&&speed.distance<=500){
-    show(pointOnRoute(speed.next.start),'speed',limitDisplay(speed.next.limit));
+   if(Number.isFinite(lastAccuracyMeters)&&lastAccuracyMeters<=35&&speed?.next&&speed.distance>0&&speed.distance<=1000){
+    show(roadsidePoint(speed.next.start),'speed',limitDisplay(speed.next.limit));
    }
+   const entering=nearbyCityEntry();
+   if(entering)show(roadsidePoint(entering.at),'city',entering.name);
    for(const facility of roadFacilities){
     if(!facility.coord||facility.at<progress||facility.at-progress>1000||facility.off>180)continue;
     const kind=isGovernmentFacility(facility)?'inspection':facility.kind;

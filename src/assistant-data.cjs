@@ -3,6 +3,9 @@
 function answer(question,context={}) {
  const q=String(question||'').toLowerCase();
  if(/legal|legality|restriction|مجاز|محدودیت|légal|legalidad|zulässig/.test(q))return {text:'I cannot verify road legality for your truck from the available data. Routing uses your dimensions, but mapped restrictions may be incomplete. Follow posted signs and official restrictions.',source:'limitation'};
+ if(/alternative|another route|different route|reroute|مسیر.{0,15}(جایگزین|دیگ|دیگر|جدید)|راه دیگ/i.test(q)){
+  return {text:/[\u0600-\u06ff]/.test(q)?'مسیرهای جایگزین را روی نقشه جست‌وجو کنم؟':'Look for alternative routes on the map?',action:'alternatives',source:'map control'};
+ }
  if(/night|شب|nuit|noche|nacht|रात/.test(q))return {text:'Switch to night map?',action:'night',source:'map control'};
  if(/\b3d\b|سه.?بعدی/.test(q))return {text:'Enable 3D perspective?',action:'3d',source:'map control'};
  if(/destination|مقصد/.test(q)&&/change|switch|set|تغییر/.test(q))return {text:'Destination changes require your confirmation in the trip planner. I have not changed your destination or route.',source:'confirmation required'};

@@ -23,12 +23,12 @@ function buildRequest(request,key){
 function maneuver(instruction){
  const m=instruction.maneuver||'',modifier=m.includes('LEFT')?'left':m.includes('RIGHT')?'right':m.includes('UTURN')?'uturn':'straight';
  let type='continue';
- if(m==='DEPART')type='depart';else if(m.startsWith('ARRIVE'))type='arrive';else if(m.startsWith('ROUNDABOUT'))type='roundabout';else if(m.startsWith('MOTORWAY_EXIT')||m==='TAKE_EXIT')type='off ramp';else if(m.startsWith('ENTER_')||m==='ENTRANCE_RAMP')type='on ramp';else if(m.startsWith('KEEP'))type='fork';else if(m.includes('TURN')||m.includes('BEAR')||m.startsWith('SHARP'))type='turn';
+ if(m==='DEPART')type='depart';else if(m.startsWith('ARRIVE'))type='arrive';else if(m.startsWith('ROUNDABOUT'))type='roundabout';else if(m.startsWith('MOTORWAY_EXIT')||m==='TAKE_EXIT')type='off ramp';else if(m.startsWith('ENTER_')||m==='ENTRANCE_RAMP')type='on ramp';else if(m.includes('MERGE'))type='merge';else if(m.startsWith('KEEP'))type='fork';else if(m.includes('TURN')||m.includes('BEAR')||m.startsWith('SHARP'))type='turn';
  return {type,modifier:m.startsWith('BEAR')?'slight '+modifier:m.startsWith('SHARP')?'sharp '+modifier:modifier,location:[instruction.point.longitude,instruction.point.latitude],...(instruction.roundaboutExitNumber?{exit:instruction.roundaboutExitNumber}:{})};
 }
 function convert(data){
  if(!Array.isArray(data.routes)||!data.routes.length)throw failure('TomTom returned no route for this vehicle.',400);
- return {code:'Ok',provider:'tomtom',routes:data.routes.slice(0,3).map(route=>{
+ return {code:'Ok',provider:'tomtom',routes:data.routes.slice(0,6).map(route=>{
   const distance=route.summary?.lengthInMeters,duration=route.summary?.travelTimeInSeconds;
   if(!Number.isFinite(distance)||!Number.isFinite(duration)||!route.legs?.length)throw failure('TomTom route response is incomplete.',502);
   const coordinates=[];for(const leg of route.legs)for(const p of leg.points||[]){if(!Number.isFinite(p.longitude)||!Number.isFinite(p.latitude))throw failure('Invalid route geometry.',502);coordinates.push([p.longitude,p.latitude]);}

@@ -296,7 +296,24 @@ function initNavigationMap(){
   if(!window.maplibregl){button.disabled=true;$('map-render-status').textContent='2D fallback · 3D map library unavailable';return}
   const host=document.createElement('div');host.id='navigation-map';host.setAttribute('aria-label','3D route map');$('map').after(host);
   try{
-    navigationMap=new maplibregl.Map({container:host,transformRequest:(url)=>typeof trafficTransformRequest==='function'?trafficTransformRequest(url):{url},style:navigationStyle(),center:[-100,50],zoom:4,pitch:navigationPitch?60:0,maxPitch:70,attributionControl:{compact:true,customAttribution:'Road markers © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'},antialias:false});
+    navigationMap=new maplibregl.Map({container:host,transformRequest:(url)=>typeof trafficTransformRequest==='function'?trafficTransformRequest(url):{url},style:navigationStyle(),center:[-100,50],zoom:4,pitch:navigationPitch?60:0,maxPitch:70,touchPitch:false,attributionControl:{compact:true,customAttribution:'Road markers © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'},antialias:false});
+    const canvas=navigationMap.getCanvasContainer();
+    let blockMultiTouch=false;
+    const preventMultiTouch=event=>{
+      if(event.touches.length>=3)blockMultiTouch=true;
+      if(!blockMultiTouch)return;
+      event.stopImmediatePropagation();
+      if(event.cancelable)event.preventDefault();
+      if(event.type==='touchstart'&&event.touches.length===3){
+        navigationMap.touchZoomRotate.disable();navigationMap.dragPan.disable();
+      }
+    };
+    for(const type of ['touchstart','touchmove'])canvas.addEventListener(type,preventMultiTouch,{capture:true,passive:false});
+    for(const type of ['touchend','touchcancel'])canvas.addEventListener(type,event=>{
+      if(!blockMultiTouch)return;
+      event.stopImmediatePropagation();
+      if(event.touches.length===0){blockMultiTouch=false;navigationMap.touchZoomRotate.enable();navigationMap.dragPan.enable();}
+    },true);
     button.textContent=navigationPitch?'3D':'2D';button.setAttribute('aria-pressed',String(navigationPitch));
     for(const host of [navigationMap.getCanvas(),$('map')]){
       host.addEventListener('pointerdown',()=>{if(watchlistMapPin)clearTimeout(recenterTimer);});
@@ -304,6 +321,7 @@ function initNavigationMap(){
     }
     navigationMap.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-left');
     navigationMap.on('sourcedata',completeNavigationBasemap);
+    navigationMap.on('moveend',()=>{if(mainMapBrowsing&&navigationFailed&&!navigationContextLost&&navigator.onLine&&Date.now()-lastStyleRetry>60000)retryNavigationStyle();});
     navigationMap.on('style.load',()=>{
       const firstStyle=!host.classList.contains('ready');
       navigationReady=false;navigationFailed=false;navigationRouteRevision='';host.hidden=false;button.disabled=false;host.classList.remove('ready');host.style.visibility='hidden';host.style.pointerEvents='none';$('map').hidden=false;navigationBasemapSources=navigationBaseSourceIds(navigationMap.getStyle(),navigationSatellite);$('map-render-status').textContent='Loading map tiles · 2D streets available';

@@ -19,18 +19,75 @@
    if(typeof window.RahyarAnswerFromTrip!=='function')throw Error('Trip assistant is loading. Try again in a moment.');
    const result=window.RahyarAnswerFromTrip($('ask-input').value,context());
    $('ask-answer').textContent=result.text;
-   $('ask-source').textContent=result.source;action=result.action;$('ask-action').hidden=!action;
+   $('ask-source').textContent=result.source;action=result.action;$('ask-action').textContent=action==='alternatives'?'Find alternative routes':'Confirm map change';$('ask-action').hidden=!action;
   }catch(error){$('ask-answer').textContent=error.message||'Trip data is currently unavailable.';}
 
  };
- $('ask-action').onclick=()=>{if(action==='night'&&!navigationNight)$('map-night').click();if(action==='3d'&&!navigationPitch)$('map-dimension').click();$('ask-action').hidden=true;};
+ $('ask-action').onclick=async()=>{
+  $('ask-action').hidden=true;
+  if(action==='night'&&!navigationNight)$('map-night').click();
+  if(action==='3d'&&!navigationPitch)$('map-dimension').click();
+  if(action!=='alternatives')return;
+  if(watch===null||isDemo||!navigator.onLine||!lastPos||!activeNavigationRoute){
+   $('ask-answer').textContent='Start a live trip and connect to the internet to look for alternatives.';return;
+  }
+  $('ask-answer').textContent='Checking alternative routes…';
+  try{
+   const search=window.RahyarLocalCorridors;
+   if(!search)throw Error('Alternative routing is not ready.');
+   await search.discover({force:true,manual:true});
+   const result=search.diagnostics;
+   if(result.state==='ready'&&result.totalOptions>1){
+    $('ask-form').closest('dialog')?.close();window.RahyarRouteOptions?.fit({nearby:true});
+   }else $('ask-answer').textContent='No new alternative is available now. Your current route is retained.';
+  }catch{$('ask-answer').textContent='Could not check alternatives. Your current route is retained.';}
+ };
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!Speech){$('ask-talk').disabled=true;$('ask-talk').title='Speech recognition is not available in this browser. Use text input.';}
- else $('ask-talk').onclick=()=>{
-  const recognition=new Speech();recognition.lang=spokenDirections[alertLanguage]?.locale||'en-CA';recognition.continuous=false;recognition.interimResults=false;
-  recognition.onresult=event=>{$('ask-input').value=event.results[0][0].transcript;$('ask-answer').textContent='Transcribed. Tap Ask to submit.';};
-  recognition.onerror=()=>{$('ask-answer').textContent='Voice input unavailable or permission denied. Use text instead.';};
-  recognition.onend=()=>{$('ask-talk').disabled=false;};
-  try{recognition.start();$('ask-talk').disabled=true;$('ask-answer').textContent='Listening… Browser speech services may process your audio.';}catch{$('ask-answer').textContent='Could not start voice input.';}
+ const talk=$('ask-talk'),languages=document.createElement('select');
+ languages.setAttribute('aria-label','Voice input language');
+ languages.append(new Option('فارسی','fa-IR'),new Option('English','en-CA'));
+ talk.before(languages);
+ let recognition=null,timeout=null,finalText='';
+ function finish(){
+  clearTimeout(timeout);recognition=null;
+  talk.textContent='Start microphone';talk.setAttribute('aria-pressed','false');
+ }
+ function cancel(){
+  const active=recognition;finish();
+  if(active)try{active.abort();}catch{}
+ }
+ window.RahyarStopMicrophone=cancel;
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
+ talk.textContent='Start microphone';
+ if(!Speech){talk.disabled=true;$('ask-answer').textContent='Voice input is unavailable in this browser. You can type in Persian or English.';}
+ else talk.onclick=()=>{
+  if(recognition){try{recognition.stop();}catch{cancel();}return;}
+  const session=new Speech();recognition=session;finalText='';
+  session.lang=languages.value;session.continuous=false;session.interimResults=true;
+  session.onresult=event=>{
+   if(recognition!==session)return;
+   let interim='';
+   for(let i=event.resultIndex;i<event.results.length;i++){
+    const phrase=event.results[i][0].transcript;
+    if(event.results[i].isFinal)finalText+=' '+phrase;
+    else interim+=' '+phrase;
+   }
+   $('ask-input').value=(finalText+interim).trim();
+  };
+  session.onerror=event=>{
+   if(recognition!==session)return;
+   finish();$('ask-answer').textContent=event.error==='no-speech'?'No speech detected. Try again or type your question.':'Voice input unavailable. Check microphone permission or type instead.';
+  };
+  session.onend=()=>{
+   if(recognition!==session)return;
+   finish();
+   if(finalText.trim())$('ask-form').requestSubmit();
+   else $('ask-answer').textContent='No speech detected. Try again or type your question.';
+  };
+  try{
+   session.start();talk.textContent='Stop microphone';talk.setAttribute('aria-pressed','true');
+   $('ask-answer').textContent='Listening…';
+   timeout=setTimeout(()=>{cancel();$('ask-answer').textContent='Microphone timed out. Try again or type your question.';},20000);
+  }catch{cancel();$('ask-answer').textContent='Could not start voice input.';}
  };
 })();
