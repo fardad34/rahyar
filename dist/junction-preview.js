@@ -53,6 +53,17 @@ function junctionScene(type,side,lanes,turnAngle){
  </svg>`;
 }
 
+function junctionManeuverType(next){
+ const speech=next?.speech||{};
+ let type=speech.type;
+  if(!['off ramp','on ramp','merge','fork'].includes(type)){
+   const instruction=next?.instruction||'';
+   type=speech.exit||/\btake (?:the )?exit\b/i.test(instruction)?'off ramp':
+    /\bmerge\b/i.test(instruction)?'merge':/\b(?:entrance|on)[ -]ramp\b/i.test(instruction)?'on ramp':null;
+  }
+ return type;
+}
+
 function createJunctionPreview(turn){
  const card=document.createElement('section');
  card.className='seelane-junction-preview';card.hidden=true;
@@ -66,13 +77,7 @@ function createJunctionPreview(turn){
  card.append(sign,picture,caption);turn.append(card);
  let signature='';
  function update(next,tripSheet){
-  const speech=next?.speech||{};
-  let type=speech.type;
-  if(!['off ramp','on ramp','merge','fork'].includes(type)){
-   const instruction=next?.instruction||'';
-   type=speech.exit||/\btake (?:the )?exit\b/i.test(instruction)?'off ramp':
-    /\bmerge\b/i.test(instruction)?'merge':/\b(?:entrance|on)[ -]ramp\b/i.test(instruction)?'on ramp':null;
-  }
+  const speech=next?.speech||{},type=junctionManeuverType(next);
   if(!next||next.at-progress<0||next.at-progress>1000||!type){card.hidden=true;return;}
   const gap=Math.floor(tripSheet.getBoundingClientRect().top-turn.getBoundingClientRect().bottom)-18;
   const crowded=gap<150;

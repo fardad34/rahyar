@@ -65,10 +65,10 @@
   if(kind==='arrival')node.querySelector('svg').insertAdjacentHTML('beforeend','<path d="M20 16l-2-9 8 4 8-7 8 7 8-4-3 9z" fill="#f6c65b" stroke="#563624"/><path d="M20 21q-8 13 0 21M47 21q8 13 0 21" fill="none" stroke="#5d3124" stroke-width="4"/><path d="M25 47l-9 16h36L43 47" fill="#9a65d4"/>');
   return node;
  }
- function roadsidePoint(at){
+ function roadsidePoint(at,side=1){
   const coord=pointOnRoute(at),heading=bearingBetween(pointOnRoute(at-22),pointOnRoute(at+22));
   if(!coord||!Number.isFinite(heading))return coord;
-  const right=(heading+90)*Math.PI/180;
+  const right=(heading+side*90)*Math.PI/180;
   return [coord[0]+Math.sin(right)*20/(111320*Math.max(.1,Math.cos(coord[1]*Math.PI/180))),coord[1]+Math.cos(right)*20/111320];
  }
  function nearbyCityEntry(){
@@ -92,12 +92,12 @@
   return null;
  }
  function place(coord,kind,label){
-  const sign=kind==='speed'||kind==='city';
+  const sign=kind==='speed'||kind==='city'||kind==='exit';
   const node=sign?document.createElement('div'):graphic(kind,label);
   if(sign){
-   node.style.setProperty('--posted-speed-diameter',($('nav-shell')?.querySelector('.nav-current-speed')?.getBoundingClientRect().width||76)+'px');
-   node.className='nav-posted-sign '+(kind==='speed'?'nav-road-speed-post':'nav-city-post');
-   node.setAttribute('role','img');node.setAttribute('aria-label',kind==='speed'?'Upcoming speed limit '+label+' '+speedUnit():'Entering '+label);
+   if(kind==='speed')node.style.setProperty('--posted-speed-diameter',($('nav-shell')?.querySelector('.nav-current-speed')?.getBoundingClientRect().width||76)+'px');
+   node.className='nav-posted-sign '+(kind==='speed'?'nav-road-speed-post':kind==='exit'?'nav-city-post nav-exit-post':'nav-city-post');
+   node.setAttribute('role','img');node.setAttribute('aria-label',kind==='speed'?'Upcoming speed limit '+label+' '+speedUnit():kind==='exit'?label:'Entering '+label);
    const face=document.createElement('span');face.textContent=label;node.append(face);
   }
   return navigationReady&&!watchlistPlace
@@ -115,6 +115,14 @@
    if(!figures.has(id))figures.set(id,place(coord,kind,label));
   }
   if(live){
+   const exit=typeof junctionManeuverType==='function'&&typeof routeManeuvers!=='undefined'&&routeManeuvers.find(step=>
+    step.at>progress&&step.at-progress<=1000&&junctionManeuverType(step)==='off ramp');
+   if(exit){
+    const number=exit.speech?.exit,road=exit.destinations||exit.speech?.road;
+    const label=number?'EXIT '+number+(road?' · '+road:''):road||'Exit';
+    const direction=exit.direction||exit.speech?.modifier||'';
+    show(roadsidePoint(exit.at,direction.includes('left')?-1:1),'exit',label);
+   }
    const speed=typeof speedContext==='function'?speedContext():null;
    if(Number.isFinite(lastAccuracyMeters)&&lastAccuracyMeters<=35&&speed?.next&&speed.distance>0&&speed.distance<=1000){
     show(roadsidePoint(speed.next.start),'speed',limitDisplay(speed.next.limit));
