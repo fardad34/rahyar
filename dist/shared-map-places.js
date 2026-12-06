@@ -73,13 +73,23 @@
   for(const event of ['pointerup','pointercancel','pointerleave'])pin.addEventListener(event,cancel);
   pin.addEventListener('contextmenu',event=>event.preventDefault());
  }
+ function roadsidePinCoordinate(row){
+  const coord=[row.longitude,row.latitude];
+  if(!['forward','return'].includes(row.report_orientation))return coord;
+  const bearing={Northbound:0,Eastbound:90,Southbound:180,Westbound:270}[row.direction];
+  if(!Number.isFinite(bearing))return coord;
+  // The fix is on the traveled road. Offset the symbol toward the side of the recorded access.
+  const side=(bearing+90)*Math.PI/180,meters=24;
+  return [coord[0]+Math.sin(side)*meters/(111320*Math.max(.1,Math.cos(coord[1]*Math.PI/180))),coord[1]+Math.cos(side)*meters/111320];
+ }
  function draw(){
   markers.forEach(marker=>marker.remove());markers=[];
   if(!map)return;
   for(const row of [...rows,...guestStops]){
    const label=()=>{const node=element('span',row.name===passByName?(row.local?'Truck stop · On this device · Approximate location':'Truck stop · Driver report · Approximate location'):row.name+' · '+options.find(([id])=>id===row.kind)?.[1]);node.className='shared-place-pin';return node;};
-   const latLng=[row.latitude,row.longitude];
    const isReportedStop=row.name===passByName;
+   const coord=isReportedStop?roadsidePinCoordinate(row):[row.longitude,row.latitude];
+   const latLng=[coord[1],coord[0]];
    const leafletMarker=row.name===passByName
     ?L.marker(latLng,{icon:L.divIcon({className:'shared-truck-stop-pin',html:'<span class="truck-stop-pin-graphic">'+truckIcon(iconRotation(row))+'</span>',iconSize:[28,28]})})
     :L.circleMarker(latLng,{radius:6,color:'#63eeb4',fillOpacity:.85});
@@ -93,10 +103,10 @@
     const pin=element('button',isReportedStop?'':'◆');pin.type='button';
     pin.className=isReportedStop?'shared-truck-stop-pin':'shared-place-pin';pin.title=row.name;
     if(isReportedStop){pin.innerHTML=truckIcon(iconRotation(row));pin.setAttribute('aria-label',row.name+(row.direction?' · '+row.direction:''));}
-    pin.onclick=event=>{event.stopPropagation();new maplibregl.Popup().setLngLat([row.longitude,row.latitude]).setDOMContent(label()).addTo(navigationMap);};
+    pin.onclick=event=>{event.stopPropagation();new maplibregl.Popup().setLngLat(coord).setDOMContent(label()).addTo(navigationMap);};
     const anchor=isReportedStop?element('div'):pin;
     if(isReportedStop){anchor.className='truck-stop-pin-anchor';anchor.append(pin);attachRemove(pin,row);}
-    markers.push(new maplibregl.Marker({element:anchor}).setLngLat([row.longitude,row.latitude]).addTo(navigationMap));
+    markers.push(new maplibregl.Marker({element:anchor}).setLngLat(coord).addTo(navigationMap));
    }
   }
  }

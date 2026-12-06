@@ -6,7 +6,7 @@
  const brands=[
   ['petro.?pass','Petro‑Pass','petropass'],['\\bbvd\\b','BVD','bvd'],['flying.?j','Flying J','flyingj'],['\\bpilot\\b','Pilot'],
   ["love.s","Love’s"],['esso.*cardlock','Esso Cardlock'],
-  ['tim hortons','Tim Hortons','timhortons'],['mcdonald','McDonald’s','mcdonalds'],['starbucks','Starbucks','starbucks'],['walmart','Walmart','walmart'],['costco','Costco','costco']
+  ['tim hortons','Tim Hortons','timhortons'],['mcdonald','McDonald’s','mcdonalds'],['starbucks','Starbucks','starbucks'],['wal.?mart','Walmart','walmart'],['costco','Costco','costco']
  ].map(([pattern,label,icon])=>({pattern:new RegExp(pattern,'i'),label,icon}));
  function brandPinAt(place,brand){
   const node=document.createElement('div');node.className='nav-brand-pin';node.title=place.name;
@@ -31,7 +31,7 @@
    }
    for(const node of mappedBrandPlaces){
     if(node.tags.access==='private'||node.tags.access==='no')continue;
-    candidates.push({name:node.tags.name||node.tags.brand,brand:node.tags.brand,coord:[node.lon,node.lat]});
+    candidates.push({name:node.tags.name||node.tags.brand,brand:node.tags.brand||node.tags.operator,coord:[node.lon,node.lat]});
    }
   }
   const visible=new Set(),shown=[];
@@ -39,9 +39,10 @@
    const brand=brands.find(b=>b.pattern.test(place.brand||'')||b.pattern.test(place.name||''));
    if(!brand||!place.coord?.every(Number.isFinite))continue;
    const distance=hav(lastPos,place.coord);
-   if(distance>700)continue;
+   const retail=brands.indexOf(brand)>=6,range=retail?1000:500;
+   if(distance>range+250)continue;
    const point=onRoute?project(place.coord):null;
-   if(point?(point.off>350||point.along<progress||point.along-progress>500):distance>500)continue;
+   if(point?(point.off>(retail?500:350)||point.along<progress||point.along-progress>range):distance>range)continue;
    if(!point&&distance>40&&lastSpeedMps>=3&&Number.isFinite(gpsTravelHeading)){
     const bearing=bearingBetween(lastPos,place.coord);
     if(Number.isFinite(bearing)&&Math.abs(((bearing-gpsTravelHeading+540)%360)-180)>98)continue;
@@ -65,7 +66,12 @@
   return node;
  }
  function place(coord,kind,label){
-  const node=graphic(kind,label);
+  const node=kind==='speed'?document.createElement('div'):graphic(kind,label);
+  if(kind==='speed'){
+   node.className='nav-road-speed-marker';
+   node.setAttribute('role','img');node.setAttribute('aria-label','Upcoming speed limit '+label+' '+speedUnit());
+   node.textContent=label;
+  }
   return navigationReady&&!watchlistPlace
    ?new maplibregl.Marker({element:node,anchor:'bottom'}).setLngLat(coord).addTo(navigationMap)
    :L.marker([coord[1],coord[0]],{interactive:false,icon:L.divIcon({className:'seelane-figure-marker',html:node,iconSize:[138,156],iconAnchor:[69,156]})}).addTo(map);
@@ -80,6 +86,10 @@
    if(!figures.has(id))figures.set(id,place(coord,kind,label));
   }
   if(live){
+   const speed=typeof speedContext==='function'?speedContext():null;
+   if(Number.isFinite(lastAccuracyMeters)&&lastAccuracyMeters<=35&&speed?.next&&speed.distance>0&&speed.distance<=500){
+    show(pointOnRoute(speed.next.start),'speed',limitDisplay(speed.next.limit));
+   }
    for(const facility of roadFacilities){
     if(!facility.coord||facility.at<progress||facility.at-progress>1000||facility.off>180)continue;
     const kind=isGovernmentFacility(facility)?'inspection':facility.kind;

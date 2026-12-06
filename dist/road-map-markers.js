@@ -49,6 +49,23 @@ function showRoadMapMarkers(points) {
   }
 }
 
+const nearbyBrandCache=new Map();
+function loadNearbyBrands(cell,box){
+  if(nearbyBrandCache.has(cell))return;
+  if(nearbyBrandCache.size>=50)nearbyBrandCache.delete(nearbyBrandCache.keys().next().value);
+  const retail='Tim Hortons|McDonald|Starbucks|Wal.?Mart|Costco';
+  const fuel='Petro.?Pass|BVD|Flying.?J|Pilot|Cardlock|Love.s';
+  const query='[out:json][timeout:10];('+['brand','name','operator'].map(tag=>'nwr["'+tag+'"~"'+retail+'",i]('+box+');').join('')+
+    ['brand','name'].map(tag=>'nwr[amenity=fuel]["'+tag+'"~"'+fuel+'",i]('+box+');').join('')+');out center;';
+  const fetchBrands=url=>getJSON(url,{method:'POST',body:new URLSearchParams({data:query})},12000);
+  const request=fetchBrands('https://overpass-api.de/api/interpreter')
+   .catch(()=>fetchBrands('https://overpass.private.coffee/api/interpreter'))
+   .then(result=>{
+    if(result.remark||!Array.isArray(result.elements))throw Error('Incomplete brand inventory');
+    return result.elements.map(node=>({...node,...node.center})).filter(node=>node.tags&&Number.isFinite(node.lon)&&Number.isFinite(node.lat));
+   }).catch(()=>{setTimeout(()=>nearbyBrandCache.delete(cell),45000);return [];});
+  nearbyBrandCache.set(cell,request);
+}
 async function refreshRoadMapMarkers() {
   const visibleMap=navigationReady&&!navigationFailed?navigationMap:map;
   if (!visibleMap || visibleMap.getZoom() < (watch!==null||roadPositionFresh()?11:14)) {
@@ -62,7 +79,10 @@ async function refreshRoadMapMarkers() {
   const y = Math.floor(lat/grid)*grid;
   const x = Math.floor(lng/grid)*grid;
   const cell = y.toFixed(3)+','+x.toFixed(3);
-  if(cell===activeRoadMarkerCell){const data=await roadMarkerCache.get(cell);if(data){activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[]; mappedBrandPlaces=data.brandPlaces||[];updateKilometreMarker(data.milestones);}return;}
+  const brandBox=[y-.012,x-.018,y+grid+.012,x+grid+.018].map(n=>n.toFixed(5)).join(',');
+  loadNearbyBrands(cell,brandBox);
+  nearbyBrandCache.get(cell)?.then(places=>{if(activeRoadMarkerCell===cell)mappedBrandPlaces=places;});
+  if(cell===activeRoadMarkerCell){const data=await roadMarkerCache.get(cell);if(data){activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[];updateKilometreMarker(data.milestones);}return;}
   activeRoadMarkerCell = cell;
   if (!roadMarkerCache.has(cell)) {
     if (roadMarkerCache.size >= 50) roadMarkerCache.delete(roadMarkerCache.keys().next().value);
@@ -70,13 +90,11 @@ async function refreshRoadMapMarkers() {
     const query = '[out:json][timeout:10];(node["highway"~"^(traffic_signals|speed_camera|motorway_junction|milestone)$"]('+box+');' +
       'rel["type"="enforcement"]["enforcement"~"^(maxspeed|traffic_signals)$"]('+box+');'+
       ');out body;node(r:"device");out body;' +
-      '(nwr["brand"~"Tim Hortons|McDonald|Starbucks|Walmart|Costco",i]('+box+');'+
-      'nwr[amenity=fuel]["name"~"Petro.?Pass|BVD|Flying.?J|Pilot|Cardlock|Love.s",i]('+box+');'+
-      'nwr[amenity=fuel]["brand"~"Petro.?Pass|BVD|Flying.?J|Pilot|Cardlock|Love.s",i]('+box+'););out center;' + 'way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|motorway_link|trunk_link|primary_link)$"]('+box+');out geom;' ;
+      'way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|motorway_link|trunk_link|primary_link)$"]('+box+');out geom;' ;
     const lookup = url => getJSON(url,{method:'POST',body:new URLSearchParams({data:query})},13000);
     roadMarkerCache.set(cell,lookup('https://overpass-api.de/api/interpreter')
       .catch(()=>lookup('https://overpass.private.coffee/api/interpreter'))
-      .then(result=>{if(result.remark||!Array.isArray(result.elements))throw Error('Road inventory incomplete');const elements=result.elements||[];return {points:[...mappedRoadPoints(elements),...mappedJunctions(elements)],milestones:majorRoadMilestones(elements),brandPlaces:elements.filter(e=>e.tags?.brand||e.tags?.amenity==='fuel').map(e=>({...e,...e.center})).filter(e=>Number.isFinite(e.lon)&&Number.isFinite(e.lat)),laneWays:elements.filter(e=>e.type==='way'&&e.geometry?.length>1&&Object.keys(e.tags||{}).some(key=>key.startsWith('turn:lanes'))),advisories:elements.filter(e=>e.type==='way'&&e.geometry?.length>1&&Object.keys(e.tags||{}).some(key=>key.startsWith('maxspeed:advisory')))};}).catch(()=>{
+      .then(result=>{if(result.remark||!Array.isArray(result.elements))throw Error('Road inventory incomplete');const elements=result.elements||[];return {points:[...mappedRoadPoints(elements),...mappedJunctions(elements)],milestones:majorRoadMilestones(elements),laneWays:elements.filter(e=>e.type==='way'&&e.geometry?.length>1&&Object.keys(e.tags||{}).some(key=>key.startsWith('turn:lanes'))),advisories:elements.filter(e=>e.type==='way'&&e.geometry?.length>1&&Object.keys(e.tags||{}).some(key=>key.startsWith('maxspeed:advisory')))};}).catch(()=>{
         setTimeout(()=>{
           roadMarkerCache.delete(cell);
           if (activeRoadMarkerCell === cell) activeRoadMarkerCell = '';
@@ -87,7 +105,7 @@ async function refreshRoadMapMarkers() {
   const data = await roadMarkerCache.get(cell);
   const points=data.points.filter(point=>point.kind!=='junction'||globalThis.rahyarShowJunctions===true);
   if (activeRoadMarkerCell !== cell) return;
-  activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[]; mappedBrandPlaces=data.brandPlaces||[];
+  activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[];
   if(data.unavailable){updateKilometreMarker(lastKilometreMarkers);return;}
   const closest = points.sort((a,b)=>Math.hypot(a.lat-lat,a.lon-lng)-Math.hypot(b.lat-lat,b.lon-lng)).slice(0,60);
   showRoadMapMarkers(closest);updateKilometreMarker(data.milestones);const status=document.getElementById('nav-road-data-status');if(status)status.textContent=data.unavailable?'Road data service is unavailable. Signals/cameras/milestones cannot be confirmed; retrying later.':'OpenStreetMap: '+closest.length+' mapped road symbols and '+data.milestones.length+' milestone records nearby. Missing records do not mean no cameras or restrictions exist.';

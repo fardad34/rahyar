@@ -343,3 +343,27 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
   width:36px!important;min-width:36px!important;max-width:36px!important;padding-inline:4px!important;
  }
 }
+
+/* The docked tablet table has less width than the viewport. Size its cells as a group. */
+#nav-shell table:has(#cities){table-layout:fixed;width:100%}
+#nav-shell table:has(#cities) th:nth-child(1){width:37%}
+#nav-shell table:has(#cities) th:nth-child(2){width:20%}
+#nav-shell table:has(#cities) th:nth-child(3){width:23%}
+#nav-shell table:has(#cities) th:nth-child(4){width:20%}
+#nav-shell table:has(#cities) :is(th,td){padding-inline:7px}
+#cities .city-name b{font-size:clamp(15px,1.6vw,21px)!important;font-weight:800!important;overflow-wrap:anywhere}
+#cities .city-distance{font-size:clamp(15px,1.8vw,23px)!important;letter-spacing:-.3px}
+#cities .eta-value{font-size:clamp(13px,1.5vw,19px)!important;white-space:normal}
+#cities .weather-main{font-size:clamp(13px,1.5vw,19px)!important;gap:5px}
+#cities .weather-main svg{width:clamp(13px,1.7vw,22px);height:auto}
+#nav-shell #nav-more-controls{transform:translateY(-4px)}
+#nav-shell #nav-more-controls svg{width:30px;height:30px}
+#nav-shell .nav-header-tools :is(#nav-radio,.nav-playback,.nav-track-control){
+ color:#ff8b2c!important;
+ filter:drop-shadow(0 1px 1px #4b220b);
+ text-shadow:0 -1px #ffd589,0 2px #6d2f0b;
+}
+#nav-shell .nav-header-tools #nav-radio img{filter:sepia(.95) saturate(3.7) hue-rotate(335deg) brightness(1.25) drop-shadow(0 2px 1px #68330d)}
+#nav-shell .nav-header-tools :is(.nav-playback,.nav-track-control) svg{filter:drop-shadow(0 -1px #ffd589) drop-shadow(0 2px #62270a)}
+.nav-road-speed-marker{box-sizing:border-box;width:108px;height:108px;display:grid;place-items:center;border:11px solid #e4383f;border-radius:50%;background:#fff;color:#161616;box-shadow:0 3px 8px #0008;font:900 49px/1 system-ui;pointer-events:none}
+.seelane-figure-marker:has(.nav-road-speed-marker){display:flex;align-items:flex-end;justify-content:center}
