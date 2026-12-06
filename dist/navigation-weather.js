@@ -114,3 +114,72 @@ function setupNavigationWeather(dialog,badge){
  window.RahyarMapTimeZone=point=>point&&weatherOrigin&&hav(point,weatherOrigin)<25000?weather?.zone:undefined;
  return refresh;
 }
+
+// Sample the active route and evaluate the forecast at the projected arrival time.
+function routeWeatherRisk(code){
+ if([56,57,66,67].includes(code))return 'ice';
+ if([71,73,75,77,85,86].includes(code))return 'snow';
+ if([45,48].includes(code))return 'fog';
+ if([95,96,99].includes(code))return 'storm';
+ if([65,82].includes(code))return 'heavyRain';
+ if([61,63,80,81].includes(code))return 'rain';
+ return null;
+}
+
+function setupRouteWeatherWarning(host){
+ const card=document.createElement('div');
+ card.className='nav-station-warning nav-route-weather-warning';
+ card.hidden=true;
+ card.setAttribute('role','status');
+ const title=document.createElement('strong'),detail=document.createElement('span');
+ card.append(title,detail);host.append(card);
+ const descriptions={
+  ice:['Freezing rain ahead','خطر یخ‌زدگی در مسیر'],
+  snow:['Snow ahead','بارش برف در مسیر'],
+  fog:['Fog ahead','مه در مسیر'],
+  storm:['Thunderstorm ahead','رعدوبرق در مسیر'],
+  heavyRain:['Heavy rain ahead','باران شدید در مسیر'],
+  rain:['Rain ahead','بارش باران در مسیر']
+ };
+ let revision=-1,windowStart=-1,locations=[],lastSpoken=null;
+ return function update(live){
+  if(!live||!coords.length||routeLength<=progress){card.hidden=true;return;}
+  const step=5000,lookahead=50000,start=Math.floor(progress/step)*step;
+  if(revision!==routeRevision||windowStart!==start){
+   if(revision!==routeRevision)lastSpoken=null;
+   revision=routeRevision;windowStart=start;locations=[];
+   for(let at=start+step;at<routeLength&&at<=start+lookahead;at+=step)locations.push({at,coord:pointOnRoute(at)});
+   if(routeLength<=start+lookahead)locations.push({at:routeLength,coord:pointOnRoute(routeLength)});
+  }
+  let warning=null;
+  for(const location of locations){
+   const remaining=location.at-progress;
+   if(remaining<=0||remaining>lookahead)continue;
+   const eta=arrivalFor(location);
+   if(!eta)continue;
+   ensureWeather(location,eta);
+   const cached=forecastCache.get(forecastKey(location));
+   if(cached?.status!=='ready'||Date.now()-cached.fetchedAt>3600000)continue;
+   const forecast=forecastAt(cached.data,eta),risk=routeWeatherRisk(forecast?.code);
+   if(risk&&!warning)warning={risk,remaining,at:location.at};
+  }
+  if(!warning){card.hidden=true;return;}
+  const metric=!usesMiles(currentCountry);
+  const distance=Math.max(1,Math.round(warning.remaining/(metric?1000:1609.344)));
+  const fa=alertLanguage==='fa';
+  const headline=descriptions[warning.risk][fa?1:0];
+  const range=fa?'حدود '+distance+' '+(metric?'کیلومتر':'مایل')+' جلوتر': 'About '+distance+' '+(metric?'km':'mi')+' ahead';
+  const source=fa?(warning.risk==='ice'?'پیش‌بینی Open-Meteo · وضعیت سطح جاده تأیید نشده':'پیش‌بینی Open-Meteo'):
+   (warning.risk==='ice'?'Open-Meteo forecast · road surface unverified':'Open-Meteo forecast');
+  if(title.textContent!==headline)title.textContent=headline;
+  if(detail.textContent!==range+' · '+source)detail.textContent=range+' · '+source;
+  card.hidden=false;
+  const stage=warning.remaining<=20000?20:warning.remaining<=30000?30:50;
+  const sameStretch=lastSpoken?.risk===warning.risk&&Math.abs(lastSpoken.at-warning.at)<=25000;
+  const spokenAlready=sameStretch&&lastSpoken.stage<=stage;
+  const supportedVoice=alertLanguage==='en'||fa&&navigationVoiceName!=='rahyar-persian-basic'&&navigationVoices().length;
+  if(!spokenAlready&&supportedVoice&&!activeNavigationUtterance&&speakNavigationText(headline+'. '+range+'.')){
+   lastSpoken={risk:warning.risk,at:warning.at,stage};
+  }
+ };
+}

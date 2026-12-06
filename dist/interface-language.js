@@ -33,7 +33,7 @@
   translateNavigation();
   const text=words[language];document.documentElement.lang=language;document.documentElement.dir=language==='fa'?'rtl':'ltr';
   for(const [index,id]of ['planner-title','place-search-label','search','report-open','report-close'].entries()){if($(id)){if(id==='report-open'&&window.RahyarIcon){$(id).innerHTML=window.RahyarIcon('report');$(id).setAttribute('aria-label',text[index]);}else $(id).textContent=text[index];}}
-  for(const [index,kind]of ['police','closed','construction','weigh'].entries())document.querySelectorAll('[data-report="'+kind+'"]').forEach(b=>{b.setAttribute('aria-label',text[index+5]);b.title=text[index+5];if(window.RahyarIcon)b.innerHTML=window.RahyarIcon(kind);else b.textContent=text[index+5];});
+  for(const [index,kind]of ['police','closed','construction','weigh'].entries())document.querySelectorAll('[data-report="'+kind+'"]').forEach(b=>{b.setAttribute('aria-label',text[index+5]);b.title=text[index+5];if(window.RahyarIcon){b.innerHTML=window.RahyarIcon(kind);if(b.closest('.report-other-options')){const label=document.createElement('span');label.textContent=text[index+5];b.append(label);}}else b.textContent=text[index+5];});
  }
  window.rahyarTranslateStatus=status=>words[language][status==='open'?10:status==='closed'?11:9];
  window.rahyarApplyLanguage=apply;

@@ -435,3 +435,9 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 }
 .nav-city-post::before{left:18%}.nav-city-post::after{right:18%}
 .nav-exit-post span{min-width:98px;max-width:168px;overflow-wrap:anywhere}
+
+#nav-shell .nav-roadside-alerts .nav-route-weather-warning{background:#123d61;color:#f6fbff;border-color:#b3d8f8}
+#nav-shell .nav-roadside-alerts .nav-route-weather-warning span{font-weight:650;font-size:clamp(13px,1.8vw,17px)}
+
+#nav-shell #report-open polygon{fill:#ffda36!important;stroke:#b71d22!important}
+#nav-shell #report-open svg path{fill:none!important;stroke:#b71d22!important}
