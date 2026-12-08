@@ -2,7 +2,7 @@
 const ROOT = new URL(self.registration.scope),
   ORIGIN = ROOT.origin;
 const PREFIX = 'rahyar-sw-v1-',
-  REV = '20261208-bc-brakes';
+  REV = '20261208-bc-brakes-2';
 const CACHES = {
   shell: PREFIX + 'shell-' + REV,
   data: PREFIX + 'data-' + REV,

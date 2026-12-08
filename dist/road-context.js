@@ -126,7 +126,7 @@ function isGovernmentFacility(f){return ['weigh','inspection'].includes(f.kind)&
 function classifyFacility(tags){
   if(['private','no'].includes(tags.access)||tags.disused==='yes'||tags.abandoned==='yes'||tags.railway)return null;
   const name=[tags.name,tags.operator,tags.brand].filter(Boolean).join(' '),government=/department of transportation|ministry of transportation|cvse|state police|highway patrol|motor carrier enforcement|transportation infrastructure/i.test(name)||tags.ownership==='government';
-  if(tags.highway==='brake_check'||(!tags.shop&&!tags.office&&/\bbrake[ -]check\b|vérification des freins/i.test(tags.name||'')))return 'brake';
+  if(tags.highway==='brake_check'||(!tags.shop&&!tags.office&&!tags['piste:type']&&tags.landuse!=='construction'&&!['path','construction'].includes(tags.highway)&&/\bbrake[ -]check\b|vérification des freins/i.test(tags.name||'')))return 'brake';
   if(/cat scale|petro.?pass|\bbvd\b|flying j|\bpilot\b|\besso\b/i.test(name)&&(['weighbridge','weigh_station','weight_station'].includes(tags.amenity)||tags.service==='weigh_station'))return 'scale';
   if(tags.highway==='weighstation'||['weigh_station','weight_station'].includes(tags.amenity)||tags.service==='weigh_station')return government?'weigh':'scale';
   if(tags.amenity==='weighbridge')return ['yes','designated'].includes(tags.hgv)||/truck|public|certified|cat scale/i.test(name)?'scale':null;
@@ -213,7 +213,7 @@ async function fetchFacilityChunk(chunk){
 async function scanFacilities(token,revision=routeRevision){
   const scan=++facilityLoadRevision,current=()=>token===session&&revision===routeRevision&&scan===facilityLoadRevision&&!isDemo;
   const chunks=discoveryChunks(coords);if(!chunks.length)return;facilityScanBusy=true;facilityScanFailed=0;updateTripInspectionCount();
-  try{const catalog=window.RAHYAR_FACILITY_CATALOG||await (window.loadFacilityCatalog?window.loadFacilityCatalog():getJSON('facility-catalog.json?v=16'));if(!current())return;facilityCatalogLoaded=true;const entries=[];
+  try{const catalog=window.RAHYAR_FACILITY_CATALOG||await (window.loadFacilityCatalog?window.loadFacilityCatalog():getJSON('facility-catalog.json?v=17'));if(!current())return;facilityCatalogLoaded=true;const entries=[];
     for(const f of catalog.facilities||[]){if(f.kind==='scale'&&f.access!=='public')continue;
       const p=project(f.coord);
       if(p.off<2500&&p.along>=progress-150&&p.along<=routeLength)entries.push({...f,en:f.name,at:p.along,off:p.off,osmType:f.sourceType||'bts',osmId:f.sourceId})}
