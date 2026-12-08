@@ -252,7 +252,7 @@ async function diversifyVehicleRoutes(request,initial,requester,reserveExtra=nul
   for(const point of points){if(exclusions.length===12)break;if(!exclusions.some(p=>hav([p.lon,p.lat],point)<100))exclusions.push({lon:point[0],lat:point[1]});}
   try{const result=await requester({...request,costing_options:{...request.costing_options,[request.costing]:{...request.costing_options[request.costing],use_highways:1}},exclude_locations:[...exclusions]});if(result.code!=='Ok')continue;
    for(const route of result.routes||[]){if(!Number.isFinite(route.distance)||!Number.isFinite(route.duration)||!route.geometry?.coordinates||route.geometry.coordinates.length<2||!route.legs?.some(l=>l.steps?.length)||canadaOnly&&routeEntersUnitedStates(route))continue;const id=signature(route);if(seen.has(id))continue;
-    const memory=typeof window!=='undefined'?window.RahyarRouteMemory:null;if(memory&&!memory.different(route,routes[0])&&!memory.different(routes[0],route))continue;
+    const memory=typeof window!=='undefined'?window.RahyarRouteMemory:null;if(memory&&!(typeof distinctUrbanApproach==='function'&&distinctUrbanApproach(route,routes[0]))&&!memory.different(route,routes[0])&&!memory.different(routes[0],route))continue;
     seen.add(id);routes.push(route);if(routes.length===3)break;
    }
   }catch(error){if(error.name==='AbortError')throw error;if(error.status===429)break;/* Preserve genuine existing routes on optional lookup failure. */}

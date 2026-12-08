@@ -102,6 +102,13 @@
   const extraDialog=featureDialog('nav-extra-dialog','Road alerts & carrier reviews',$('tools-menu'));
   const turn=node('section','nav-turn',icon('arrow'));turn.id='nav-turn';turn.setAttribute('aria-label','Next maneuver');turn.append($('focus-guidance'));
   const laneGuidance=createLaneGuidance(turn);
+  const routeRefresh=node('button','nav-turn-refresh','↻');
+  routeRefresh.type='button';routeRefresh.title='Search nearby truck routes';
+  routeRefresh.setAttribute('aria-label','Search nearby route alternatives');routeRefresh.hidden=true;
+  const findRoutes=()=>window.RahyarLocalCorridors?.discover({force:true,manual:true}).catch(()=>{});
+  routeRefresh.onclick=findRoutes;
+  turn.append(routeRefresh);
+  turn.addEventListener('click',event=>{if(!routeRefresh.hidden&&!event.target.closest?.('button,a,select'))findRoutes();});
   const junctionPreview=createJunctionPreview(turn);shell.append(turn);const roadPill=$('focus-current-road');roadPill.classList.add('nav-road-pill');const roadSlot=node('div','nav-road-slot');roadSlot.id='nav-road-slot';roadSlot.append(roadPill);shell.append(roadSlot);
   function layoutRoadSlot(){const sheet=$('nav-trip-sheet'),km=$('nav-km-marker');const box=sheet?.getBoundingClientRect();if(box)document.documentElement.style.setProperty('--station-sheet-edge',box.right+'px');const docked=box&&box.left<innerWidth*.25&&box.right<innerWidth*.75;const left=docked?box.right+12:12;const marker=km&&!km.hidden?km.getBoundingClientRect():null;const right=marker?Math.max(12,innerWidth-marker.left+12):96;roadSlot.hidden=(!docked&&sheet?.dataset.state!=='collapsed')||innerWidth-right-left<60;roadSlot.style.left=left+'px';roadSlot.style.right=right+'px';roadSlot.style.bottom=docked?'calc(16px + env(safe-area-inset-bottom,0px))':'calc(120px + env(safe-area-inset-bottom,0px))';}
   window.rahyarLayoutRoadSlot=layoutRoadSlot;window.addEventListener('resize',layoutRoadSlot);
@@ -286,6 +293,8 @@
    enabled.checked=spokenAlerts;refreshAudioControl();current.title=$('hud-limit-source').textContent;current.classList.toggle('unknown',$('hud-road-limit').textContent==='—');actual.classList.toggle('over-limit',$('hud-car-ring').classList.contains('over-limit'));
    const next=routeManeuvers.find(step=>step.at>=progress-12);
    const live=active&&!isDemo&&!guidanceOffRoute&&!routeBusy&&gpsTime&&Date.now()-gpsTime<=15000;
+   routeRefresh.hidden=!live;
+   turn.classList.toggle('nav-turn-interactive',!!live);
    refreshRouteWeather(live);
    junctionPreview.update(live?next:null,trip,live);
    laneGuidance(live?next:null);

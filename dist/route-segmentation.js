@@ -190,12 +190,26 @@ function hasReversedCorridor(line){
  }
  return Number.isFinite(detourStart)?detourStart:null;
 }
+function distinctUrbanApproach(a,b){
+ const recent=route=>{
+  const steps=(route.legs||[]).flatMap(leg=>leg.steps||[]);
+  let distance=0;const exits=[];
+  for(let i=steps.length-1;i>=0&&distance<=20000;i--){
+   const step=steps[i];distance+=step.distance||0;
+   if(step.exits)exits.push(String(step.exits)+' '+(step.ref||step.name||''));
+  }
+  return exits.join('|');
+ };
+ const left=recent(a),right=recent(b);
+ return !!(left||right)&&left!==right;
+}
+
 function distinctVehicleAlternatives(primary,candidates,count=2){
  const key=p=>p[0].toFixed(5)+','+p[1].toFixed(5);
  const segments=route=>{const line=route.geometry.coordinates,set=new Set();for(let i=1;i<line.length;i++)set.add(key(line[i-1])+'>'+key(line[i]));return set;};
  const novel=(route,known)=>{const line=route.geometry.coordinates;let total=0;for(let i=1;i<line.length;i++)if(!known.has(key(line[i-1])+'>'+key(line[i])))total+=hav(line[i-1],line[i]);return total;};
  const seen=new Set([JSON.stringify(primary.geometry.coordinates)]),remaining=candidates.filter(r=>{const k=JSON.stringify(r.geometry.coordinates);if(seen.has(k)||routeRetracesItself(r.geometry.coordinates))return false;seen.add(k);return true;}),chosen=[],known=[segments(primary)];
- while(remaining.length&&chosen.length<count){remaining.sort((a,b)=>Math.min(...known.map(s=>novel(b,s)))-Math.min(...known.map(s=>novel(a,s)))||a.duration-b.duration);const route=remaining.shift();chosen.push(route);known.push(segments(route));}
+ while(remaining.length&&chosen.length<count){remaining.sort((a,b)=>Number(!!b.highwayName)-Number(!!a.highwayName)||Math.min(...known.map(s=>novel(b,s)))-Math.min(...known.map(s=>novel(a,s)))||a.duration-b.duration);const route=remaining.shift();chosen.push(route);known.push(segments(route));}
  return chosen;
 }
 

@@ -2,7 +2,7 @@
 (() => {
  const ahead=30000,spacing=350,threshold=5;
  let data=null,pending=false,requestedAt=0,requestedRevision=-1,requestedFrom=-Infinity;
- let dialog,chart,readout,notice,alert=null,lastAlertAt=-Infinity,alertRevision=-1,hideAlert;
+ let dialog,chart,readout,notice,alert=null,alertedSigns=new Set(),alertRevision=-1,hideAlert;
  const make=(tag,text)=>{const element=document.createElement(tag);if(text)element.textContent=text;return element;};
  function init(){
   if(dialog){if(notice&&!notice.isConnected)document.querySelector('.nav-roadside-alerts')?.append(notice);return;}
@@ -83,28 +83,20 @@
    (requestedRevision!==routeRevision||(Date.now()-requestedAt>45000&&(!samples().length||progress>requestedFrom+2500)))){
    void load(Math.max(0,(Math.floor(progress/spacing)-1)*spacing),routeRevision);
   }
-  if(alertRevision!==routeRevision){alertRevision=routeRevision;alert=null;lastAlertAt=-Infinity;}
-  const points=samples(),grades=[];
-  for(let i=0;i<points.length-1;i++){
-   const a=points[i],b=points[i+1],distance=b.at-a.at;
-   if(!Number.isFinite(a.height)||!Number.isFinite(b.height)||distance<spacing/2)continue;
-   const value=(b.height-a.height)/distance*100;
-   // A single terrain-grid spike can sample a hillside instead of the road.
-   if(Math.abs(value)<threshold||Math.abs(value)>14)continue;
-   const previous=grades.at(-1);
-   if(previous?.end===a.at&&Math.sign(previous.rise)===Math.sign(value)&&Math.abs(previous.value-value)<=4){
-    previous.end=b.at;previous.rise+=b.height-a.height;
-    previous.value=100*previous.rise/(previous.end-previous.start);
-    previous.segments++;
-   }else grades.push({start:a.at,end:b.at,rise:b.height-a.height,value,segments:1});
-  }
-
+  if(alertRevision!==routeRevision){alertRevision=routeRevision;alert=null;alertedSigns.clear();}
   if(alert&&(!live||progress>=alert.start||Date.now()>=alert.until))alert=null;
-  if(live&&!alert){
-   const grade=grades.find(g=>g.segments>=2&&g.start>progress&&g.start-progress<=500&&g.start>=lastAlertAt);
-   if(grade){
-    lastAlertAt=grade.end;
-    alert={...grade,until:Date.now()+10000};
+  if(live&&!alert&&typeof activeGradeSigns!=='undefined'){
+   const upcoming=activeGradeSigns.flatMap(sign=>{
+    if(alertedSigns.has(sign.id))return [];
+    const match=project(sign.coord);
+    if(match.off>30||match.along<=progress||match.along-progress>500)return [];
+    const bearing=bearingBetween(pointOnRoute(Math.max(0,match.along-25)),pointOnRoute(Math.min(routeLength,match.along+25)));
+    if(!Number.isFinite(bearing)||Math.abs(((bearing-sign.bearing+540)%360)-180)>35)return [];
+    return [{...sign,start:match.along}];
+   }).sort((a,b)=>a.start-b.start)[0];
+   if(upcoming){
+    alertedSigns.add(upcoming.id);
+    alert={...upcoming,until:Date.now()+10000};
     clearTimeout(hideAlert);
     hideAlert=setTimeout(()=>{notice.hidden=true;alert=null;},10000);
    }
@@ -112,7 +104,7 @@
   notice.hidden=!alert;
   if(alert){
    notice.firstElementChild.textContent=alert.value<0?'Steep Descent':'Steep Climb';
-   notice.lastElementChild.textContent='≈ '+Math.round(Math.abs(alert.value))+'% · '+nearDistance(alert.start-progress)+' ahead';
+   notice.lastElementChild.textContent=Math.abs(alert.value)+'% · '+nearDistance(alert.start-progress)+' ahead';
   }
   draw();
  }

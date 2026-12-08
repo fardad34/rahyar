@@ -1,0 +1,50 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+
+function loadPart(file,from,to,context={}){
+ const source=fs.readFileSync('dist/'+file,'utf8');
+ vm.createContext(context);
+ vm.runInContext(source.slice(source.indexOf(from),source.indexOf(to)),context);
+ return context;
+}
+
+test('posted grade requires its percent and direction, and warns the traffic facing the sign',()=>{
+ const {mappedGradeSigns}=loadPart('road-map-markers.js','function mappedGradeSigns','async function refreshRoadMapMarkers');
+ const sign=(id,tags)=>({type:'node',id,lat:51,lon:-117,tags});
+ const results=mappedGradeSigns([
+  sign(1,{traffic_sign:'downhill 8%',direction:'E'}),
+  sign(2,{traffic_sign:'uphill 6%'}),
+  sign(3,{incline:'10%',direction:'W'}),
+  sign(4,{traffic_sign:'uphill 3.5%',direction:'S'})
+ ]);
+ assert.equal(results.length,2);
+ assert.equal(results[0].value,-8);
+ assert.equal(results[0].bearing,270);
+ assert.equal(results[1].value,3.5);
+ assert.equal(results[1].bearing,0);
+});
+
+test('Exit 53 is promoted when competitive and stays selectable when slower',()=>{
+ const {bcHighwayOption,markBC17Option}=loadPart('app.js','const BC_17_OPTION','function leadingBypass',{window:{}});
+ const route=(exit,duration)=>({duration,legs:[{steps:[{ref:'TCH 1'},{exits:exit},{ref:'BC 17'}]}]});
+ const ordinary=route('52',1000);
+ const competitive=route('53',1030);
+ const slower=route('53',1250);
+ assert.ok(bcHighwayOption([-122.65,49.16],[-122.95,49.16]));
+ assert.equal(bcHighwayOption([-122.8,49.16],[-122.95,49.16]),null);
+ const ranked=[ordinary];
+ markBC17Option(ranked,[competitive]);
+ assert.deepEqual(ranked,[competitive,ordinary]);
+ const choices=[ordinary];
+ markBC17Option(choices,[slower]);
+ assert.deepEqual(choices,[ordinary,slower]);
+});
+
+test('roads with different urban exits can survive similarity filtering',()=>{
+ const {distinctUrbanApproach}=loadPart('route-segmentation.js','function distinctUrbanApproach','function distinctVehicleAlternatives');
+ const route=exit=>({legs:[{steps:[{distance:10000,exits:'100'},{distance:1000,exits:exit,ref:'BC 17'}]}]});
+ assert.equal(distinctUrbanApproach(route('53'),route('52')),true);
+ assert.equal(distinctUrbanApproach(route('53'),route('53')),false);
+});
