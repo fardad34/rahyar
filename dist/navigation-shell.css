@@ -468,3 +468,12 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
  #nav-shell .nav-header-tools :is(.nav-playback,.nav-track-control) svg{width:24px;height:24px}
  #nav-shell .nav-header-tools #media-repeat-track{font-size:21px}
 }
+
+#nav-shell .focus-city .focus-place-distance>span{font-size:var(--watch-reading-size)!important;font-weight:800!important}
+#nav-shell .nav-search-close{display:flex;margin-inline-start:auto;min-width:44px;min-height:44px}
+#nav-shell .nav-roadside-alerts button.nav-route-weather-warning{pointer-events:auto;cursor:pointer;text-align:center}
+
+.nav-brand-pin img[src*="timhortons"]{width:92px;height:28px;max-width:none;object-fit:contain}
+.nav-brake-post span{background:#fff;color:#16181a;border-color:#273138;font-weight:900}
+.nav-city-post::before,.nav-city-post::after{z-index:0}
+.nav-city-post span{position:relative;z-index:1}

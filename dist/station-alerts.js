@@ -62,6 +62,12 @@ function stationThreshold(distance, stages) {
   const stage=[1,3,10,20].find(km=>distance<=km*1000);
   return stage&&!stages.has(stage)?stage:0;
 }
+function nextBrakeCheck(range){
+  return roadFacilities.find(f=>f.kind==='brake'&&f.at>=progress&&f.at-progress<=range&&f.off<=180&&
+   (f.direction?stationMatchesRoute(f):false));
+}
+let brakeWarning=null,brakeRevision=-1;
+const brakeSeen=new Set();
 let displayedStation=null;
 function updateStationWarning() {
   if (stationWarningSession !== session) {
@@ -82,9 +88,17 @@ function updateStationWarning() {
   const liveDistance=notice.querySelector('.station-live-distance');
   if(displayedStation&&liveDistance)liveDistance.textContent=nearDistance(Math.max(0,displayedStation.at-progress));
   if(brakeSign){
-    const brake=roadFacilities.find(f=>f.kind==='brake'&&f.at>=progress&&f.at-progress<=500&&f.off<=200);
-    brakeSign.hidden=!brake;
-    if(brake)brakeSign.querySelector('span').textContent=brake.name;
+    if(brakeRevision!==routeRevision){brakeRevision=routeRevision;brakeWarning=null;brakeSeen.clear();}
+    const candidate=nextBrakeCheck(5000);
+    if(brakeWarning&&(Date.now()>=brakeWarning.until||progress>brakeWarning.at))brakeWarning=null;
+    if(candidate&&!brakeWarning){
+      const key=candidate.name+'|'+Math.round(candidate.at/100);
+      if(!brakeSeen.has(key)){
+        brakeSeen.add(key);brakeWarning={...candidate,until:Date.now()+15000};
+      }
+    }
+    brakeSign.hidden=!brakeWarning;
+    if(brakeWarning)brakeSign.querySelector('span').textContent=brakeWarning.name+' · '+(roadDistance(Math.max(0,brakeWarning.at-progress))).toFixed(1)+' '+distanceUnit()+' ahead';
   }
   const station = nextAlertStation();
   if (!station) return;

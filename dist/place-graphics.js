@@ -11,7 +11,7 @@
  function brandPinAt(place,brand){
   const node=document.createElement('div');node.className='nav-brand-pin';node.title=place.name;
   if(brand.icon){
-   const image=document.createElement('img');image.src='brand-icons/'+brand.icon+'.png';image.alt=brand.label;node.append(image);
+   const image=document.createElement('img');image.src='brand-icons/'+brand.icon+'.png?v=20261208';image.alt=brand.label;node.append(image);
    if(['petropass','bvd'].includes(brand.icon))node.append(document.createTextNode(brand.label));
   }else node.textContent=brand.label;
   const coord=place.coord;
@@ -39,15 +39,15 @@
    const brand=brands.find(b=>b.pattern.test(place.brand||'')||b.pattern.test(place.name||''));
    if(!brand||!place.coord?.every(Number.isFinite))continue;
    const distance=hav(lastPos,place.coord);
-   const retail=brands.indexOf(brand)>=6,range=retail?1000:500;
+   const retail=brands.indexOf(brand)>=6,range=retail?2000:500;
    if(distance>range+250)continue;
    const point=onRoute?project(place.coord):null;
-   if(point?(point.off>(retail?500:350)||point.along<progress||point.along-progress>range):distance>range)continue;
-   if(!point&&distance>40&&lastSpeedMps>=3&&Number.isFinite(gpsTravelHeading)){
+   if(retail?distance>2000:point?(point.off>350||point.along<progress||point.along-progress>range):distance>range)continue;
+   if(!retail&&!point&&distance>40&&lastSpeedMps>=3&&Number.isFinite(gpsTravelHeading)){
     const bearing=bearingBetween(lastPos,place.coord);
     if(Number.isFinite(bearing)&&Math.abs(((bearing-gpsTravelHeading+540)%360)-180)>98)continue;
    }
-   if(shown.some(item=>item.brand===brand&&hav(item.coord,place.coord)<110))continue;
+   if(shown.some(item=>item.brand===brand&&hav(item.coord,place.coord)<35))continue;
    shown.push({brand,coord:place.coord});
    const id=[brand.label,...place.coord,navigationReady&&!watchlistPlace].join(':');
    visible.add(id);
@@ -69,8 +69,14 @@
   const coord=pointOnRoute(at),heading=bearingBetween(pointOnRoute(at-22),pointOnRoute(at+22));
   if(!coord||!Number.isFinite(heading))return coord;
   const right=(heading+side*90)*Math.PI/180;
-  const shoulderOffset=32;
-  return [coord[0]+Math.sin(right)*shoulderOffset/(111320*Math.max(.1,Math.cos(coord[1]*Math.PI/180))),coord[1]+Math.cos(right)*shoulderOffset/111320];
+  let shoulderOffset=34;
+  const east=Math.sin(right)/(111320*Math.max(.1,Math.cos(coord[1]*Math.PI/180))),north=Math.cos(right)/111320;
+  if(navigationReady&&navigationMap?.project){
+   const a=navigationMap.project(coord),b=navigationMap.project([coord[0]+east*shoulderOffset,coord[1]+north*shoulderOffset]);
+   const pixelGap=Math.hypot(b.x-a.x,b.y-a.y);
+   if(pixelGap>1&&pixelGap<32)shoulderOffset=Math.min(170,shoulderOffset*32/pixelGap);
+  }
+  return [coord[0]+east*shoulderOffset,coord[1]+north*shoulderOffset];
  }
  function nearbyCityEntry(){
   if(typeof cityTargets==='undefined'||!Array.isArray(cityTargets)||typeof activeCityBoundaries==='undefined'||!activeCityBoundaries.size)return null;
@@ -93,12 +99,12 @@
   return null;
  }
  function place(coord,kind,label){
-  const sign=kind==='speed'||kind==='city'||kind==='exit';
+  const sign=kind==='speed'||kind==='city'||kind==='exit'||kind==='brake';
   const node=sign?document.createElement('div'):graphic(kind,label);
   if(sign){
    if(kind==='speed')node.style.setProperty('--posted-speed-diameter',($('nav-shell')?.querySelector('.nav-current-speed')?.getBoundingClientRect().width||76)+'px');
-   node.className='nav-posted-sign '+(kind==='speed'?'nav-road-speed-post':kind==='exit'?'nav-city-post nav-exit-post':'nav-city-post');
-   node.setAttribute('role','img');node.setAttribute('aria-label',kind==='speed'?'Upcoming speed limit '+label+' '+speedUnit():kind==='exit'?label:'Entering '+label);
+   node.className='nav-posted-sign '+(kind==='speed'?'nav-road-speed-post':kind==='exit'?'nav-city-post nav-exit-post':kind==='brake'?'nav-city-post nav-brake-post':'nav-city-post');
+   node.setAttribute('role','img');node.setAttribute('aria-label',kind==='speed'?'Upcoming speed limit '+label+' '+speedUnit():kind==='exit'||kind==='brake'?label:'Entering '+label);
    const face=document.createElement('span');face.textContent=label;node.append(face);
   }
   return navigationReady&&!watchlistPlace
@@ -116,6 +122,8 @@
    if(!figures.has(id))figures.set(id,place(coord,kind,label));
   }
   if(live){
+   const brake=typeof nextBrakeCheck==='function'&&activeRouteVehicle==='truck'?nextBrakeCheck(2000):null;
+   if(brake)show(roadsidePoint(brake.at),'brake','BRAKE CHECK');
    const exit=typeof junctionManeuverType==='function'&&typeof routeManeuvers!=='undefined'&&routeManeuvers.find(step=>
     step.at>progress&&step.at-progress<=1000&&junctionManeuverType(step)==='off ramp');
    if(exit){
@@ -145,6 +153,30 @@
    if(dest?.coord&&routeLength-progress>0&&routeLength-progress<=1000)show(dest.coord,'arrival','Destination');
   }
   for(const [id,marker] of figures)if(!visible.has(id)){marker.remove();figures.delete(id);}
+  alignBrandPins();
+  if(navigationMap&&navigationMap!==collisionMap){collisionMap=navigationMap;collisionMap.on('move',scheduleAlignment);}
+  if(map&&map!==collisionLeaflet){collisionLeaflet=map;map.on('move zoom',scheduleAlignment);}
+ }
+ let collisionMap=null,collisionLeaflet=null,alignmentFrame;
+ function scheduleAlignment(){
+  if(alignmentFrame)return;
+  alignmentFrame=requestAnimationFrame(()=>{alignmentFrame=null;alignBrandPins();});
+ }
+ function alignBrandPins(){
+  const obstacles=[...figures.values()].map(marker=>marker.getElement?.()).filter(node=>node?.classList?.contains('seelane-place-figure')||node?.querySelector?.('.seelane-place-figure')).map(node=>node.getBoundingClientRect());
+  for(const marker of brandPins.values()){
+   const anchor=marker.getElement?.(),label=anchor?.matches('.nav-brand-pin')?anchor:anchor?.querySelector('.nav-brand-pin');
+   if(!label)continue;
+   label.style.translate='';
+   const bounds=label.getBoundingClientRect();
+   let delta=0;
+   for(const person of obstacles){
+    if(bounds.left<person.right+5&&bounds.right>person.left-5&&bounds.bottom>person.top-5&&bounds.top<person.bottom+5){
+     delta=Math.min(delta,person.top-bounds.bottom-6);
+    }
+   }
+   if(delta)label.style.translate='0 '+delta+'px';
+  }
  }
  function arrival(coord){
   if(!coord||!map)return;

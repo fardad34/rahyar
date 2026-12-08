@@ -149,7 +149,8 @@ function parseFacilityElements(elements){
     const p=project(coord);if(p.off>2500||p.along<progress-150||p.along>routeLength+100)continue;
     const name=tags['name:en']||tags.name||tags.brand||facilityKinds[kind];
     const zone=null; // Open-Meteo supplies the facility's actual time zone when its forecast loads.
-    found.push({name,en:name,brand:tags.brand,coord,kind,commercialDiesel:kind==='diesel'||(tags.amenity==='fuel'&&kind==='truck'),authority:['weigh','inspection'].includes(kind)?'government':kind==='scale'?'commercial':null,access:kind==='scale'?'public':null,at:p.along,off:p.off,country:region?.country,zone,osmType:n.type,osmId:n.id,accessNote:'Near-route facility; verify travel direction and access.'});
+    const direction=[tags.direction,name].find(value=>/\b(north|south|east|west)bound\b|^both$/i.test(value||''));
+    found.push({name,en:name,brand:tags.brand,coord,kind,direction,commercialDiesel:kind==='diesel'||(tags.amenity==='fuel'&&kind==='truck'),authority:['weigh','inspection'].includes(kind)?'government':kind==='scale'?'commercial':null,access:kind==='scale'?'public':null,at:p.along,off:p.off,country:region?.country,zone,osmType:n.type,osmId:n.id,accessNote:'Near-route facility; verify travel direction and access.'});
   }return found;
 }
 function mergeFacilities(items){

@@ -63,7 +63,19 @@ function loadNearbyBrands(cell,box){
    .then(result=>{
     if(result.remark||!Array.isArray(result.elements))throw Error('Incomplete brand inventory');
     return result.elements.map(node=>({...node,...node.center})).filter(node=>node.tags&&Number.isFinite(node.lon)&&Number.isFinite(node.lat));
-   }).catch(()=>{setTimeout(()=>nearbyBrandCache.delete(cell),45000);return [];});
+   }).catch(async ()=>{
+    const [south,west,north,east]=box.split(',').map(Number);
+    const labels=['Tim Hortons','McDonald','Starbucks','Walmart','Costco'];
+    const results=await Promise.allSettled(labels.map(async label=>{
+     const query=new URLSearchParams({q:label,bbox:[west,south,east,north].join(','),limit:20});
+     const data=await getJSON('https://photon.komoot.io/api/?'+query,{},10000);
+     return (data.features||[]).map(({geometry,properties})=>({
+      lon:geometry?.coordinates?.[0],lat:geometry?.coordinates?.[1],tags:{name:properties?.name}
+     })).filter(node=>node.lon>=west&&node.lon<=east&&node.lat>=south&&node.lat<=north);
+    }));
+    setTimeout(()=>nearbyBrandCache.delete(cell),45000);
+    return results.flatMap(result=>result.status==='fulfilled'?result.value:[]);
+   });
   nearbyBrandCache.set(cell,request);
 }
 async function refreshRoadMapMarkers() {
@@ -79,9 +91,13 @@ async function refreshRoadMapMarkers() {
   const y = Math.floor(lat/grid)*grid;
   const x = Math.floor(lng/grid)*grid;
   const cell = y.toFixed(3)+','+x.toFixed(3);
-  const brandBox=[y-.012,x-.018,y+grid+.012,x+grid+.018].map(n=>n.toFixed(5)).join(',');
+  const brandBox=[y-.023,x-.023/Math.max(.27,Math.cos(lat*Math.PI/180)),y+grid+.023,x+grid+.023/Math.max(.27,Math.cos(lat*Math.PI/180))].map(n=>n.toFixed(5)).join(',');
   loadNearbyBrands(cell,brandBox);
-  nearbyBrandCache.get(cell)?.then(places=>{if(activeRoadMarkerCell===cell)mappedBrandPlaces=places;});
+  nearbyBrandCache.get(cell)?.then(places=>{
+    if(activeRoadMarkerCell!==cell||mappedBrandPlaces===places)return;
+    mappedBrandPlaces=places;
+    window.RahyarPlaceGraphics?.update();
+  });
   if(cell===activeRoadMarkerCell){const data=await roadMarkerCache.get(cell);if(data){activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[];updateKilometreMarker(data.milestones);}return;}
   activeRoadMarkerCell = cell;
   if (!roadMarkerCache.has(cell)) {

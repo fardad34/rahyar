@@ -127,10 +127,9 @@ function routeWeatherRisk(code){
 }
 
 function setupRouteWeatherWarning(host){
- const card=document.createElement('div');
- card.className='nav-station-warning nav-route-weather-warning';
+ const card=document.createElement('button');
+ card.type='button';card.className='nav-station-warning nav-route-weather-warning';
  card.hidden=true;
- card.setAttribute('role','status');
  const title=document.createElement('strong'),detail=document.createElement('span');
  card.append(title,detail);host.append(card);
  const descriptions={
@@ -141,12 +140,14 @@ function setupRouteWeatherWarning(host){
   heavyRain:['Heavy rain ahead','باران شدید در مسیر'],
   rain:['Rain ahead','بارش باران در مسیر']
  };
- let revision=-1,windowStart=-1,locations=[],lastSpoken=null;
+ let revision=-1,windowStart=-1,locations=[],lastSpoken=null,currentStage=null,dismissed=null;
+ card.onclick=()=>{dismissed=currentStage;card.hidden=true;};
+ card.title='Dismiss this weather alert';
  return function update(live){
   if(!live||!coords.length||routeLength<=progress){card.hidden=true;return;}
   const step=5000,lookahead=50000,start=Math.floor(progress/step)*step;
   if(revision!==routeRevision||windowStart!==start){
-   if(revision!==routeRevision)lastSpoken=null;
+   if(revision!==routeRevision){lastSpoken=null;dismissed=null;}
    revision=routeRevision;windowStart=start;locations=[];
    for(let at=start+step;at<routeLength&&at<=start+lookahead;at+=step)locations.push({at,coord:pointOnRoute(at)});
    if(routeLength<=start+lookahead)locations.push({at:routeLength,coord:pointOnRoute(routeLength)});
@@ -163,7 +164,10 @@ function setupRouteWeatherWarning(host){
    const forecast=forecastAt(cached.data,eta),risk=routeWeatherRisk(forecast?.code);
    if(risk&&!warning)warning={risk,remaining,at:location.at};
   }
-  if(!warning){card.hidden=true;return;}
+  if(!warning){card.hidden=true;currentStage=null;return;}
+  const stage=warning.remaining<=10000?10:warning.remaining<=30000?30:50;
+  currentStage={risk:warning.risk,at:warning.at,stage};
+  if(dismissed?.stage===stage&&dismissed.risk===warning.risk&&Math.abs(dismissed.at-warning.at)<=25000){card.hidden=true;return;}
   const metric=!usesMiles(currentCountry);
   const distance=Math.max(1,Math.round(warning.remaining/(metric?1000:1609.344)));
   const fa=alertLanguage==='fa';
@@ -174,7 +178,6 @@ function setupRouteWeatherWarning(host){
   if(title.textContent!==headline)title.textContent=headline;
   if(detail.textContent!==range+' · '+source)detail.textContent=range+' · '+source;
   card.hidden=false;
-  const stage=warning.remaining<=20000?20:warning.remaining<=30000?30:50;
   const sameStretch=lastSpoken?.risk===warning.risk&&Math.abs(lastSpoken.at-warning.at)<=25000;
   const spokenAlready=sameStretch&&lastSpoken.stage<=stage;
   const supportedVoice=alertLanguage==='en'||fa&&navigationVoiceName!=='rahyar-persian-basic'&&navigationVoices().length;

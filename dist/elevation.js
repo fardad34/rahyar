@@ -78,7 +78,7 @@
  function update(){
   if(!dialog&&!document.querySelector('.nav-roadside-alerts'))return;
   init();
-  const live=watch!==null&&!isDemo&&coords.length>1&&!guidanceOffRoute&&gpsTime&&Date.now()-gpsTime<=15000;
+  const live=watch!==null&&!isDemo&&coords.length>1&&!guidanceOffRoute&&$('retry-route').hidden&&gpsTime&&Date.now()-gpsTime<=15000;
   if((live||dialog.open)&&!isDemo&&coords.length>1&&!pending&&routeLength-progress>=spacing&&
    (requestedRevision!==routeRevision||(Date.now()-requestedAt>45000&&(!samples().length||progress>requestedFrom+2500)))){
    void load(Math.max(0,(Math.floor(progress/spacing)-1)*spacing),routeRevision);
@@ -89,16 +89,19 @@
    const a=points[i],b=points[i+1],distance=b.at-a.at;
    if(!Number.isFinite(a.height)||!Number.isFinite(b.height)||distance<spacing/2)continue;
    const value=(b.height-a.height)/distance*100;
-   if(Math.abs(value)<threshold)continue;
+   // A single terrain-grid spike can sample a hillside instead of the road.
+   if(Math.abs(value)<threshold||Math.abs(value)>14)continue;
    const previous=grades.at(-1);
-   if(previous?.end===a.at&&Math.sign(previous.value)===Math.sign(value)){
-    previous.end=b.at;
-    if(Math.abs(value)>Math.abs(previous.value))previous.value=value;
-   }else grades.push({start:a.at,end:b.at,value});
+   if(previous?.end===a.at&&Math.sign(previous.rise)===Math.sign(value)&&Math.abs(previous.value-value)<=4){
+    previous.end=b.at;previous.rise+=b.height-a.height;
+    previous.value=100*previous.rise/(previous.end-previous.start);
+    previous.segments++;
+   }else grades.push({start:a.at,end:b.at,rise:b.height-a.height,value,segments:1});
   }
+
   if(alert&&(!live||progress>=alert.start||Date.now()>=alert.until))alert=null;
   if(live&&!alert){
-   const grade=grades.find(g=>g.start>progress&&g.start-progress<=500&&g.start>=lastAlertAt);
+   const grade=grades.find(g=>g.segments>=2&&g.start>progress&&g.start-progress<=500&&g.start>=lastAlertAt);
    if(grade){
     lastAlertAt=grade.end;
     alert={...grade,until:Date.now()+10000};

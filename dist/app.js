@@ -386,7 +386,34 @@ function usesBC17And91(route){
     after17.some(step=>/\bBC 91\b/i.test(step.ref||''))&&
     !after17.some(step=>/\bBC 91A\b/i.test(step.ref||''));
 }
+function leadingBypass(route){
+  const steps=(route.legs||[]).flatMap(leg=>leg.steps||[]);
+  const bypass=/(?:stoney trail|\bAB[ -]201\b|ring road|beltway|bypass|perimeter highway|anthony henday)/i;
+  let approach=0, distance=0;
+  for(const step of steps){
+    if(!(step.distance>0))continue;
+    if(bypass.test([step.name,step.ref].join(' ')))distance+=step.distance;
+    else if(distance)break;
+    else approach+=step.distance;
+    if(approach>1800)break;
+  }
+  return distance;
+}
 function preferredRouteIndex(routes){if(!selectedAlternative||!coords.length||guidanceOffRoute)return 0;const scores=routes.map(routeContinuity);return scores.indexOf(Math.max(...scores));}
+function preferredBypassIndex(routes){
+  if(activeRouteVehicle!=='truck')return 0;
+  const baseline=routes[0];
+  const initialBypass=leadingBypass(baseline);
+  let index=0, best=initialBypass;
+  for(let i=1;i<routes.length;i++){
+    const route=routes[i];
+    if(!(route.duration<=baseline.duration+Math.min(baseline.duration*.12,600))||
+       !(route.distance<=baseline.distance+10000)||window.RahyarRouteOptions?.blocked?.(route))continue;
+    const distance=leadingBypass(route);
+    if(distance>=initialBypass+2500&&distance>best){index=i;best=distance;}
+  }
+  return index;
+}
 let detourRecoverySession=null,routeRetryAt=0,lastOffRouteAttempt=null,tollRouteRefresh=false;
 let activeRouteTollPreference=false;
 function activeRouteMatchesTollPreference(){
@@ -464,7 +491,7 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
     if(remembered?.length){const preferred=window.RahyarRouteMemory.throughRoute(remembered[0]);
       const available=routes.filter(r=>window.RahyarRouteMemory.different(r,preferred)||window.RahyarRouteMemory.different(preferred,r));
       routes.splice(0,routes.length,preferred,...distinctVehicleAlternatives(preferred,available,5));}
-    const index=remembered?.length?0:preferredRouteIndex(routes);
+    const index=remembered?.length?0:via||selectedAlternative?preferredRouteIndex(routes):preferredBypassIndex(routes);
     displayRouteChoices(routes,index);
     pendingVia=routes[index].highwayVia||routes[index].cityVia||via;
     activateRoute(routes[index],pendingVia,c,token);
@@ -681,6 +708,11 @@ function endTrip(arrived=false){
   return journal;
 }
 let sharedRouteSuggestion=null;
+function resetWatchListFilters(){
+  for(const id of ['show-cities','show-inspections','show-truck','show-diesel','show-rest']){
+    const filter=$(id);if(filter)filter.checked=id==='show-cities';
+  }
+}
 function start(){
   if(!dest){message('Choose a city or street address before starting the trip.',true);$('query').focus();return}
   const vehicle=$('route-vehicle').value;
@@ -695,6 +727,7 @@ function start(){
     }
     persistTruckProfile(profile);
   }
+  resetWatchListFilters();
   unlockNavigationAudio();
   if(spokenAlerts&&!voiceActivated)speakNavigation('enabled');
   resetMapHeading();
@@ -779,6 +812,7 @@ function previewDestinationOnMap(city){
 }
 function selectDestination(city,startNow=true){
   if(!city)return;
+  resetWatchListFilters();
   clearTruckProfileStart();
   const active=watch!==null,wasDemo=isDemo;
   dest=city;

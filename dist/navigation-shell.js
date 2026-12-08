@@ -31,6 +31,9 @@
 
   const toggleSearch=show=>{searchPanel.hidden=!show;searchToggle.setAttribute('aria-expanded',String(show));if(show){$('query').focus();sheet.setState('collapsed');}};
   const searchToggle=button('search','Search destinations',()=>toggleSearch(searchPanel.hidden));searchToggle.id='nav-search-toggle';
+  const closeSearch=button('close','Close search',()=>toggleSearch(false));closeSearch.classList.add('nav-search-close');
+  searchPanel.prepend(closeSearch);searchToggle.setAttribute('aria-expanded','false');
+
   const vehicle=button('truck','Vehicle selection',()=>vehicleDialog.showModal());vehicle.id='nav-vehicle';header.append(vehicle);
   function featureDialog(id,title,content){const d=node('dialog','nav-feature-dialog','<div class="nav-dialog-heading"><h2>'+title+'</h2></div>');d.id=id;const close=button('close','Close '+title,()=>d.close());d.firstElementChild.append(close);if(content)d.append(content);document.body.append(d);return d;}
   const cards=document.querySelector('.vehicle-cards');
@@ -255,7 +258,11 @@
   mapFallback.append(document.createTextNode('2D map active · '),retryMap);shell.append(mapFallback);
   const oldHeader=document.querySelector('body > .wrap > header')||document.querySelector('body > header');if(oldHeader)oldHeader.hidden=true;
   const nightStyle=()=>{if(!navigationReady||!navigationNight||navigationSatellite)return;for(const layer of navigationMap.getStyle().layers){try{if(layer.type==='background')navigationMap.setPaintProperty(layer.id,'background-color','#122431');else if(layer.type==='fill'&&/water/.test(layer.id))navigationMap.setPaintProperty(layer.id,'fill-color','#0b1c2a');else if(layer.type==='line'&&/road|motorway|transport/.test(layer.id))navigationMap.setPaintProperty(layer.id,'line-color','#526778');else if(layer.type==='symbol'&&layer.layout?.['text-field']){navigationMap.setPaintProperty(layer.id,'text-color','#d3e0ea');navigationMap.setPaintProperty(layer.id,'text-halo-color','#122431');}}catch{}}};navigationMap?.on('style.load',nightStyle);if(navigationReady)nightStyle();
-  searchPanel.hidden=false;const showPinSearch=()=>{if(watch===null)toggleSearch(true);};map?.on('click',showPinSearch);navigationMap?.on('click',showPinSearch);
+  searchPanel.hidden=true;
+  const dismissSearch=event=>{
+   if(!searchPanel.hidden&&!searchPanel.contains(event.target)&&!searchToggle.contains(event.target))toggleSearch(false);
+  };
+  shell.addEventListener('pointerdown',dismissSearch,{capture:true,passive:true});
   let navigationWasActive=false;
   function refresh(){
    refreshCredits();
