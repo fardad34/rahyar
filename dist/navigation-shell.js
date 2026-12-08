@@ -287,7 +287,7 @@
    const next=routeManeuvers.find(step=>step.at>=progress-12);
    const live=active&&!isDemo&&!guidanceOffRoute&&!routeBusy&&gpsTime&&Date.now()-gpsTime<=15000;
    refreshRouteWeather(live);
-   junctionPreview.update(live?next:null,trip);
+   junctionPreview.update(live?next:null,trip,live);
    laneGuidance(live?next:null);
    turn.firstElementChild.querySelector('path').setAttribute('d',next?.direction==='right'?'M5 21V13a5 5 0 0 1 5-5h9m-5-5 5 5-5 5':next?.direction==='left'?'M19 21V13a5 5 0 0 0-5-5H5m5-5-5 5 5 5':paths.arrow);
    for(const d of [$('hud-upcoming'),...document.querySelectorAll('.nav-feature-dialog')])if(d.tagName==='DIALOG'&&d.open)d.classList.add('nav-open');

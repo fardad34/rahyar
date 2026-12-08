@@ -2,7 +2,7 @@
 const ROOT = new URL(self.registration.scope),
   ORIGIN = ROOT.origin;
 const PREFIX = 'rahyar-sw-v1-',
-  REV = '20261208-road-ahead';
+  REV = '20261208-junction-photos';
 const CACHES = {
   shell: PREFIX + 'shell-' + REV,
   data: PREFIX + 'data-' + REV,
@@ -13,6 +13,12 @@ const OPTIONAL = [
   'app-icon-512.png',
   'vendor/rahyar-trip-pdf.js',
   'truck-position.svg',
+  'junction-photos/exit-left.webp',
+  'junction-photos/exit-right.webp',
+  'junction-photos/merge-left.webp',
+  'junction-photos/merge-right.webp',
+  'junction-photos/entrance.webp',
+  'junction-photos/underpass.webp',
   'trailer-icons/a-train.svg',
   'trailer-icons/c-train.svg',
   'trailer-icons/car-carrier.svg',

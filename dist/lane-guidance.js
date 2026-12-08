@@ -28,7 +28,9 @@ function mappedLanesForManeuver(next){
   if(!best)continue;
   const lanes=best.value.split('|').map(value=>value.split(';'));
   if(lanes.length<2||lanes.length>10)continue;
-  const permitted=lane=>lane.some(value=>sense==='through'?value==='through':value===sense||value==='slight_'+sense||value==='sharp_'+sense);
+  const merging=['merge','on ramp'].includes(next.speech?.type);
+  const permitted=lane=>lane.some(value=>sense==='through'?value==='through':
+   value===sense||value==='slight_'+sense||value==='sharp_'+sense||(merging&&value==='merge_to_'+sense));
   if(!lanes.some(permitted))continue;
   return lanes.map(lane=>({options:lane,selected:permitted(lane)}));
  }

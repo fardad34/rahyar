@@ -98,7 +98,7 @@ async function refreshRoadMapMarkers() {
     mappedBrandPlaces=places;
     window.RahyarPlaceGraphics?.update();
   });
-  if(cell===activeRoadMarkerCell){const data=await roadMarkerCache.get(cell);if(data){activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[];updateKilometreMarker(data.milestones);}return;}
+  if(cell===activeRoadMarkerCell){const data=await roadMarkerCache.get(cell);if(data){activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[];mappedCoveredWays=data.coveredWays||[];updateKilometreMarker(data.milestones);}return;}
   activeRoadMarkerCell = cell;
   if (!roadMarkerCache.has(cell)) {
     if (roadMarkerCache.size >= 50) roadMarkerCache.delete(roadMarkerCache.keys().next().value);
@@ -110,7 +110,8 @@ async function refreshRoadMapMarkers() {
     const lookup = url => getJSON(url,{method:'POST',body:new URLSearchParams({data:query})},13000);
     roadMarkerCache.set(cell,lookup('https://overpass-api.de/api/interpreter')
       .catch(()=>lookup('https://overpass.private.coffee/api/interpreter'))
-      .then(result=>{if(result.remark||!Array.isArray(result.elements))throw Error('Road inventory incomplete');const elements=result.elements||[];return {points:[...mappedRoadPoints(elements),...mappedJunctions(elements)],milestones:majorRoadMilestones(elements),laneWays:elements.filter(e=>e.type==='way'&&e.geometry?.length>1&&Object.keys(e.tags||{}).some(key=>key.startsWith('turn:lanes'))),advisories:elements.filter(e=>e.type==='way'&&e.geometry?.length>1&&Object.keys(e.tags||{}).some(key=>key.startsWith('maxspeed:advisory')))};}).catch(()=>{
+      .then(result=>{if(result.remark||!Array.isArray(result.elements))throw Error('Road inventory incomplete');const elements=result.elements||[];return {points:[...mappedRoadPoints(elements),...mappedJunctions(elements)],milestones:majorRoadMilestones(elements),coveredWays:elements.filter(e=>e.type==='way'&&e.geometry?.length>1&&
+          (e.tags?.covered==='yes'||['yes','building_passage'].includes(e.tags?.tunnel))),laneWays:elements.filter(e=>e.type==='way'&&e.geometry?.length>1&&Object.keys(e.tags||{}).some(key=>key.startsWith('turn:lanes'))),advisories:elements.filter(e=>e.type==='way'&&e.geometry?.length>1&&Object.keys(e.tags||{}).some(key=>key.startsWith('maxspeed:advisory')))};}).catch(()=>{
         setTimeout(()=>{
           roadMarkerCache.delete(cell);
           if (activeRoadMarkerCell === cell) activeRoadMarkerCell = '';
@@ -121,7 +122,7 @@ async function refreshRoadMapMarkers() {
   const data = await roadMarkerCache.get(cell);
   const points=data.points.filter(point=>point.kind!=='junction'||globalThis.rahyarShowJunctions===true);
   if (activeRoadMarkerCell !== cell) return;
-  activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[];
+  activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[];mappedCoveredWays=data.coveredWays||[];
   if(data.unavailable){updateKilometreMarker(lastKilometreMarkers);return;}
   const closest = points.sort((a,b)=>Math.hypot(a.lat-lat,a.lon-lng)-Math.hypot(b.lat-lat,b.lon-lng)).slice(0,60);
   showRoadMapMarkers(closest);updateKilometreMarker(data.milestones);const status=document.getElementById('nav-road-data-status');if(status)status.textContent=data.unavailable?'Road data service is unavailable. Signals/cameras/milestones cannot be confirmed; retrying later.':'OpenStreetMap: '+closest.length+' mapped road symbols and '+data.milestones.length+' milestone records nearby. Missing records do not mean no cameras or restrictions exist.';
@@ -157,7 +158,7 @@ function mappedJunctions(elements){
  }
  return [...nodes.values()].filter(n=>n.neighbors.size>=3).map(({lat,lon})=>({kind:'junction',lat,lon}));
 }
-let activeCurveAdvisories=[],mappedLaneWays=[],mappedBrandPlaces=[];
+let activeCurveAdvisories=[],mappedLaneWays=[],mappedCoveredWays=[],mappedBrandPlaces=[];
 function mappedCurveAdvisory(point,heading){
  let best=null,nearest=35;
  for(const way of activeCurveAdvisories)for(let i=1;i<way.geometry.length;i++){
