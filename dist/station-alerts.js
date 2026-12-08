@@ -7,6 +7,7 @@ let stationWarningSession;
 let stationNoticeTimer;
 
 function stationDirection(station) {
+  if(station.kind==='brake'&&Number.isFinite(station.directionBearing))return station.directionBearing;
   const text = station.direction || '';
   if (/\bboth(?:\s+directions)?\s*$/i.test(text)) return 'both';
   const label = text.match(/\b(north|east|south|west)\s*bound\b/i)?.[1] ||
@@ -64,7 +65,7 @@ function stationThreshold(distance, stages) {
 }
 function nextBrakeCheck(range){
   return roadFacilities.find(f=>f.kind==='brake'&&f.at>=progress&&f.at-progress<=range&&f.off<=180&&
-   (f.direction?stationMatchesRoute(f):false));
+   stationMatchesRoute(f));
 }
 let brakeWarning=null,brakeRevision=-1;
 const brakeSeen=new Set();

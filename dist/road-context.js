@@ -126,7 +126,7 @@ function isGovernmentFacility(f){return ['weigh','inspection'].includes(f.kind)&
 function classifyFacility(tags){
   if(['private','no'].includes(tags.access)||tags.disused==='yes'||tags.abandoned==='yes'||tags.railway)return null;
   const name=[tags.name,tags.operator,tags.brand].filter(Boolean).join(' '),government=/department of transportation|ministry of transportation|cvse|state police|highway patrol|motor carrier enforcement|transportation infrastructure/i.test(name)||tags.ownership==='government';
-  if(/\bbrake[ -]check\b|vérification des freins/i.test(tags.name||'')||tags.highway==='brake_check')return 'brake';
+  if(tags.highway==='brake_check'||(!tags.shop&&!tags.office&&/\bbrake[ -]check\b|vérification des freins/i.test(tags.name||'')))return 'brake';
   if(/cat scale|petro.?pass|\bbvd\b|flying j|\bpilot\b|\besso\b/i.test(name)&&(['weighbridge','weigh_station','weight_station'].includes(tags.amenity)||tags.service==='weigh_station'))return 'scale';
   if(tags.highway==='weighstation'||['weigh_station','weight_station'].includes(tags.amenity)||tags.service==='weigh_station')return government?'weigh':'scale';
   if(tags.amenity==='weighbridge')return ['yes','designated'].includes(tags.hgv)||/truck|public|certified|cat scale/i.test(name)?'scale':null;
@@ -149,14 +149,27 @@ function parseFacilityElements(elements){
     const p=project(coord);if(p.off>2500||p.along<progress-150||p.along>routeLength+100)continue;
     const name=tags['name:en']||tags.name||tags.brand||facilityKinds[kind];
     const zone=null; // Open-Meteo supplies the facility's actual time zone when its forecast loads.
-    const direction=[tags.direction,name].find(value=>/\b(north|south|east|west)bound\b|^both$/i.test(value||''));
-    found.push({name,en:name,brand:tags.brand,coord,kind,direction,commercialDiesel:kind==='diesel'||(tags.amenity==='fuel'&&kind==='truck'),authority:['weigh','inspection'].includes(kind)?'government':kind==='scale'?'commercial':null,access:kind==='scale'?'public':null,at:p.along,off:p.off,country:region?.country,zone,osmType:n.type,osmId:n.id,accessNote:'Near-route facility; verify travel direction and access.'});
+    const direction=[tags.direction,name].find(value=>/\b(north|south|east|west)\s*bound\b|^both(?: directions)?$|^[NESW]$/i.test(value||''));
+    const bearingText=String(tags.direction??'');
+    const directionBearing=kind==='brake'&&/^\d{1,3}(?:\.\d+)?$/.test(bearingText)&&+bearingText<360?+bearingText:undefined;
+    found.push({name,en:name,brand:tags.brand,coord,kind,direction,directionBearing,commercialDiesel:kind==='diesel'||(tags.amenity==='fuel'&&kind==='truck'),authority:['weigh','inspection'].includes(kind)?'government':kind==='scale'?'commercial':null,access:kind==='scale'?'public':null,at:p.along,off:p.off,country:region?.country,zone,osmType:n.type,osmId:n.id,accessNote:'Near-route facility; verify travel direction and access.'});
   }return found;
 }
 function mergeFacilities(items){
   for(const item of items){
-    const duplicate=roadFacilities.some(f=>(f.osmType===item.osmType&&f.osmId===item.osmId)||(f.kind===item.kind&&hav(f.coord,item.coord)<200&&(!item.commercialDiesel||String(f.brand||f.name).toLowerCase()===String(item.brand||item.name).toLowerCase())));
-    if(!duplicate)roadFacilities.push(item)}
+    const duplicate=roadFacilities.findIndex(f=>{
+      if(f.osmType===item.osmType&&f.osmId===item.osmId)return true;
+      if(f.kind!==item.kind||hav(f.coord,item.coord)>=200)return false;
+      if(item.kind==='brake'){
+        const left=stationDirection(f),right=stationDirection(item);
+        if(left!==undefined&&right!==undefined&&left!==right)return false;
+      }
+      return !item.commercialDiesel||String(f.brand||f.name).toLowerCase()===String(item.brand||item.name).toLowerCase();
+    });
+    if(duplicate<0)roadFacilities.push(item);
+    else if(item.kind==='brake'&&(item.direction||Number.isFinite(item.directionBearing))&&
+      !roadFacilities[duplicate].direction&&!Number.isFinite(roadFacilities[duplicate].directionBearing))roadFacilities[duplicate]=item;
+  }
   roadFacilities.sort((a,b)=>a.at-b.at);rebuildRoadTargets();render();drawRoute();
 }
 function facilityQuery(chunk){
@@ -168,9 +181,9 @@ async function fetchFacilityChunk(chunk){
   const signature=chunk.map(p=>p.map(v=>v.toFixed(5)).join(',')).join(';');
   let hash=2166136261;
   for(let i=0;i<signature.length;i++)hash=Math.imul(hash^signature.charCodeAt(i),16777619);
-  const key='rahyar-facilities-v13:'+(hash>>>0);
+  const key='rahyar-facilities-v14:'+(hash>>>0);
   let cached;try{cached=JSON.parse(localStorage.getItem(key)||'null')}catch{}
-  if(cached&&Date.now()-cached.time<86400000&&Array.isArray(cached.elements))return cached.elements;
+  if(cached&&Date.now()-cached.time<(cached.partial?300000:86400000)&&Array.isArray(cached.elements))return cached.elements;
   const xs=chunk.map(p=>p[0]),ys=chunk.map(p=>p[1]),box=[Math.min(...xs)-.04,Math.min(...ys)-.03,Math.max(...xs)+.04,Math.max(...ys)+.03];
   const params=new URLSearchParams({bbox:box.join(','),limit:'50',lang:'en',include:'osm.highway.services,osm.highway.rest_area,osm.highway.weighstation,osm.amenity.weigh_station,osm.amenity.weight_station,osm.amenity.truck_stop'});
   const petroParams=new URLSearchParams({bbox:box.join(','),limit:'50',lang:'en',q:'Petro-Pass'});
@@ -181,13 +194,20 @@ async function fetchFacilityChunk(chunk){
     return result.elements;
   }
   const brakeParams=new URLSearchParams({bbox:box.join(','),limit:'20',lang:'en',q:'Brake Check'});
-  const results=await Promise.allSettled([params,petroParams,brakeParams].map(query=>getJSON('https://photon.komoot.io/api/?'+query,{},12000)));
-  const usable=results.filter(r=>r.status==='fulfilled'&&Array.isArray(r.value.features));
-  if(!usable.length)throw Error('Facility search unavailable');
-  const json={features:usable.flatMap(r=>r.value.features)};
-  if(!Array.isArray(json.features))throw Error('Facility search unavailable');
-  const elements=json.features.filter(f=>['CA','US'].includes(f.properties.countrycode?.toUpperCase())).map(f=>({type:f.properties.osm_type,id:f.properties.osm_id,lon:f.geometry.coordinates[0],lat:f.geometry.coordinates[1],tags:{name:f.properties.name,[f.properties.osm_key]:f.properties.osm_value}}));
-  try{localStorage.setItem(key,JSON.stringify({time:Date.now(),elements}))}catch{}return elements;
+  const around='(around:600,'+chunk.flatMap(point=>[point[1].toFixed(5),point[0].toFixed(5)]).join(',')+')';
+  const brakeQuery='[out:json][timeout:8];(nwr[highway=brake_check]'+around+
+    ';nwr[name~"brake[ -]check|vérification des freins",i]'+around+');out center tags;';
+  const [mapped,...photon]=await Promise.allSettled([
+    getJSON('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:brakeQuery})},10000),
+    ...[params,petroParams,brakeParams].map(query=>getJSON('https://photon.komoot.io/api/?'+query,{},12000))
+  ]);
+  const tagged=mapped.status==='fulfilled'&&!mapped.value.remark&&Array.isArray(mapped.value.elements)?mapped.value.elements:null;
+  const usable=photon.filter(r=>r.status==='fulfilled'&&Array.isArray(r.value.features));
+  if(!usable.length&&!tagged)throw Error('Facility search unavailable');
+  const features=usable.flatMap(r=>r.value.features);
+  const elements=[...(tagged||[]),...features.filter(f=>['CA','US'].includes(f.properties.countrycode?.toUpperCase())).map(f=>
+    ({type:f.properties.osm_type,id:f.properties.osm_id,lon:f.geometry.coordinates[0],lat:f.geometry.coordinates[1],tags:{name:f.properties.name,[f.properties.osm_key]:f.properties.osm_value}}))];
+  try{localStorage.setItem(key,JSON.stringify({time:Date.now(),elements,partial:!tagged||usable.length!==photon.length}))}catch{}return elements;
 }
 
 async function scanFacilities(token,revision=routeRevision){
