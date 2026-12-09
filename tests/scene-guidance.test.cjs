@@ -64,3 +64,12 @@ test('junction cards show the route branch when lane data is missing or incompat
  assert.equal(junctionStrokes(asset,[{},{},{selected:true}],false).paths[0],'lane');
  assert.equal(junctionStrokes(asset,[{selected:true},{},{}],true).confirmed,true);
 });
+
+test('portrait phone guidance leaves room for the map and fits above the trip sheet',()=>{
+ const {junctionCardSize}=loadPart('junction-preview.js','function junctionCardSize','function createJunctionPreview');
+ const size=junctionCardSize(520,390,390,844);
+ assert.ok(size.visible&&size.width<180&&size.height<=254);
+ assert.equal(junctionCardSize(145,390,390,844).height,145);
+ assert.equal(junctionCardSize(90,390,390,844).visible,false);
+ assert.equal(junctionCardSize(520,640,1024,768).height,410);
+});

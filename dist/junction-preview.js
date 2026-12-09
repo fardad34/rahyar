@@ -81,6 +81,17 @@ function junctionManeuverType(next){
  return type;
 }
 
+function junctionCardSize(gap,sheetWidth,viewportWidth,viewportHeight){
+ const phonePortrait=viewportWidth<=600&&viewportHeight>viewportWidth;
+ if(phonePortrait){
+  const height=Math.max(0,Math.floor(Math.min(gap,viewportHeight*.30,viewportWidth*.66,260)));
+  return {height,width:Math.floor(height*.67),crowded:false,visible:height>=120};
+ }
+ const crowded=gap<150;
+ const height=crowded?180:Math.min(410,gap);
+ return {height,width:Math.floor(Math.min(Math.max(154,sheetWidth),height*.67)),crowded,visible:true};
+}
+
 function createJunctionPreview(turn){
  const card=document.createElement('section');
  card.className='seelane-junction-preview';card.hidden=true;
@@ -110,11 +121,13 @@ function createJunctionPreview(turn){
   const speech=next?.speech||{},type=junctionManeuverType(next);
   if(!next||next.at-progress<0||next.at-progress>1000||!type){card.hidden=true;return;}
   const gap=Math.floor(tripSheet.getBoundingClientRect().top-turn.getBoundingClientRect().bottom)-18;
-  const crowded=gap<150;
-  card.classList.toggle('junction-inset',crowded);
-  const height=crowded?180:Math.min(410,gap);
-  card.style.setProperty('--junction-height',height+'px');
-  card.style.setProperty('--junction-width',Math.floor(Math.min(Math.max(154,tripSheet.getBoundingClientRect().width),height*.67))+'px');
+  const viewport=window.visualViewport;
+  const size=junctionCardSize(gap,tripSheet.getBoundingClientRect().width,
+   viewport?.width||window.innerWidth,viewport?.height||window.innerHeight);
+  if(!size.visible){card.hidden=true;return;}
+  card.classList.toggle('junction-inset',size.crowded);
+  card.style.setProperty('--junction-height',size.height+'px');
+  card.style.setProperty('--junction-width',size.width+'px');
   action.textContent=speech.exit?'EXIT '+speech.exit:({'off ramp':'Exit','on ramp':'Entrance ramp',merge:'Merge',fork:'Fork',underpass:'Underpass'})[type];
   destination.textContent=next.destinations||speech.road||'';
   const before=bearingBetween(pointOnRoute(next.at-70),pointOnRoute(next.at-15));
