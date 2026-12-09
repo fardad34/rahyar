@@ -102,8 +102,8 @@
   const extraDialog=featureDialog('nav-extra-dialog','Road alerts & carrier reviews',$('tools-menu'));
   const turn=node('section','nav-turn',icon('arrow'));turn.id='nav-turn';turn.setAttribute('aria-label','Next maneuver');turn.append($('focus-guidance'));
   const laneGuidance=createLaneGuidance(turn);
-  const routeRefresh=node('button','nav-turn-refresh','↻');
-  routeRefresh.type='button';routeRefresh.title='Search nearby truck routes';
+  const routeRefresh=node('button','nav-turn-refresh');
+  routeRefresh.type='button';
   routeRefresh.setAttribute('aria-label','Search nearby route alternatives');routeRefresh.hidden=true;
   const findRoutes=()=>window.RahyarLocalCorridors?.discover({force:true,manual:true}).catch(()=>{});
   routeRefresh.onclick=findRoutes;

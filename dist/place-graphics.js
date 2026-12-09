@@ -11,8 +11,7 @@
  function brandPinAt(place,brand){
   const node=document.createElement('div');node.className='nav-brand-pin';node.title=place.name;
   if(brand.icon){
-   const image=document.createElement('img');image.src='brand-icons/'+brand.icon+'.png?v=20261208-guidance';image.alt=brand.label;node.append(image);
-   if(brand.icon==='petropass')node.append(document.createTextNode('Petro-Pass'));
+   const image=document.createElement('img');image.src='brand-icons/'+brand.icon+'.png?v='+(brand.icon==='petropass'?'20261209-petropass':'20261208-guidance');image.alt=brand.label;node.append(image);
 
   }else node.textContent=brand.label;
   node.setAttribute('aria-label',brand.label);

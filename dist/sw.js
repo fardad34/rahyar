@@ -2,7 +2,7 @@
 const ROOT = new URL(self.registration.scope),
   ORIGIN = ROOT.origin;
 const PREFIX = 'rahyar-sw-v1-',
-  REV = '20261209-compact-junction';
+  REV = '20261209-petropass';
 const CACHES = {
   shell: PREFIX + 'shell-' + REV,
   data: PREFIX + 'data-' + REV,
@@ -28,7 +28,7 @@ const OPTIONAL = [
   'brand-icons/loves.png?v=20261208-guidance',
   'brand-icons/pilot.png?v=20261208-guidance',
   'brand-icons/costco.png?v=20261208-guidance',
-  'brand-icons/petropass.png?v=20261208-guidance',
+  'brand-icons/petropass.png?v=20261209-petropass',
   'brand-icons/timhortons.png?v=20261208-guidance',
   'brand-icons/starbucks.png?v=20261208-guidance',
   'brand-icons/mcdonalds.png?v=20261208-guidance',

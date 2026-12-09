@@ -213,7 +213,7 @@ async function fetchFacilityChunk(chunk){
 async function scanFacilities(token,revision=routeRevision){
   const scan=++facilityLoadRevision,current=()=>token===session&&revision===routeRevision&&scan===facilityLoadRevision&&!isDemo;
   const chunks=discoveryChunks(coords);if(!chunks.length)return;facilityScanBusy=true;facilityScanFailed=0;updateTripInspectionCount();
-  try{const catalog=window.RAHYAR_FACILITY_CATALOG||await (window.loadFacilityCatalog?window.loadFacilityCatalog():getJSON('facility-catalog.json?v=17'));if(!current())return;facilityCatalogLoaded=true;const entries=[];
+  try{const catalog=window.RAHYAR_FACILITY_CATALOG||await (window.loadFacilityCatalog?window.loadFacilityCatalog():getJSON('facility-catalog.json?v=18'));if(!current())return;facilityCatalogLoaded=true;const entries=[];
     for(const f of catalog.facilities||[]){if(f.kind==='scale'&&f.access!=='public')continue;
       const p=project(f.coord);
       if(p.off<2500&&p.along>=progress-150&&p.along<=routeLength)entries.push({...f,en:f.name,at:p.along,off:p.off,osmType:f.sourceType||'bts',osmId:f.sourceId})}
