@@ -48,3 +48,19 @@ test('roads with different urban exits can survive similarity filtering',()=>{
  assert.equal(distinctUrbanApproach(route('53'),route('52')),true);
  assert.equal(distinctUrbanApproach(route('53'),route('53')),false);
 });
+
+test('junction cards show the route branch when lane data is missing or incompatible',()=>{
+ const {junctionSceneKey,junctionSide,junctionStrokes}=loadPart('junction-preview.js','const junctionScenes','function isLoopRamp');
+ assert.equal(junctionSceneKey('off ramp','right',false),'exit-right');
+ assert.equal(junctionSceneKey('fork','left',false),'fork');
+ assert.equal(junctionSceneKey('off ramp','right',true),'cloverleaf');
+ assert.equal(junctionSceneKey('on ramp','right',false),'entrance');
+ assert.equal(junctionSceneKey('merge','left',false),'merge');
+ assert.equal(junctionSceneKey('underpass',null,false),'underpass');
+ assert.equal(junctionSide({instruction:'Take the exit on the left'},0),'left');
+ const asset={count:3,direction:'branch',paths:{2:'lane'}};
+ assert.equal(junctionStrokes(asset,null,false).paths[0],'branch');
+ assert.equal(junctionStrokes(asset,[{},{}],false).confirmed,false);
+ assert.equal(junctionStrokes(asset,[{},{},{selected:true}],false).paths[0],'lane');
+ assert.equal(junctionStrokes(asset,[{selected:true},{},{}],true).confirmed,true);
+});

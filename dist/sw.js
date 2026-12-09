@@ -2,7 +2,7 @@
 const ROOT = new URL(self.registration.scope),
   ORIGIN = ROOT.origin;
 const PREFIX = 'rahyar-sw-v1-',
-  REV = '20261208-scene-guidance';
+  REV = '20261209-junction-direction';
 const CACHES = {
   shell: PREFIX + 'shell-' + REV,
   data: PREFIX + 'data-' + REV,
@@ -14,6 +14,7 @@ const OPTIONAL = [
   'vendor/rahyar-trip-pdf.js',
   'truck-position.svg',
   'junction-scenes/exit-left.webp',
+  'junction-scenes/fork.webp',
   'junction-scenes/exit-right.webp',
   'junction-scenes/entrance.webp',
   'junction-scenes/merge.webp',

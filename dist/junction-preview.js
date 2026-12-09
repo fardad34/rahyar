@@ -1,19 +1,41 @@
 'use strict';
 
 const junctionScenes={
- 'exit-right':{count:3,paths:{2:'M95 95 Q82 77 85 66'}},
- 'exit-left':{count:3,paths:{0:'M19 96 Q23 77 17 65',1:'M70 94 Q47 75 31 65'}},
- entrance:{count:3,paths:{2:'M93 93 Q79 77 65 63'}},
- merge:{count:3,paths:{2:'M94 93 Q79 76 65 62'}},
- cloverleaf:{count:3,paths:{2:'M93 94 Q77 79 83 66'}},
- underpass:{count:2,paths:{0:'M27 96 L43 67',1:'M73 96 L57 67'}},
+ 'exit-right':{count:3,direction:'M92 91 Q83 77 89 64',paths:{2:'M92 91 Q83 77 89 64'}},
+ 'exit-left':{count:3,direction:'M47 90 Q38 74 26 63',paths:{0:'M19 96 Q23 77 17 65',1:'M70 94 Q47 75 31 65'}},
+ fork:{count:4,direction:'M77 88 Q65 65 73 48',paths:{2:'M62 91 Q55 65 65 48',3:'M91 83 Q74 63 79 48'}},
+ entrance:{count:3,direction:'M91 89 Q77 73 64 60',paths:{2:'M93 93 Q79 77 65 63'}},
+ merge:{count:3,direction:'M89 89 Q77 73 64 60',paths:{2:'M94 93 Q79 76 65 62'}},
+ cloverleaf:{count:3,direction:'M91 91 Q72 76 87 66',paths:{2:'M93 94 Q77 79 83 66'}},
+ underpass:{count:2,direction:'M51 91 L50 63',paths:{0:'M27 96 L43 67',1:'M73 96 L57 67'}},
 };
 function junctionSceneKey(type,side,loop){
  if(type==='underpass')return type;
- if(type==='off ramp'||type==='fork')return loop?'cloverleaf':side?'exit-'+side:'';
- if(type==='on ramp')return 'entrance';
- if(type==='merge')return 'merge';
+ if(type==='fork')return side?'fork':'';
+ if(type==='off ramp')return loop?'cloverleaf':side?'exit-'+side:'';
+ if(type==='on ramp'&&side)return 'entrance';
+ if(type==='merge'&&side)return 'merge';
  return '';
+}
+
+// A directional stroke describes the branch taken by the active route. Lane
+// strokes are separate and require a match to the mapped approach lanes.
+function junctionStrokes(asset,lanes,mirrored){
+ const confirmed=lanes?.length===asset.count?lanes.flatMap((lane,index)=>{
+  const path=asset.paths[mirrored?asset.count-index-1:index];
+  return lane.selected&&path?[path]:[];
+ }):[];
+ return {paths:confirmed.length?confirmed:[asset.direction],confirmed:confirmed.length>0};
+}
+
+function junctionSide(next,change){
+ const direction=String(next.direction||next.speech?.modifier||'').toLowerCase();
+ if(direction.includes('left'))return 'left';
+ if(direction.includes('right'))return 'right';
+ const instruction=String(next.instruction||'').toLowerCase();
+ const spelled=instruction.match(/\b(?:on the |to the |keep |stay |bear |exit )(left|right)\b/);
+ if(spelled)return spelled[1];
+ return Math.abs(change)>=6?(change<0?'left':'right'):null;
 }
 
 function isLoopRamp(next,entryBearing){
@@ -50,6 +72,7 @@ function upcomingCoveredRoad(){
 function junctionManeuverType(next){
  const speech=next?.speech||{};
  let type=speech.type;
+ if(type==='fork'&&speech.exit)return 'off ramp';
   if(!['off ramp','on ramp','merge','fork','underpass'].includes(type)){
    const instruction=next?.instruction||'';
    type=speech.exit||/\btake (?:the )?exit\b/i.test(instruction)?'off ramp':
@@ -94,11 +117,10 @@ function createJunctionPreview(turn){
   card.style.setProperty('--junction-width',Math.floor(Math.min(Math.max(154,tripSheet.getBoundingClientRect().width),height*.67))+'px');
   action.textContent=speech.exit?'EXIT '+speech.exit:({'off ramp':'Exit','on ramp':'Entrance ramp',merge:'Merge',fork:'Fork',underpass:'Underpass'})[type];
   destination.textContent=next.destinations||speech.road||'';
-  const direction=next.direction||speech.modifier||'';
   const before=bearingBetween(pointOnRoute(next.at-70),pointOnRoute(next.at-15));
   const after=bearingBetween(pointOnRoute(next.at+20),pointOnRoute(next.at+90));
   const change=Number.isFinite(before)&&Number.isFinite(after)?((after-before+540)%360)-180:NaN;
-  const side=direction.includes('left')?'left':direction.includes('right')?'right':Math.abs(change)>=10?(change<0?'left':'right'):null;
+  const side=junctionSide(next,change);
   const lanes=mappedLanesForManeuver(next);
   const loop=type==='off ramp'&&side==='right'&&isLoopRamp(next,before);
   const key=junctionSceneKey(type,side,loop),asset=junctionScenes[key];
@@ -107,24 +129,22 @@ function createJunctionPreview(turn){
    frame.hidden=!asset;photo.hidden=!asset;
    if(asset)photo.src='junction-scenes/'+key+'.webp';
   }
-  const mirrored=(type==='on ramp'||type==='merge')&&side==='left';
+  const mirrored=['on ramp','merge','fork'].includes(type)&&side==='left';
   frame.classList.toggle('junction-mirrored',mirrored);
-  const strokes=asset&&lanes?.length===asset.count?lanes.flatMap((lane,index)=>{
-   const path=asset.paths[mirrored?asset.count-index-1:index];
-   return lane.selected&&path?[path]:[];
-  }):[];
-  const newLaneSignature=strokes.join('|');
+  const guidance=asset?junctionStrokes(asset,lanes,mirrored):{paths:[],confirmed:false};
+  arrows.setAttribute('stroke-dasharray',guidance.confirmed?'none':'7 2');
+  const newLaneSignature=guidance.paths.join('|');
   if(newLaneSignature!==laneSignature){
    laneSignature=newLaneSignature;
-   arrows.replaceChildren(...strokes.map(d=>{
+   arrows.replaceChildren(...guidance.paths.map(d=>{
     const path=document.createElementNS(overlay.namespaceURI,'path');path.setAttribute('d',d);return path;
    }));
   }
   simple.hidden=!!asset&&!frame.hidden;
-  simple.textContent=side==='left'?'↰':side==='right'?'↱':'↑';
-  caption.textContent=asset&&!frame.hidden?(strokes.length?'':'Illustrated junction'):'Follow the maneuver arrow';
+  simple.textContent=side==='left'?'↰':side==='right'?'↱':type==='underpass'?'↑':'';
+  caption.textContent=asset&&!frame.hidden?(guidance.confirmed?'':'Route direction · lane unverified'):'Follow the maneuver arrow';
   caption.hidden=!caption.textContent;
-  card.hidden=false;
+  card.hidden=!asset&&!simple.textContent;
  }
  return {update};
 }
