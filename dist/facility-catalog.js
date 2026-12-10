@@ -5,7 +5,7 @@
   window.loadFacilityCatalog = () => {
     if (window.RAHYAR_FACILITY_CATALOG) return Promise.resolve(window.RAHYAR_FACILITY_CATALOG);
     if (!pending)
-      pending = fetch('facility-catalog.json?v=18')
+      pending = fetch('facility-catalog.json?v=19')
         .then((r) => {
           if (!r.ok) throw Error('Facility inventory unavailable');
           return r.json();

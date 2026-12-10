@@ -20,6 +20,13 @@
    ?new maplibregl.Marker({element:node,anchor:'bottom',offset:[0,-38]}).setLngLat(coord).addTo(navigationMap)
    :L.marker([coord[1],coord[0]],{interactive:false,icon:L.divIcon({className:'nav-brand-leaflet',html:node,iconAnchor:[40,75]})}).addTo(map);
  }
+ function petroPassInRange(distance,point,along,headingDifference){
+  // Keep the mark visible at the forecourt even when the route line is on the
+  // highway. A passed roadside marker still disappears as the truck moves on.
+  if(distance<=100)return true;
+  if(point&&point.off<=500&&point.along>=along&&point.along-along<=500)return true;
+  return distance<=500&&headingDifference<=98&&(!point||point.along>=along);
+ }
  function updateBrands(onRoute){
   const candidates=[];
   if(map&&roadPositionFresh()){
@@ -43,11 +50,13 @@
    const retail=brands.indexOf(brand)>=6,range=retail?2000:500;
    if(distance>range+250)continue;
    const point=onRoute?project(place.coord):null;
-   if(retail?distance>2000:point?(point.off>350||point.along<progress||point.along-progress>range):distance>range)continue;
-   if(!retail&&!point&&distance>40&&lastSpeedMps>=3&&Number.isFinite(gpsTravelHeading)){
-    const bearing=bearingBetween(lastPos,place.coord);
-    if(Number.isFinite(bearing)&&Math.abs(((bearing-gpsTravelHeading+540)%360)-180)>98)continue;
-   }
+   const bearing=!retail&&distance>40&&lastSpeedMps>=3&&Number.isFinite(gpsTravelHeading)
+    ?bearingBetween(lastPos,place.coord):NaN;
+   const headingDifference=Number.isFinite(bearing)?Math.abs(((bearing-gpsTravelHeading+540)%360)-180):0;
+   if(retail){if(distance>range)continue;}
+   else if(brand.icon==='petropass'){
+    if(!petroPassInRange(distance,point,progress,headingDifference))continue;
+   }else if(point?(point.off>350||point.along<progress||point.along-progress>range):distance>range||headingDifference>98)continue;
    if(shown.some(item=>item.brand===brand&&hav(item.coord,place.coord)<35))continue;
    shown.push({brand,coord:place.coord});
    const id=[brand.label,...place.coord,navigationReady&&!watchlistPlace].join(':');

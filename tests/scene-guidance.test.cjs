@@ -73,3 +73,18 @@ test('portrait phone guidance leaves room for the map and fits above the trip sh
  assert.equal(junctionCardSize(90,390,390,844).visible,false);
  assert.equal(junctionCardSize(520,640,1024,768).height,410);
 });
+
+test('a nearby Petro-Pass remains visible when its forecourt is beside the routed highway',()=>{
+ const {petroPassInRange}=loadPart('place-graphics.js','function petroPassInRange','function updateBrands');
+ assert.equal(petroPassInRange(80,{off:380,along:950},1000,180),true);
+ assert.equal(petroPassInRange(470,{off:410,along:1200},1000,15),true);
+ assert.equal(petroPassInRange(475,{off:520,along:1200},1000,15),true);
+ assert.equal(petroPassInRange(250,{off:250,along:920},1000,130),false);
+ assert.equal(petroPassInRange(640,{off:480,along:1650},1000,25),false);
+ const facilities=require('../dist/facility-catalog.json').facilities;
+ const brandon=facilities.find(f=>f.sourceId==='brandon-210-highland');
+ const dryden=facilities.find(f=>f.sourceId==='dryden-petro-pass');
+ assert.equal(brandon?.commercialDiesel,true);
+ assert.equal(dryden?.brand,'Petro-Pass');
+ assert.ok(facilities.some(f=>f.sourceId==='N9284334824'&&f.coord[1]<brandon.coord[1]-.05));
+});
