@@ -135,6 +135,7 @@ function updateViaLabel() {
 }
 
 function selectedVia() {
+  if(window.RahyarTripExtras?.via())return window.RahyarTripExtras.via();
   const key=$('route-via').value;
   if(ONTARIO_HIGHWAYS[key])return {ontarioHighway:key};
   const via=key==='custom-via'?customVia:destinations[key];
@@ -341,7 +342,11 @@ function activateRoute(route,via,c,token) {
   routeViaPlace=via?.points?null:via;
   viaRouteDistance=routeViaPlace?(route.legs?.[0]?.distance??null):null;
   let along=0;
-  highwayWaypoints=(via?.points||[]).map((coord,index)=>({coord,at:along+=route.legs[index].distance}));
+  highwayWaypoints=(via?.points||[]).map((coord,index)=>{
+    const leg=route.legs?.[index]?.distance;
+    along=Number.isFinite(leg)?along+leg:project(coord).along;
+    return {coord,at:along};
+  });
   const point=project(lastPos||c);
   progress=point.off<=Math.max(45,(lastAccuracyMeters||0)*2)?point.along:0;
   guidanceOffRoute=false;
@@ -629,10 +634,12 @@ function onPosition(p,token) {
   drawPosition(c);
   if(pendingVia?.points&&reliable&&highwayWaypoints[0]?.at<=progress-15){
     highwayWaypoints=highwayWaypoints.filter(point=>point.at>progress-15);
+    if(pendingVia.userStops)window.RahyarTripExtras?.passed(highwayWaypoints.length);
     pendingVia=highwayWaypoints.length?{...pendingVia,points:highwayWaypoints.map(point=>point.coord)}:null;
     displayRouteChoices([]);
   }
   if(pendingVia&&viaRouteDistance!==null&&reliable&&progress>=viaRouteDistance-15){pendingVia=null;displayRouteChoices([])}
+  window.RahyarTripExtras?.update();
   refreshLiveProgress();
   if(mayRetry&&reliable&&typeof recoverRouteDetour==='function')recoverRouteDetour(c,token,heading);
   window.RahyarLocalCorridors?.discover().catch(()=>{});
@@ -680,6 +687,7 @@ function startFreeDrive(){
   },()=>{}, {enableHighAccuracy:true,maximumAge:0,timeout:20000});
 }
 function endTrip(arrived=false){
+  window.RahyarTripExtras?.clearStops();
   window.RahyarLocalCorridors?.reset();activeNavigationRoute=null;
   const journal=window.RahyarJournal?.finish(arrived).catch(()=>{});
   window.rahyarSetTripIntent?.(false);
@@ -719,6 +727,7 @@ function resetWatchListFilters(){
   }
 }
 function start(){
+  window.RahyarTripExtras?.closePreview();
   if(!dest){message('Choose a city or street address before starting the trip.',true);$('query').focus();return}
   const vehicle=$('route-vehicle').value;
   let profile=null;
@@ -809,6 +818,7 @@ $('destination').onchange=()=>{const c=destinations[$('destination').value];
   if(c)selectDestination(c)};
 function previewDestinationOnMap(city){
   if(watch!==null||coords.length||!Array.isArray(city?.coord)||city.coord.length!==2||!city.coord.every(Number.isFinite)||Math.abs(city.coord[0])>180||Math.abs(city.coord[1])>90)return false;
+  window.RahyarTripExtras?.remember();
   mainMapBrowsing=true;
   drawMapPin(city.coord);
   if(map)map.setView([city.coord[1],city.coord[0]],15,{animate:false});
@@ -935,11 +945,11 @@ function showCityResults(matches) {
       (city.mapPin ? ' · Navigate to pin' : city.postalMismatch ? ' · Postal code differs' : city.matchNote ? ' · ' + city.matchNote : '');
     button.onclick = () => {
       setPlaceSearchMode('destination');
-      if (mode === 'stop') setCustomVia(city);
+      if (mode === 'stop') {if(window.RahyarTripExtras)window.RahyarTripExtras.add(city);else setCustomVia(city);}
       else if (mode === 'watch') {
         addFocusWatchCity(city);
         $('search-status').textContent = city.name + ' saved to your Dashboard watchlist.';
-      } else setSearchedDestination(address ? {...city,addressLabel:address} : city);
+      } else {const preview=address?{...city,addressLabel:city.providerAddress||address}:city;setSearchedDestination(preview,watch!==null);if(watch===null)window.RahyarTripExtras?.preview(preview);}
     };
     if (mode !== 'destination') {
       results.append(button);

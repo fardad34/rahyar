@@ -1,6 +1,6 @@
 'use strict';
 (() => {
- let rows=[],markers=[],revision=0;
+ let rows=[],markers=[],revision=0,isAdmin=false;
  const options=[['scale','Truck scale'],['truck','Truck stop'],['rest','Rest area'],['fuel','Commercial truck fuel'],['parking','Truck parking']];
  const directions=['','Both','Northbound','Southbound','Eastbound','Westbound'];
  const guestKey='rahyar.guestTruckStops.v1';
@@ -45,16 +45,18 @@
   try{
    if(row.local)saveQueue(guestStops.filter(stop=>stop!==row));
    else{
+    if(!isAdmin)throw Error('Only an admin can remove a shared truck stop.');
     const cloud=window.RahyarCloud,client=cloud?.client();
     if(!client||!cloud.user||!navigator.onLine)throw Error('Connect and sign in to remove a shared stop.');
     const {data,error}=await client.from('rahyar_map_places').delete().eq('id',row.id).select('id');
-    if(error||!data?.length)throw Error('Only the driver who added this stop or an admin can remove it.');
+    if(error||!data?.length)throw Error('Only an admin can remove this shared stop.');
     revision++;rows=rows.filter(stop=>stop.id!==row.id);
    }
    draw();
   }catch(error){message(error.message,true);}
  }
  function attachRemove(pin,row){
+  if(!row.local&&!isAdmin)return;
   let timer,start;
   const cancel=()=>{clearTimeout(timer);start=null;};
   pin.addEventListener('pointerdown',event=>{
@@ -94,6 +96,11 @@
     ?L.marker(latLng,{icon:L.divIcon({className:'shared-truck-stop-pin',html:'<span class="truck-stop-pin-graphic">'+truckIcon(iconRotation(row))+'</span>',iconSize:[28,28]})})
     :L.circleMarker(latLng,{radius:6,color:'#63eeb4',fillOpacity:.85});
    markers.push(leafletMarker.bindTooltip(label).addTo(map));
+   if(isReportedStop&&!row.local&&isAdmin){
+    const change=element('button','Move or remove');change.type='button';
+    change.onclick=()=>{map.closePopup();void edit(row.id).catch(error=>message(error.message,true));};
+    leafletMarker.bindPopup(change);
+   }
    if(isReportedStop){
     const container=leafletMarker.getElement();
     const graphic=container?.querySelector('.truck-stop-pin-graphic');
@@ -103,7 +110,16 @@
     const pin=element('button',isReportedStop?'':'◆');pin.type='button';
     pin.className=isReportedStop?'shared-truck-stop-pin':'shared-place-pin';pin.title=row.name;
     if(isReportedStop){pin.innerHTML=truckIcon(iconRotation(row));pin.setAttribute('aria-label',row.name+(row.direction?' · '+row.direction:''));}
-    pin.onclick=event=>{event.stopPropagation();new maplibregl.Popup().setLngLat(coord).setDOMContent(label()).addTo(navigationMap);};
+    pin.onclick=event=>{
+     event.stopPropagation();
+     const content=element('div');content.append(label());
+     const info=new maplibregl.Popup().setLngLat(coord).setDOMContent(content).addTo(navigationMap);
+     if(isReportedStop&&!row.local&&isAdmin){
+      const change=element('button','Move or remove');change.type='button';
+      change.onclick=()=>{info.remove();void edit(row.id).catch(error=>message(error.message,true));};
+      content.append(change);
+     }
+    };
     const anchor=isReportedStop?element('div'):pin;
     if(isReportedStop){anchor.className='truck-stop-pin-anchor';anchor.append(pin);attachRemove(pin,row);}
     markers.push(new maplibregl.Marker({element:anchor}).setLngLat(coord).addTo(navigationMap));
@@ -122,7 +138,7 @@
   if(roadFacilities.length!==count){rebuildRoadTargets();render();drawRoute();}
   onRoute();
  }
- async function edit(){
+ async function edit(selectedId){
   const client=window.RahyarCloud?.client();
   if(!client||!window.RahyarCloud.user)return;
   const {data:admin}=await client.rpc('rahyar_claim_admin');if(admin!==true)return;
@@ -134,6 +150,7 @@
   const name=element('input');name.maxLength=90;name.placeholder='Place name';name.setAttribute('aria-label','Place name');
   const type=element('select');type.setAttribute('aria-label','Place type');for(const [key,label] of options)type.append(new Option(label,key));
   const direction=element('select');direction.setAttribute('aria-label','Entrance direction');for(const label of directions)direction.append(new Option(label||'Entrance direction unknown',label));
+  if(selectedId)list.value=selectedId;
   const location=element('p');
   const status=element('p');status.setAttribute('role','status');
   const save=element('button','Save place'),remove=element('button','Remove place'),close=element('button','Close');
@@ -146,6 +163,17 @@
    save.disabled=!point;remove.hidden=!row;
   }
   list.onchange=load;
+  const move=element('button','Move on map');move.type='button';
+  let picking=false;
+  move.onclick=()=>{
+   if(!list.value)return;
+   picking=true;dialog.close();
+   message('Tap the new location for this truck stop.');
+   window.RahyarMapPlaces?.pick(coord=>{
+    picking=false;point=coord;location.textContent='Map position: '+point.map(n=>n.toFixed(6)).join(', ');save.disabled=false;
+    dialog.showModal();
+   });
+  };
   save.onclick=async()=>{
    if(!name.value.trim()||!point){status.textContent='Enter a name and confirm the displayed location.';return;}
    save.disabled=true;
@@ -167,8 +195,8 @@
    await reload();dialog.close();
   };
   close.onclick=()=>dialog.close();
-  dialog.append(title,list,name,type,direction,location,save,remove,close,status);
-  document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());load();dialog.showModal();
+  dialog.append(title,list,name,type,direction,location,move,save,remove,close,status);
+  document.body.append(dialog);dialog.addEventListener('close',()=>{if(!picking&&!dialog.open)dialog.remove();});load();dialog.showModal();
  }
  function reportPlace(){
   const cloud=window.RahyarCloud;
@@ -277,11 +305,11 @@
  async function account(){
   const button=$('shared-place-admin');
   if(!button)return;
-  button.hidden=true;
+  button.hidden=true;isAdmin=false;draw();
   const cloud=window.RahyarCloud,user=cloud?.user;
   if(!user)return;
   const {data}=await cloud.client().rpc('rahyar_claim_admin');
-  if(cloud.user?.id===user.id)button.hidden=data!==true;
+  if(cloud.user?.id===user.id){isAdmin=data===true;button.hidden=!isAdmin;draw();}
  }
  window.RahyarSharedPlaces={reload,onRoute,reportedTruckStops:()=>[...rows,...guestStops].filter(row=>row.name===passByName).map(row=>({coord:[row.longitude,row.latitude],direction:row.direction})),nearbyFuel:()=>rows.filter(row=>row.kind==='fuel').map(row=>({name:row.name,coord:[row.longitude,row.latitude]}))};
  const contribute=element('button','Fuel / truck rest area');contribute.type='button';contribute.className='secondary';contribute.onclick=reportPlace;

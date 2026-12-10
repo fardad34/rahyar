@@ -123,7 +123,7 @@
   }
   return navigationReady&&!watchlistPlace
    ?new maplibregl.Marker({element:node,anchor:'bottom'}).setLngLat(coord).addTo(navigationMap)
-   :L.marker([coord[1],coord[0]],{interactive:false,icon:L.divIcon({className:'seelane-figure-marker',html:node,iconSize:[sign?138:92,sign?156:104],iconAnchor:[sign?69:46,sign?156:104]})}).addTo(map);
+   :L.marker([coord[1],coord[0]],{interactive:false,icon:L.divIcon({className:'seelane-figure-marker',html:node,iconSize:[sign?138:115,sign?156:130],iconAnchor:[sign?69:57.5,sign?156:130]})}).addTo(map);
  }
  function update(){
   const live=map&&watch!==null&&!isDemo&&!guidanceOffRoute&&gpsTime&&Date.now()-gpsTime<=15000;
@@ -177,11 +177,17 @@
   alignmentFrame=requestAnimationFrame(()=>{alignmentFrame=null;alignBrandPins();});
  }
  function alignBrandPins(){
+  if(watch!==null&&coords.length>1)for(const marker of figures.values()){
+   const figure=marker.getElement?.();if(!figure)continue;
+   const isPerson=figure.matches('.seelane-place-figure')||figure.querySelector('.seelane-place-figure');
+   window.RahyarTripExtras?.apart(marker,isPerson?38:12);
+  }
   const obstacles=[...figures.values()].map(marker=>marker.getElement?.()).filter(node=>node?.classList?.contains('seelane-place-figure')||node?.querySelector?.('.seelane-place-figure')).map(node=>node.getBoundingClientRect());
   for(const marker of brandPins.values()){
    const anchor=marker.getElement?.(),label=anchor?.matches('.nav-brand-pin')?anchor:anchor?.querySelector('.nav-brand-pin');
    if(!label)continue;
    label.style.translate='';
+   if(label===anchor){label.dataset.roadOffset='0';label.dataset.roadOffsetY='0';}
    const bounds=label.getBoundingClientRect();
    let delta=0;
    for(const person of obstacles){
@@ -189,7 +195,8 @@
      delta=Math.min(delta,person.top-bounds.bottom-6);
     }
    }
-   if(delta)label.style.translate='0 '+delta+'px';
+   if(watch!==null&&coords.length>1)window.RahyarTripExtras?.apart(marker,12,delta);
+   else if(delta)label.style.translate='0 '+delta+'px';
   }
  }
  function arrival(coord){

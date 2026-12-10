@@ -131,7 +131,11 @@ function createNavigationMarker(coord){const arrow=document.createElement('butto
   arrow.className='navigation-arrow';
   arrow.setAttribute('aria-label','Your position · change map orientation');
   arrow.onclick=e=>{e.stopPropagation();$('focus-orientation').click();};
-  navigationMarker=new maplibregl.Marker({element:arrow,rotationAlignment:'viewport',pitchAlignment:'viewport'}).setLngLat(coord).addTo(navigationMap)}
+  const stack=document.createElement('div');stack.className='navigation-vehicle-stack';
+  const bump=document.createElement('button');bump.type='button';bump.className='truck-bump-hit-area';bump.setAttribute('aria-label','Mark road bump here');
+  bump.onclick=event=>{event.stopPropagation();window.RahyarTripExtras?.saveBump();};
+  stack.append(arrow,bump);
+  navigationMarker=new maplibregl.Marker({element:stack,rotationAlignment:'viewport',pitchAlignment:'viewport'}).setLngLat(coord).addTo(navigationMap)}
 const imageryTiles='https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const imageryCredit='Imagery © Esri, Vantor, Earthstar Geographics and the GIS User Community';
 let navigationNight=false,navigationSatellite=false,navigationStyleTimer,fallbackBasemap=null,fallbackSatellite;

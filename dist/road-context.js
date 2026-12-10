@@ -210,15 +210,36 @@ async function fetchFacilityChunk(chunk){
   try{localStorage.setItem(key,JSON.stringify({time:Date.now(),elements,partial:!tagged||usable.length!==photon.length}))}catch{}return elements;
 }
 
+async function searchCommercialFuelOnRoute(){
+  const key=typeof tomtomPlacesKey==='function'?tomtomPlacesKey():'';
+  if(!key||activeRouteVehicle!=='truck'||!coords.length)return [];
+  const end=Math.min(routeLength,progress+40000),points=[];
+  for(let at=progress;at<end;at+=400)points.push(pointOnRoute(at));
+  points.push(pointOnRoute(end));
+  if(points.length<2)return [];
+  const query=new URLSearchParams({key,maxDetourTime:'480',limit:'24',categorySet:'7311'});
+  const matches=await getJSON('https://api.tomtom.com/search/2/searchAlongRoute/fuel.json?'+query,{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({route:{points:points.map(([lon,lat])=>({lon,lat}))}})
+  },8000);
+  return parseFacilityElements((matches.results||[]).flatMap(item=>{
+    const name=item.poi?.name||'',brand=(item.poi?.brands||[]).map(x=>x.name).join(' ');
+    if(!/petro[ -]?pass|cardlock|flying[ -]?j|truck stop|travel cent(?:er|re)|\bbvd\b/i.test(name+' '+brand))return [];
+    if(!Number.isFinite(item.position?.lon)||!Number.isFinite(item.position?.lat)||!item.id)return [];
+    return [{type:'tomtom-fuel',id:item.id,lon:item.position.lon,lat:item.position.lat,
+      tags:{name,brand:brand||name,amenity:'fuel',hgv:'yes'}}];
+  }));
+}
+
 async function scanFacilities(token,revision=routeRevision){
   const scan=++facilityLoadRevision,current=()=>token===session&&revision===routeRevision&&scan===facilityLoadRevision&&!isDemo;
   const chunks=discoveryChunks(coords);if(!chunks.length)return;facilityScanBusy=true;facilityScanFailed=0;updateTripInspectionCount();
-  try{const catalog=window.RAHYAR_FACILITY_CATALOG||await (window.loadFacilityCatalog?window.loadFacilityCatalog():getJSON('facility-catalog.json?v=19'));if(!current())return;facilityCatalogLoaded=true;const entries=[];
+  try{const catalog=window.RAHYAR_FACILITY_CATALOG||await (window.loadFacilityCatalog?window.loadFacilityCatalog():getJSON('facility-catalog.json?v=20'));if(!current())return;facilityCatalogLoaded=true;const entries=[];
     for(const f of catalog.facilities||[]){if(f.kind==='scale'&&f.access!=='public')continue;
       const p=project(f.coord);
       if(p.off<2500&&p.along>=progress-150&&p.along<=routeLength)entries.push({...f,en:f.name,at:p.along,off:p.off,osmType:f.sourceType||'bts',osmId:f.sourceId})}
     mergeFacilities(entries);
     window.RahyarSharedPlaces?.onRoute();
+    void searchCommercialFuelOnRoute().then(items=>{if(current()&&items.length)mergeFacilities(items);}).catch(()=>{});
   }catch(error){facilityScanFailed++;console.warn('Facility inventory failed',error);}
 $('retry-facilities').hidden=true;let complete=0,consecutiveFailures=0;
   for(const chunk of chunks){if(!current())return;
