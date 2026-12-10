@@ -104,6 +104,12 @@ function syncNavigationData(){
   if(navigationRouteRevision!==key){navigationRouteRevision=key;
     navigationMap.getSource('journey').setData(coords.length>1?{type:'Feature',geometry:{type:'LineString',coordinates:coords},properties:{}}:{type:'FeatureCollection',features:[]})}
   navigationMap.getSource('stops').setData(navigationFeatures());
+  const driving=typeof watch!=='undefined'&&watch!==null&&coords.length>1&&!(typeof isDemo!=='undefined'&&isDemo);
+  for(const layer of navigationMap.getStyle?.()?.layers||[]){
+   if(layer.type!=='symbol'||!['transportation_name','transportation-name','road_name'].includes(layer['source-layer']))continue;
+   const visibility=driving?'none':'visible';
+   if(navigationMap.getLayoutProperty(layer.id,'visibility')!==visibility)navigationMap.setLayoutProperty(layer.id,'visibility',visibility);
+  }
 }
 function navigationBearing(){return mapHeadingUp?(mapDisplayHeading??gpsTravelHeading??0):0}
 function followNavigationPosition(coord,reset=false){

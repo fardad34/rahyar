@@ -101,7 +101,8 @@
   const gps=screenPoint(lastPos||coords[0]);
   // Use projected geometry, with a margin for the width of the rendered route.
   if(!projectedFrame||projectedFrame.view!==view){
-   projectedFrame={view,lines:coords.map(screenPoint).filter(Boolean)};
+   const localRoads=typeof mappedRoadSurfaces==='undefined'?[]:mappedRoadSurfaces;
+   projectedFrame={view,lines:[coords.map(screenPoint).filter(Boolean),...localRoads.map(road=>road.map(p=>screenPoint([p.lon,p.lat])).filter(Boolean))]};
    requestAnimationFrame(()=>{projectedFrame=null;});
   }
   const {lines}=projectedFrame;
@@ -118,7 +119,7 @@
   const safe=dx=>{
    const x=box.x+dx-padding,y=box.y-padding,w=box.w+2*padding,h=box.h+2*padding;
    if(x<0||x+w>root.width||y<0||y+h>root.height)return false;
-   for(let i=1;i<lines.length;i++)if(clip(lines[i-1],lines[i],x,y,w,h))return false;
+   for(const line of lines)for(let i=1;i<line.length;i++)if(clip(line[i-1],line[i],x,y,w,h))return false;
    return !gps||gps.x<x||gps.x>x+w||gps.y<y||gps.y>y+h;
   };
   const offset=[0,32,-32,64,-64,104,-104,154,-154].find(safe);
