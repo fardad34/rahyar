@@ -222,7 +222,7 @@ function drawPosition(c){$('main-map-center').disabled=false;
 function routeCityCandidates(list, destination, length, locate, via=null, viaAt=null, boundaries=new Map(), samples=[], routePoint=null, lookupRegion=null, roads=[]){
   const candidates=[];
   for(const city of list){
-    if(hav(city.coord,destination.coord)<=1500)continue;
+    if(searchKey(city.en||city.name)===searchKey(destination.en||destination.name||'')&&hav(city.coord,destination.coord)<=1500)continue;
     const nearest=locate(city.coord);
     if(nearest.off>=CITY_CORRIDOR_METERS)continue;
     const relations=boundaries.get(searchKey(city.en||city.name))||[];
@@ -280,7 +280,7 @@ function discoveryChunks(line){
 }
 
 async function discoverCities(token,revision=routeRevision){
-  const chunks=discoveryChunks(coords),found=[...known];let completed=0,failures=0,hasCatalog=false;
+  const chunks=discoveryChunks(coords),found=[...known,...cityTargets.filter(city=>!city.final)];let completed=0,failures=0,hasCatalog=false;
   const current=()=>token===session&&revision===routeRevision&&!isDemo;
   discoveryBusy=true;$('retry-cities').hidden=true;
   $('discovery-status').textContent="Finding cities along your route\u2026";

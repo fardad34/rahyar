@@ -27,6 +27,7 @@
   return existing==='Both'||existing===requested;
  }
  function truckIcon(rotation=90){
+  if(rotation===90)return '<span class="truck-pair">'+truckIcon(0)+truckIcon(180)+'</span>';
   return '<svg viewBox="0 0 32 32" aria-hidden="true"><g transform="rotate('+rotation+' 16 16)"><path d="M9 14V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v7" fill="#2b89da" stroke="#133a64" stroke-width="1.5"/><path d="M12 7h8l1 4H11z" fill="#d5f2ff"/><path d="M9 12h14v15a1 1 0 0 1-1 1H10a1 1 0 0 1-1-1z" fill="#edf6ff" stroke="#133a64" stroke-width="1.5"/><path d="M8 15v4m16-4v4M8 23v4m16-4v4" stroke="#192736" stroke-width="2.5" stroke-linecap="round"/></g></svg>';
  }
  function onRoute(){
@@ -84,6 +85,20 @@
   const side=(bearing+90)*Math.PI/180,meters=24;
   return [coord[0]+Math.sin(side)*meters/(111320*Math.max(.1,Math.cos(coord[1]*Math.PI/180))),coord[1]+Math.cos(side)*meters/111320];
  }
+ function stopActions(row,label,close){
+  const panel=element('div');panel.append(label());
+  const place={name:row.name===passByName?'Truck stop':row.name,coord:[row.longitude,row.latitude]};
+  for(const [name,action] of [
+   ['Navigate here',()=>{if(watch===null||confirm('Replace the current destination with this truck stop?'))setSearchedDestination(place,true);}],
+   ['Add stop',()=>window.RahyarTripExtras?.add(place)],
+   ...(!row.local&&isAdmin?[['Move or remove',()=>void edit(row.id).catch(error=>message(error.message,true))]]:[])
+  ]){
+   const control=element('button',name);control.type='button';
+   control.onclick=event=>{event.stopPropagation();close();action();};
+   panel.append(control);
+  }
+  return panel;
+ }
  function draw(){
   markers.forEach(marker=>marker.remove());markers=[];
   if(!map)return;
@@ -96,11 +111,7 @@
     ?L.marker(latLng,{icon:L.divIcon({className:'shared-truck-stop-pin',html:'<span class="truck-stop-pin-graphic">'+truckIcon(iconRotation(row))+'</span>',iconSize:[28,28]})})
     :L.circleMarker(latLng,{radius:6,color:'#63eeb4',fillOpacity:.85});
    markers.push(leafletMarker.bindTooltip(label).addTo(map));
-   if(isReportedStop&&!row.local&&isAdmin){
-    const change=element('button','Move or remove');change.type='button';
-    change.onclick=()=>{map.closePopup();void edit(row.id).catch(error=>message(error.message,true));};
-    leafletMarker.bindPopup(change);
-   }
+   if(isReportedStop)leafletMarker.bindPopup(()=>stopActions(row,label,()=>map.closePopup()));
    if(isReportedStop){
     const container=leafletMarker.getElement();
     const graphic=container?.querySelector('.truck-stop-pin-graphic');
@@ -112,13 +123,8 @@
     if(isReportedStop){pin.innerHTML=truckIcon(iconRotation(row));pin.setAttribute('aria-label',row.name+(row.direction?' · '+row.direction:''));}
     pin.onclick=event=>{
      event.stopPropagation();
-     const content=element('div');content.append(label());
-     const info=new maplibregl.Popup().setLngLat(coord).setDOMContent(content).addTo(navigationMap);
-     if(isReportedStop&&!row.local&&isAdmin){
-      const change=element('button','Move or remove');change.type='button';
-      change.onclick=()=>{info.remove();void edit(row.id).catch(error=>message(error.message,true));};
-      content.append(change);
-     }
+     const info=new maplibregl.Popup().setLngLat(coord);
+     info.setDOMContent(isReportedStop?stopActions(row,label,()=>info.remove()):label()).addTo(navigationMap);
     };
     const anchor=isReportedStop?element('div'):pin;
     if(isReportedStop){anchor.className='truck-stop-pin-anchor';anchor.append(pin);attachRemove(pin,row);}
@@ -326,7 +332,6 @@
  const title=element('strong','Report a truck stop');
  title.className='truck-stop-report-title';
  const secondaryChoices=element('div');secondaryChoices.className='truck-stop-report-options report-other-options';
- for(const [category,label] of [['construction','Construction'],['closed','Road closed']]){const control=reportButtons.querySelector('[data-report="'+category+'"]');if(control){control.append(element('span',label));secondaryChoices.append(control);}}
  secondaryChoices.prepend(contribute);
  reportButtons.append(title,choices,secondaryChoices);
  const sync=element('button','Share truck stops saved on this device');sync.type='button';sync.className='secondary';

@@ -81,11 +81,24 @@
  function schedulePreview(){clearTimeout(timer);timer=setTimeout(()=>closePreview(true),7000);}
  document.addEventListener('pointerdown',()=>{if(satellite)schedulePreview();},{passive:true});
  const cityMarkers=new Map();
- let bumpMarker,bumps=[];
- try{const stored=JSON.parse(localStorage.getItem('rahyar.roadBumps.v1')||'[]');if(Array.isArray(stored))bumps=stored.filter(b=>b.coord?.length===2&&b.coord.every(Number.isFinite)&&Number.isFinite(b.bearing));}catch{}
- function addMarker(coord,element){
+ let bumpMarker,bumps=[],bumpKey,justSaved;
+ function loadBumps(){
+  const id=window.RahyarCloud?.user?.id;
+  const key='rahyar.roadBumps.v1'+(id?'.'+id:'');
+  if(key===bumpKey)return;
+  bumpKey=key;bumps=[];justSaved=null;
+  try{
+   const stored=JSON.parse(localStorage.getItem(key)||'[]');
+   if(Array.isArray(stored))bumps=stored.filter(b=>b.coord?.length===2&&b.coord.every(Number.isFinite)&&Number.isFinite(b.bearing));
+  }catch{}
+ }
+ function writeBumps(next){
+  try{localStorage.setItem(bumpKey,JSON.stringify(next));bumps=next;return true;}
+  catch{message('Could not save the bump change.',true);return false;}
+ }
+ function addMarker(coord,element,interactive=false){
   if(navigationReady&&navigationMap&&!watchlistPlace)return new maplibregl.Marker({element,anchor:'bottom'}).setLngLat(coord).addTo(navigationMap);
-  if(map)return L.marker([coord[1],coord[0]],{interactive:false,icon:L.divIcon({html:element,className:'trip-map-text-marker',iconSize:[0,0]})}).addTo(map);
+  if(map)return L.marker([coord[1],coord[0]],{interactive,icon:L.divIcon({html:element,className:'trip-map-text-marker',iconSize:[0,0]})}).addTo(map);
  }
  function screenPoint(coord){
   return navigationReady&&navigationMap&&!watchlistPlace?navigationMap.project(coord):map?.latLngToContainerPoint([coord[1],coord[0]]);
@@ -98,7 +111,9 @@
   const previous=Number(node.dataset.roadOffset||0),r=node.getBoundingClientRect();
   const previousY=Number(node.dataset.roadOffsetY||0);
   const box={x:r.left-root.left-previous,y:r.top-root.top-previousY+vertical,w:r.width,h:r.height};
-  const gps=screenPoint(lastPos||coords[0]);
+  if(box.x+box.w < -154 || box.x > root.width+154 || box.y+box.h < 0 || box.y>root.height)return;
+  const vehicle=lastPos||coords[0];
+  const gps=vehicle?screenPoint(vehicle):null;
   // Use projected geometry, with a margin for the width of the rendered route.
   if(!projectedFrame||projectedFrame.view!==view){
    const localRoads=typeof mappedRoadSurfaces==='undefined'?[]:mappedRoadSurfaces;
@@ -130,14 +145,52 @@
  }
  function saveBump(){
   if(watch===null||isDemo||guidanceOffRoute||!lastPos||!gpsTime||Date.now()-gpsTime>15000||!coords.length)return;
+  loadBumps();
   const point=project(lastPos);
   if(point.off>35)return;
   const coord=pointOnRoute(point.along),bearing=bearingBetween(pointOnRoute(Math.max(0,point.along-20)),pointOnRoute(Math.min(routeLength,point.along+20)));
   if(!coord||!Number.isFinite(bearing)||bumps.some(b=>hav(b.coord,coord)<22&&Math.abs(((b.bearing-bearing+540)%360)-180)<40))return;
-  const next=[...bumps,{coord,bearing}];
-  try{localStorage.setItem('rahyar.roadBumps.v1',JSON.stringify(next));bumps=next;message('Bump saved on this device.');}catch{message('Could not save the bump.',true);}
+  const bump={coord,bearing};
+  if(writeBumps([...bumps,bump])){justSaved={bump,until:Date.now()+12000};update();message('Bump saved on this device.');}
+ }
+ function bumpActions(bump){
+  const dialog=make('dialog');dialog.className='nav-feature-dialog';
+  const remove=make('button','Delete flag'),move=make('button','Move on map'),close=make('button','Close');
+  dialog.append(make('h2','Road bump flag'),remove,move,close);
+  document.body.append(dialog);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  remove.onclick=()=>{if(writeBumps(bumps.filter(item=>item!==bump))){justSaved=null;dialog.close();update();}};
+  close.onclick=()=>dialog.close();
+  move.onclick=()=>{
+   const key=bumpKey;dialog.close();message('Tap the corrected bump location on the map.');
+   window.RahyarMapPlaces?.pick(coord=>{
+    loadBumps();if(key!==bumpKey)return;
+    const moved={...bump,coord};
+    if(writeBumps(bumps.map(item=>item===bump?moved:item))){
+     justSaved={bump:moved,until:Date.now()+12000};update();
+    }
+   });
+  };
+  dialog.showModal();
+ }
+ function bumpFlag(bump){
+  const flag=make('button');flag.type='button';flag.className='road-bump-flag';
+  flag.setAttribute('aria-label','Hold for three seconds to edit the road bump flag');
+  let timer,start;
+  const cancel=()=>{clearTimeout(timer);start=null;};
+  flag.onpointerdown=event=>{
+   if(!event.isPrimary||event.button!==0)return;
+   event.stopPropagation();start=[event.clientX,event.clientY];
+   timer=setTimeout(()=>{cancel();if(flag.isConnected)bumpActions(bump);},3000);
+  };
+  flag.onpointermove=event=>{if(start&&Math.hypot(event.clientX-start[0],event.clientY-start[1])>10)cancel();};
+  flag.onpointerup=flag.onpointercancel=flag.onpointerleave=cancel;
+  flag.oncontextmenu=event=>event.preventDefault();
+  flag.onclick=event=>{event.stopPropagation();if(event.detail===0)bumpActions(bump);};
+  return flag;
  }
  function update(){
+  loadBumps();
   const active=watch!==null&&!isDemo&&!guidanceOffRoute&&coords.length>1;
   const host=navigationReady&&navigationMap&&!watchlistPlace?navigationMap:map;
   if(markerHost!==host){cityMarkers.forEach(entry=>entry.marker.remove());cityMarkers.clear();bumpMarker?.marker?.remove();bumpMarker=null;markerHost=host;}
@@ -162,8 +215,9 @@
    const bearing=bearingBetween(pointOnRoute(Math.max(0,p.along-20)),pointOnRoute(Math.min(routeLength,p.along+20)));
    return Number.isFinite(bearing)&&Math.abs(((bearing-b.bearing+540)%360)-180)<40;
   });
+  if(!upcoming&&justSaved?.until>Date.now())upcoming=justSaved.bump;
   if(bumpMarker?.place!==upcoming){bumpMarker?.marker?.remove();bumpMarker=null;
-   if(upcoming){const flag=make('span');flag.className='road-bump-flag';flag.setAttribute('aria-label','Reported road bump');const marker=addMarker(upcoming.coord,flag);if(marker)bumpMarker={place:upcoming,marker};}}
+   if(upcoming){const marker=addMarker(upcoming.coord,bumpFlag(upcoming),true);if(marker)bumpMarker={place:upcoming,marker};}}
   if(bumpMarker)apart(bumpMarker.marker,22);
  }
  setInterval(update,1000);

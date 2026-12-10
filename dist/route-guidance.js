@@ -63,7 +63,7 @@ function buildRouteManeuvers(route) {
       const type = step.maneuver?.type;
       if (step.distance > 0) {
         const road = routeRoadLabel(step);
-        if (routeRoads.at(-1)?.road !== road) routeRoads.push({at: distance, road});
+        if (routeRoads.at(-1)?.road !== road) routeRoads.push({at: distance, road, exit:step.exits?.replace(/;/g,' / ')});
       }
       if (type && !(type === 'arrive' && index < legs.length - 1) && !['depart', 'notification', 'new name'].includes(type)) {
         maneuvers.push({destinations:step.destinations?.replace(/;/g,' / '),speech:{type,modifier:step.maneuver.modifier,exit:step.exits?.replace(/;/g,' / '),roundaboutExit:step.maneuver.exit,road:routeRoadLabel(step)},at: distance, instruction: maneuverInstruction(step, previousRoad), symbol: maneuverSymbol(step.maneuver), direction: step.maneuver.modifier?.includes('left') ? 'left' : step.maneuver.modifier?.includes('right') ? 'right' : null});

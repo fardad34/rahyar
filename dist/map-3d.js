@@ -138,9 +138,7 @@ function createNavigationMarker(coord){const arrow=document.createElement('butto
   arrow.setAttribute('aria-label','Your position · change map orientation');
   arrow.onclick=e=>{e.stopPropagation();$('focus-orientation').click();};
   const stack=document.createElement('div');stack.className='navigation-vehicle-stack';
-  const bump=document.createElement('button');bump.type='button';bump.className='truck-bump-hit-area';bump.setAttribute('aria-label','Mark road bump here');
-  bump.onclick=event=>{event.stopPropagation();window.RahyarTripExtras?.saveBump();};
-  stack.append(arrow,bump);
+  stack.append(arrow);
   navigationMarker=new maplibregl.Marker({element:stack,rotationAlignment:'viewport',pitchAlignment:'viewport'}).setLngLat(coord).addTo(navigationMap)}
 const imageryTiles='https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const imageryCredit='Imagery © Esri, Vantor, Earthstar Geographics and the GIS User Community';
@@ -253,7 +251,12 @@ function showRasterMapFallback(reason){
   if(map&&navigationMap&&!watchlistPlace){const center=navigationMap.getCenter();map.setView([center.lat,center.lng],Math.min(19,navigationMap.getZoom()),{animate:false});}
   $('map-render-status').textContent=reason;
   map?.invalidateSize({pan:false});
-  if(coords.length)drawRoute();if(lastPos)drawPosition(lastPos);
+  if(coords.length>1)drawRoute();if(lastPos)drawPosition(lastPos);
+  requestAnimationFrame(()=>{
+    if(navigationReady||$('map').hidden||!map)return;
+    map.invalidateSize({pan:false});
+    routeLayer?.redraw().bringToFront();
+  });
   window.RahyarRouteOptions?.render();
   if(typeof syncTrafficLayers==='function')syncTrafficLayers(true);
 }
@@ -263,19 +266,16 @@ function waitForNavigationStyle(){
   navigationStyleTimer=setTimeout(()=>{
     if(navigationBasemapReady)return;
     showRasterMapFallback('2D map · primary basemap unavailable. Retry map in Map layers.');
-    if(typeof message==='function')message('3D map tiles could not load. Showing 2D streets; your trip is preserved.',true);
   },20000);
 }
 function navigationBaseSourceIds(style,satellite){return new Set(Object.entries(style.sources||{}).filter(([id,source])=>source.type===(satellite?'raster':'vector')).map(([id])=>id));}
 function navigationBaseTileReady(event,sourceIds){return sourceIds.has(event.sourceId)&&event.tile?.state==='loaded';}
 function completeNavigationBasemap(event){
   if(navigationBasemapReady||navigationContextLost||!navigationBaseTileReady(event,navigationBasemapSources))return;
-  navigationBasemapReady=true;navigationReady=true;navigationFailed=false;clearTimeout(navigationStyleTimer);
+  if(!navigationMap.getLayer('journey-line'))return;
+  navigationBasemapReady=true;navigationReady=true;navigationFailed=false;styleRetryDelay=60000;clearTimeout(navigationStyleTimer);
   const host=$('navigation-map');
   window.RahyarMapRecovery?.(true);
-  if(coords.length>1&&!navigationMap.getLayer('journey-line')){
-    showRasterMapFallback('2D map · restoring route layers');return;
-  }
   host.hidden=false;host.classList.add('ready');host.style.visibility='visible';host.style.pointerEvents='auto';
   $('map').hidden=!watchlistPlace;$('map-dimension').disabled=false;
   $('map-render-status').textContent=navigationSatellite?'Satellite · Esri World Imagery':'3D · OpenFreeMap / OpenStreetMap';
@@ -285,7 +285,7 @@ function completeNavigationBasemap(event){
   window.RahyarRouteOptions?.render();if(typeof syncTrafficLayers==='function')syncTrafficLayers(true);
 }
 
-let lastStyleRetry=0;
+let lastStyleRetry=0,styleRetryDelay=60000;
 function retryNavigationStyle(){
  if(!navigationMap||navigationContextLost)return;
  lastStyleRetry=Date.now();
@@ -293,12 +293,14 @@ function retryNavigationStyle(){
  navigationMap.setStyle(navigationStyle(),{diff:false});
 }
 function recoverNavigationAfterWake(){
- if(navigationFailed&&!navigationContextLost&&navigator.onLine&&Date.now()-lastStyleRetry>60000)retryNavigationStyle();
+ if(document.hidden||!navigationFailed||navigationContextLost||!navigator.onLine||Date.now()-lastStyleRetry<styleRetryDelay)return;
+ styleRetryDelay=Math.min(styleRetryDelay*2,300000);
+ retryNavigationStyle();
 }
 function initNavigationMap(){
   initMapTheme();
   const button=$('map-dimension');
-  button.onclick=()=>{if(navigationMap&&(!navigationReady||navigationFailed)){retryNavigationStyle();return;}navigationPitch=!navigationPitch;
+  button.onclick=()=>{if(navigationMap&&(!navigationReady||navigationFailed)){navigationPitch=true;try{localStorage.setItem('rahyar.map-pitch','3D');}catch{}retryNavigationStyle();return;}navigationPitch=!navigationPitch;
     try{localStorage.setItem('rahyar.map-pitch',navigationPitch?'3D':'2D');}catch{}
     button.textContent=navigationPitch?'3D':'2D';
     button.setAttribute('aria-pressed',String(navigationPitch));
@@ -331,7 +333,7 @@ function initNavigationMap(){
     }
     navigationMap.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-left');
     navigationMap.on('sourcedata',completeNavigationBasemap);
-    navigationMap.on('moveend',()=>{if(mainMapBrowsing&&navigationFailed&&!navigationContextLost&&navigator.onLine&&Date.now()-lastStyleRetry>60000)retryNavigationStyle();});
+    navigationMap.on('moveend',()=>{if(mainMapBrowsing)recoverNavigationAfterWake();});
     navigationMap.on('style.load',()=>{
       const firstStyle=!host.classList.contains('ready');
       navigationReady=false;navigationFailed=false;navigationRouteRevision='';host.hidden=false;button.disabled=false;host.classList.remove('ready');host.style.visibility='hidden';host.style.pointerEvents='none';$('map').hidden=false;navigationBasemapSources=navigationBaseSourceIds(navigationMap.getStyle(),navigationSatellite);$('map-render-status').textContent='Loading map tiles · 2D streets available';
@@ -346,7 +348,11 @@ function initNavigationMap(){
       if(firstStyle&&coords.length&&!mainMapBrowsing&&!document.body.classList.contains('driving'))fitNavigationRoute();
     });
     navigationMap.on('click','journey-stops',e=>{if(pickingMapPin)return;const f=e.features?.[0];if(!f)return;const label=document.createElement('div');label.textContent=f.properties.name+' · '+f.properties.kind;new maplibregl.Popup().setLngLat(f.geometry.coordinates).setDOMContent(label).addTo(navigationMap)});
-    navigationMap.on('webglcontextlost',e=>{navigationContextLost=true;navigationBasemapReady=false;e.originalEvent?.preventDefault?.();navigationReady=false;navigationFailed=true;host.hidden=true;$('map').hidden=false;map?.invalidateSize({pan:false});drawRoute();if(lastPos)drawPosition(lastPos);window.RahyarRouteOptions?.render();$('map-render-status').textContent='2D fallback · Graphics context lost; selected route preserved';});
+    navigationMap.on('webglcontextlost',event=>{
+      event.originalEvent?.preventDefault?.();navigationContextLost=true;navigationBasemapReady=false;
+      clearTimeout(navigationStyleTimer);
+      showRasterMapFallback('2D fallback · Graphics context lost');
+    });
     navigationMap.on('webglcontextrestored',()=>{
       navigationContextLost=false;
       waitForNavigationStyle();
@@ -374,7 +380,9 @@ function initNavigationMap(){
       if(!navigationReady||navigationSatellite||!navigationBasemapSources.has(event.sourceId)||baseErrorTimer)return;
       baseErrorTimer=setTimeout(()=>{baseErrorTimer=null;if(!navigationReady||navigationContextLost)return;const canvas=navigationMap.getCanvas(),x=canvas.clientWidth/2,y=canvas.clientHeight/2;const visible=navigationMap.queryRenderedFeatures([[x*.2,y*.2],[x*1.8,y*1.8]]).some(f=>navigationBasemapSources.has(f.source));if(!visible){navigationBasemapReady=false;showRasterMapFallback('2D map · vector tiles failed in this area. Retry 3D in Map layers.');}},3000);
     });
+    lastStyleRetry=Date.now();
     waitForNavigationStyle();
+    setInterval(recoverNavigationAfterWake,15000);
     window.addEventListener('resize',()=>navigationMap?.resize());
     window.addEventListener('online',recoverNavigationAfterWake);
   }catch(error){console.warn('3D map initialization failed',error);

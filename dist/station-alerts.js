@@ -87,7 +87,7 @@ function updateStationWarning() {
     clearTimeout(stationNoticeTimer);notice.replaceChildren();displayedStation=null;
   }
   const liveDistance=notice.querySelector('.station-live-distance');
-  if(displayedStation&&liveDistance)liveDistance.textContent=nearDistance(Math.max(0,displayedStation.at-progress));
+  if(displayedStation&&liveDistance)liveDistance.textContent=(Math.max(0,displayedStation.at-progress)/1000).toFixed(1)+' km';
   if(brakeSign){
     if(brakeRevision!==routeRevision){brakeRevision=routeRevision;brakeWarning=null;brakeSeen.clear();}
     const candidate=nextBrakeCheck(5000);
@@ -111,7 +111,7 @@ function updateStationWarning() {
   for(const threshold of [1,3,10,20])if(threshold>=stage)stages.add(threshold);
   displayedStation={at:station.at,revision:routeRevision};
   const government=isGovernmentFacility(station);
-  const observation = government?currentStationObservation(station):null;
+  const observation = currentStationObservation(station);
   const status = observation && observation.status!=='unknown' ? 'Drivers report '+observation.status+'; not official' : 'Current status unknown';
   const message = (government?'Inspection station ahead: ':'Truck scale ahead: ')+station.name+'. '+status+'. Follow posted signs.';
   const lamps=document.createElement('span');
@@ -122,7 +122,7 @@ function updateStationWarning() {
   name.textContent=government?'Inspection Station':'Truck Scale';
   const detail=document.createElement('span');
   detail.className='station-live-distance';
-  detail.textContent=nearDistance(Math.max(0,station.at-progress));
+  detail.textContent=(Math.max(0,station.at-progress)/1000).toFixed(1)+' km';
 
   notice.dataset.status=observation?.status||'unknown';
   notice.dataset.leaving='false';
@@ -134,7 +134,6 @@ function updateStationWarning() {
     const button=document.createElement('button');
     button.type='button';button.textContent=label;button.dataset.state=state;
     button.onclick=async()=>{
-      notice.dataset.status=state;
       if(Math.abs(station.at-progress)>1500||!lastPos||hav(lastPos,station.coord)>1500){
         feedback.textContent='Report when you can see the station within 1.5 km.';
         return;
@@ -144,6 +143,8 @@ function updateStationWarning() {
       clearTimeout(stationNoticeTimer);
       try{
         const result=await window.rahyarSubmitStation(station,state);
+        notice.dataset.status=state;
+        actions.remove();
         feedback.textContent=result.queued?'Observation queued offline.':'Observation shared.';
       }catch(error){feedback.textContent=error.message;}
       finally{
@@ -153,7 +154,7 @@ function updateStationWarning() {
     };
     actions.append(button);
   }
-  notice.replaceChildren(lamps,name,detail,...(government&&stage===1?[actions,feedback]:[]));
+  notice.replaceChildren(lamps,name,detail,...(stage===1?[actions,feedback]:[]));
   clearTimeout(stationNoticeTimer);
   if(stage!==1)dismissStationWarning(notice);
   if(typeof speedAlertBeep==='function')speedAlertBeep(3);

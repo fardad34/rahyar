@@ -108,7 +108,11 @@
    activeNavigationRoute=savedChoices[savedIndex]||snapshot.route;
    guidanceOffRoute=!activeRouteMatchesTollPreference();
    if(!guidanceOffRoute)displayRouteChoices(savedChoices,savedIndex);
-   setTargets(snapshot.cities?.length?snapshot.cities:known);drawRoute();
+   const savedCities=(snapshot.cities||[]).filter(city=>Number.isFinite(city.at)&&city.at>=0&&city.at<=routeLength&&city.coord?.every(Number.isFinite));
+   if(savedCities.some(city=>city.final)){
+    cityTargets=savedCities;rebuildRoadTargets();render();
+   }else setTargets(known);
+   drawRoute();
    $('route-type').textContent='Saved route preview · Revalidate before driving';
    $('map-status').textContent='Saved origin → '+snapshot.destination.name+' · GPS tracking is off';
    $('start').textContent='Start & revalidate saved route';

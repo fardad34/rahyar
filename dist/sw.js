@@ -2,12 +2,12 @@
 const ROOT = new URL(self.registration.scope),
   ORIGIN = ROOT.origin;
 const PREFIX = 'rahyar-sw-v1-',
-  REV = '20261210-position-anchor';
+  REV = '20261210-map-recovery';
 const CACHES = {
   shell: PREFIX + 'shell-' + REV,
   data: PREFIX + 'data-' + REV,
   cdn: PREFIX + 'cdn-' + REV,
-  tiles: PREFIX + 'tiles-' + REV,
+  tiles: PREFIX + 'tiles-20261210-position-anchor',
 };
 const OPTIONAL = [
   'app-icon-512.png',
@@ -20,6 +20,7 @@ const OPTIONAL = [
   'junction-scenes/merge.webp',
   'junction-scenes/cloverleaf.webp',
   'junction-scenes/underpass.webp',
+  'map-figures/report-officer.jpg',
   'map-figures/truck.webp',
   'map-figures/rest.webp',
   'map-figures/inspection.webp',
