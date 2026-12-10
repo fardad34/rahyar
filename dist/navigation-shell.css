@@ -542,7 +542,7 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .road-bump-flag{position:relative;display:block;width:32px;height:36px;filter:drop-shadow(0 1px 2px #471600)}
 .road-bump-flag::before{content:'';position:absolute;inset:0 auto 0 3px;width:3px;background:#694627}
 .road-bump-flag::after{content:'';position:absolute;inset:0 0 40% 6px;background:#ff7818;clip-path:polygon(0 0,100% 48%,0 100%)}
-.navigation-vehicle-stack{position:relative}
+.maplibregl-marker.navigation-vehicle-stack{position:absolute;top:0;left:0;display:flex}
 .truck-bump-hit-area{display:none;position:absolute;z-index:1;opacity:0;bottom:-20px;left:50%;transform:translateX(-50%);width:3cm;height:2cm;border:0}
 #nav-shell.nav-has-route .truck-bump-hit-area{display:block}
 .seelane-place-figure{width:115px;height:130px;--figure-width:66px}
