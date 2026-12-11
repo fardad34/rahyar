@@ -599,12 +599,13 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .nav-route-preview-pin{display:block;max-width:260px;padding:7px 11px;border:2px solid white;border-radius:10px;background:#4e299e;color:white;font-weight:750}
 #nav-shell .nav-trip-sheet[data-state=collapsed] .nav-trip-overview{align-items:start;padding-bottom:0;min-height:0}
 #nav-shell .nav-trip-sheet[data-state=collapsed] .nav-destination-info{
- position:relative;top:-8px;left:-10px;gap:2px;align-self:start;
+ position:relative;top:-14px;left:clamp(8px,2vw,24px);gap:2px;align-self:start;
 }
 #nav-shell .nav-trip-sheet[data-state=collapsed] .nav-destination-info > :is(.nav-trip-destination,#nav-weather-badge){
  justify-self:center;margin-inline:0;
 }
-#nav-shell .nav-trip-sheet[data-state=collapsed] .nav-trip-destination{min-height:29px;height:auto}
+#nav-shell .nav-trip-sheet[data-state=collapsed] .nav-trip-destination{min-height:30px!important;height:auto}
+#nav-shell #nav-trip-sheet[data-state=collapsed] #nav-weather-badge:not([hidden]){min-height:34px!important}
 #nav-shell .nav-trip-destination #nav-destination{color:#fff!important}
 #nav-shell #nav-trip-meta{font-size:clamp(16px,calc(1.65vw + 1px),18px)!important}
 
