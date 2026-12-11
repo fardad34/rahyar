@@ -78,6 +78,19 @@ function loadNearbyBrands(cell,box){
    });
   nearbyBrandCache.set(cell,request);
 }
+const gradeSignPattern='uphill|climb|upgrade|downhill|descent|downgrade|US:W7-1|DE:108|DE:110';
+let gradeSignCell,gradeSignRetry=0,localGradeSigns=[];
+function loadLocalGradeSigns(cell,box){
+ if(cell===gradeSignCell&&Date.now()<gradeSignRetry)return;
+ if(cell!==gradeSignCell)localGradeSigns=[];
+ gradeSignCell=cell;gradeSignRetry=Date.now()+45000;
+ const query='[out:json][timeout:8];node[traffic_sign~"'+gradeSignPattern+'",i]('+box+')->.s;(.s;way(bn.s)[highway];);out geom;';
+ const run=url=>getJSON(url,{method:'POST',body:new URLSearchParams({data:query})},11000);
+ run('https://overpass-api.de/api/interpreter').catch(()=>run('https://overpass.private.coffee/api/interpreter')).then(data=>{
+  if(cell!==gradeSignCell||data.remark||!Array.isArray(data.elements))return;
+  localGradeSigns=mappedGradeSigns(data.elements);gradeSignRetry=Date.now()+180000;
+ }).catch(()=>{});
+}
 function mappedGradeSigns(elements){
   const compass={N:0,NE:45,E:90,SE:135,S:180,SW:225,W:270,NW:315};
   const signs=[];
@@ -126,6 +139,7 @@ async function refreshRoadMapMarkers() {
   const cell = y.toFixed(3)+','+x.toFixed(3);
   const brandBox=[y-.023,x-.023/Math.max(.27,Math.cos(lat*Math.PI/180)),y+grid+.023,x+grid+.023/Math.max(.27,Math.cos(lat*Math.PI/180))].map(n=>n.toFixed(5)).join(',');
   loadNearbyBrands(cell,brandBox);
+  if(typeof watch!=='undefined'&&watch!==null&&coords.length>1)loadLocalGradeSigns(cell,brandBox);
   nearbyBrandCache.get(cell)?.then(places=>{
     if(activeRoadMarkerCell!==cell||mappedBrandPlaces===places)return;
     mappedBrandPlaces=places;

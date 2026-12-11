@@ -28,7 +28,7 @@
    const offsets=[from];
    const end=Math.min(routeLength,from+ahead+2000);
    for(let at=from+spacing;at<end;at+=spacing)offsets.push(at);
-   if(end-from<spacing)return;
+   if(end<=from)return;
    offsets.push(end);
    const points=offsets.map(pointOnRoute);
    const query=new URLSearchParams({
@@ -48,8 +48,9 @@
   const heights=points.map(p=>p.height).filter(Number.isFinite);
   if(heights.length<2){
    readout.textContent=coords.length?(pending?'Loading elevation…':'Elevation data unavailable for this section.'):'Start a trip to see elevation ahead.';
-   chart.removeAttribute('aria-label');return;
+   chart.hidden=true;chart.removeAttribute('aria-label');return;
   }
+  chart.hidden=false;
   const low=Math.min(...heights),high=Math.max(...heights),span=Math.max(20,high-low),end=points.at(-1).at;
   const x=at=>40+Math.max(0,at-progress)/Math.max(1,end-progress)*580;
   const y=height=>196-(height-low)/span*166;
@@ -79,17 +80,18 @@
   if(!dialog&&!document.querySelector('.nav-roadside-alerts'))return;
   init();
   const live=watch!==null&&!isDemo&&coords.length>1&&!guidanceOffRoute&&$('retry-route').hidden&&gpsTime&&Date.now()-gpsTime<=15000;
-  if((live||dialog.open)&&!isDemo&&coords.length>1&&!pending&&routeLength-progress>=spacing&&
+  if((live||dialog.open)&&coords.length>1&&!pending&&routeLength>progress&&
    (requestedRevision!==routeRevision||(Date.now()-requestedAt>45000&&(!samples().length||progress>requestedFrom+2500)))){
    void load(Math.max(0,(Math.floor(progress/spacing)-1)*spacing),routeRevision);
   }
   if(alertRevision!==routeRevision){alertRevision=routeRevision;alert=null;alertedSigns.clear();}
   if(alert&&(!live||progress>=alert.start||Date.now()>=alert.until))alert=null;
   if(live&&!alert&&typeof activeGradeSigns!=='undefined'){
-   const upcoming=activeGradeSigns.flatMap(sign=>{
+   const signs=new Map([...activeGradeSigns,...(typeof localGradeSigns==='undefined'?[]:localGradeSigns)].map(sign=>[sign.id,sign]));
+   const upcoming=[...signs.values()].flatMap(sign=>{
     if(alertedSigns.has(sign.id))return [];
     const match=project(sign.coord);
-    if(match.off>30||match.along<=progress||match.along-progress>500)return [];
+    if(match.off>55||match.along<=progress||match.along-progress>500)return [];
     const bearing=bearingBetween(pointOnRoute(Math.max(0,match.along-25)),pointOnRoute(Math.min(routeLength,match.along+25)));
     if(!Number.isFinite(bearing)||Math.abs(((bearing-sign.bearing+540)%360)-180)>35)return [];
     return [{...sign,start:match.along}];

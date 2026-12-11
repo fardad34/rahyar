@@ -9,14 +9,19 @@
   let repeatMode=0;
   const statuses = [byId('media-status'), byId('dashboard-media-status')];
   const stations = [
-    ['Iran International', 'https://radio.iraninternational.app/iintl_c'],
-    ['Radio Farda', 'https://stream.radiojar.com/cp13r2cpn3quv'],
+    ['Iran International', 'https://radio.iraninternational.app/iintl_c','https://ott.iranintl.com/images/ii-player-poster.webp'],
+    ['Radio Farda', 'https://stream.radiojar.com/cp13r2cpn3quv','https://www.radiofarda.com/content/responsive/rfe/img/webapp/ico-128x128.png'],
     ['Radio Javan TV audio', 'https://rjtvhls.wns.live/hls/stream.m3u8'],
     ['کلاب نبرد اندیشه‌ها', 'https://clubhouse-mini.tail4a3417.ts.net/hls/master.m3u8'],
     ['CHUM 104.5', 'https://playerservices.streamtheworld.com/api/livestream-redirect/CHUMFMAAC_SC'],
     ['Z100 New York', 'https://stream.revma.ihrhls.com/zc1469/hls.m3u8'],
-    ['KIIS FM Los Angeles', 'https://stream.revma.ihrhls.com/zc185/hls.m3u8'],
-  ].map(([name, url], index) => ({id: 'radio-' + index, name, url}));
+    ['KIIS FM Los Angeles', 'https://stream.revma.ihrhls.com/zc185/hls.m3u8','https://i.iheart.com/v3/re/assets.brands/5e66d16a487bc47c1a6d1669'],
+    ['Kral Pop', 'https://ssldyg.radyotvonline.com/smil/smil:kralpop.smil/playlist.m3u8'],
+    ['PowerTürk FM', 'https://live.powerapp.com.tr/powerturk/abr/powerturk/128/playlist.m3u8'],
+    ['PowerTürk Dans', 'https://listen.powerapp.com.tr/powerturkdans/abr/powerturkdans/128/playlist.m3u8'],
+    ['Nogoum FM Mix', 'https://stream.zeno.fm/0ms1g2tgr18uv','https://www.nogoumfm.net/wp-content/uploads/2019/12/logo-nogoum-1.png'],
+    ['MBC FM', 'https://radio-mbcfm.mbc.net/radio-mbcfm_1.m3u8','https://assets-new.mbcmood.com/mbc-mood/channel/6adb0cd12bdd7.png'],
+  ].map(([name, url, logo], index) => ({id: 'radio-' + index, name, url, logo}));
   const radio = {id: 'radio', name: 'Radio', entries: stations};
 
   let playlists = [{id: 'music', name: 'Music', entries: []}];
@@ -59,6 +64,7 @@
     quickToggle.firstElementChild.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor">'+(playing?'<path d="M6 4h4v16H6zm8 0h4v16h-4z"/>':'<path d="m7 3 15 9-15 9z"/>')+'</svg>';
     byId('dashboard-media-action').textContent = action;
     quickToggle.setAttribute('aria-label', selectedMedia ? action + ' ' + selectedMedia.entry.name : 'Play');
+    refreshDashboardPlayer(playing);
     for (const button of document.querySelectorAll('[data-media-id]')) {
       const active = playing && selectedMedia?.entry.id === button.dataset.mediaId;
       button.textContent = (active ? 'Pause · ' : 'Play · ') + button.dataset.mediaName;
@@ -123,6 +129,7 @@
   }
 
   function selectMedia(list, entry) {
+    byId('dashboard-playlists')?.querySelector?.('iframe')?.remove();
     if (selectedMedia?.entry.id === entry.id) {
       togglePlayback();
       return;
@@ -230,6 +237,186 @@
     return entries;
   }
 
+  const html=(tag,text,cls)=>{
+    const element=document.createElement(tag);
+    if(text)element.textContent=text;
+    if(cls)element.className=cls;
+    return element;
+  };
+  const control=(label,fn,cls)=>{
+    const b=html('button',label,cls||'secondary');b.type='button';b.onclick=fn;return b;
+  };
+  const safeUrl=value=>{try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null;}catch{return null;}};
+  const readList=key=>{try{const list=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(list)?list:[];}catch{return [];}};
+  const customRadio=readList('rahyar.customRadio.v1'),podcasts=readList('rahyar.podcasts.v1');
+  const youtubeLinks=readList('rahyar.youtubeLinks.v1').slice(0,3);
+  const mediaHeading=(name,body)=>{const section=html('section',null,'media-dashboard-section');section.append(html('h3',name),body);return section;};
+  let player,artwork,trackTitle,time,clock,previous,play,next,artworkUrl,artworkFile;
+  function initDashboardPlayer(){
+    if(player)return;
+    player=html('div',null,'media-dashboard-player');
+    artwork=html('img');artwork.alt='Album cover';artwork.hidden=true;
+    trackTitle=html('strong','Choose an audio source');
+    time=html('input');time.type='range';time.min='0';time.step='.1';time.setAttribute('aria-label','Playback position');
+    time.oninput=()=>{if(Number.isFinite(audio.duration))audio.currentTime=Number(time.value);};
+    clock=html('small');
+    previous=control('⏮',()=>previousTrack?.click());play=control('▶',togglePlayback,'media-play-primary');next=control('⏭',()=>nextTrack?.click());
+    previous.setAttribute('aria-label','Previous track');next.setAttribute('aria-label','Next track');
+    const transport=html('div',null,'media-transport');transport.append(previous,play,next);
+    const playerText=html('div');playerText.append(trackTitle,time,clock,transport);player.append(artwork,playerText);
+    for(const event of ['timeupdate','durationchange','emptied'])audio.addEventListener(event,updateTime);
+  }
+  const toTime=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+  function updateTime(){
+    const canSeek=Number.isFinite(audio.duration)&&audio.duration>0;
+    time.disabled=!canSeek;time.max=String(canSeek?audio.duration:1);time.value=String(canSeek?audio.currentTime:0);
+    clock.textContent=canSeek?toTime(audio.currentTime)+' / '+toTime(audio.duration):'';
+  }
+  async function loadAlbumArt(file){
+    const bytes=new Uint8Array(await file.slice(0,1048576).arrayBuffer());
+    const str=(from,to)=>String.fromCharCode(...bytes.subarray(from,to));
+    if(str(0,3)!=='ID3'||![3,4].includes(bytes[3]))return null;
+    const size=(at,sync)=>[0,1,2,3].reduce((n,i)=>n*(sync?128:256)+(bytes[at+i]||0),0);
+    const end=Math.min(bytes.length,10+size(6,true));
+    for(let at=10;at+10<=end;){
+      const count=size(at+4,bytes[3]===4),start=at+10,stop=start+count;
+      if(!count||stop>end)break;
+      if(str(at,at+4)==='APIC'&&!bytes[at+9]){
+        const mimeEnd=bytes.indexOf(0,start+1);
+        if(mimeEnd<0||mimeEnd+3>=stop)return null;
+        const type=str(start+1,mimeEnd);
+        if(!['image/jpeg','image/png','image/webp'].includes(type))return null;
+        const wide=bytes[start]===1||bytes[start]===2;
+        let pos=mimeEnd+2;
+        for(;pos<stop;pos+=wide?2:1)if(!bytes[pos]&&(!wide||!bytes[pos+1]))break;
+        pos+=wide?2:1;
+        return pos<stop?new Blob([bytes.subarray(pos,stop)],{type}):null;
+      }
+      at=stop;
+    }
+    return null;
+  }
+  function refreshDashboardPlayer(playing){
+    if(!player)return;
+    const entry=selectedMedia?.entry;
+    trackTitle.textContent=entry?.name||'Choose an audio source';
+    play.disabled=!entry;play.textContent=playing?'❚❚':'▶';play.setAttribute('aria-label',playing?'Pause':'Play');
+    previous.disabled=!adjacentTrack(-1);next.disabled=!adjacentTrack(1);
+    if(artworkFile!==entry?.file){
+      artworkFile=entry?.file;if(artworkUrl)URL.revokeObjectURL(artworkUrl);artworkUrl=null;
+      const file=artworkFile;
+      if(file)loadAlbumArt(file).then(blob=>{
+        if(!blob||artworkFile!==file)return;
+        artworkUrl=URL.createObjectURL(blob);artwork.src=artworkUrl;artwork.hidden=false;
+      }).catch(()=>{});
+    }
+    const cover=artworkUrl||entry?.logo;
+    artwork.hidden=!cover;if(cover)artwork.src=cover;
+    updateTime();
+  }
+  function tile(name,label,fn,src){
+    const b=control('',fn,'media-visual-tile'),hero=html('span',label,'media-tile-art');
+    if(src){const img=html('img');img.src=src;img.alt='';img.onerror=()=>img.remove();hero.append(img);}
+    b.append(hero,html('span',name));return b;
+  }
+  function formDialog(title,fields,onSubmit){
+    const dialog=html('dialog',null,'nav-feature-dialog');const form=html('form');form.append(html('h2',title));
+    const inputs=fields.map(([label,type,required])=>{const input=html('input');input.type=type;input.required=required;input.placeholder=label;input.setAttribute('aria-label',label);form.append(input);return input;});
+    const feedback=html('p');feedback.setAttribute('role','status');const save=html('button','Save','primary');save.type='submit';
+    form.append(save,control('Cancel',()=>dialog.close()),feedback);
+    form.onsubmit=async event=>{event.preventDefault();save.disabled=true;try{await onSubmit(inputs.map(input=>input.value.trim()));dialog.close();renderLibrary();}catch(error){feedback.textContent=error.message;}finally{save.disabled=false;}};
+    dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+  }
+  function addStation(){
+    formDialog('Add radio station',[['Station name','text',true],['HTTPS stream URL','url',true],['Logo URL (optional)','url',false]],([name,url,logo])=>{
+      url=safeUrl(url);if(!name||!url)throw Error('Enter a name and an HTTPS stream URL.');
+      const next=[...customRadio,{name,url,logo:safeUrl(logo),id:crypto.randomUUID()}];
+      localStorage.setItem('rahyar.customRadio.v1',JSON.stringify(next));customRadio.splice(0,customRadio.length,...next);
+    });
+  }
+  function createPlaylist(){
+    const dialog=html('dialog',null,'nav-feature-dialog'),form=html('form');
+    form.append(html('h2','New playlist'));const name=html('input');name.placeholder='Playlist name';name.required=true;
+    const tracks=html('input');tracks.type='file';tracks.accept='audio/*';tracks.multiple=true;
+    const folder=tracks.cloneNode();folder.setAttribute('webkitdirectory','');
+    const tracksLabel=html('label','Choose tracks '),folderLabel=html('label','Choose folder ');tracksLabel.append(tracks);folderLabel.append(folder);folderLabel.hidden=!('webkitdirectory' in folder);
+    const feedback=html('p'),save=html('button','Save','primary');save.type='submit';
+    form.append(name,tracksLabel,folderLabel,save,control('Cancel',()=>dialog.close()),feedback);dialog.append(form);
+    form.onsubmit=event=>{
+      event.preventDefault();
+      const files=[...tracks.files,...folder.files].filter(file=>file.type.startsWith('audio/')||/\.(mp3|m4a|aac|wav|flac|ogg|opus|aiff|m4b)$/i.test(file.name));
+      if(!name.value.trim()||!files.length){feedback.textContent='Enter a name and choose audio files.';return;}
+      selectedId=crypto.randomUUID();playlists.push({id:selectedId,name:name.value.trim(),entries:files.map(file=>({id:crypto.randomUUID(),name:file.name,file}))});
+      dialog.close();updateLibrary();
+    };
+    document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+  }
+  function videoId(value){
+    try{const u=new URL(value);if(u.protocol!=='https:')return null;
+      const host=u.hostname.replace(/^(www\.|m\.)/,'');
+      const id=host==='youtu.be'?u.pathname.slice(1):host==='youtube.com'?(u.searchParams.get('v')||u.pathname.match(/^\/(?:shorts|embed)\/([^/]+)/)?.[1]):null;
+      return /^[a-zA-Z0-9_-]{11}$/.test(id||'')?id:null;
+    }catch{return null;}
+  }
+  function youtubeSection(){
+    const grid=html('div',null,'media-youtube-grid');
+    const viewport=html('div');
+    for(let i=0;i<3;i++){
+      const field=html('input');field.type='url';field.placeholder='Paste link';field.value=youtubeLinks[i]||'';field.setAttribute('aria-label','YouTube link '+(i+1));
+      field.onchange=()=>{youtubeLinks[i]=field.value;try{localStorage.setItem('rahyar.youtubeLinks.v1',JSON.stringify(youtubeLinks));}catch{}};
+      const cell=html('div');cell.append(field,control('▶',()=>{
+        const id=videoId(field.value);if(!id){status('Enter a valid YouTube video link.');return;}
+        pausePlayback();const frame=html('iframe');frame.title='YouTube player';frame.allow='autoplay; encrypted-media; picture-in-picture';frame.allowFullscreen=true;
+        frame.src='https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1';viewport.replaceChildren(frame);
+        status('');
+      }));grid.append(cell);
+    }
+    const body=html('div');body.append(grid,viewport);return mediaHeading('YouTube links',body);
+  }
+  async function loadPodcast(url){
+    const response=await fetch(url);if(!response.ok)throw Error('This feed could not be opened.');
+    const xml=new DOMParser().parseFromString(await response.text(),'application/xml');
+    const channel=xml.querySelector('channel');
+    if(!channel)throw Error('Enter a podcast RSS feed.');
+    const entries=[...channel.querySelectorAll('item')].slice(0,100).flatMap((item,index)=>{
+      const audioUrl=safeUrl(item.querySelector('enclosure')?.getAttribute('url'));
+      return audioUrl?[{id:url+'#'+index,name:item.querySelector('title')?.textContent||'Episode '+(index+1),url:audioUrl}]:[];
+    });
+    if(!entries.length)throw Error('No playable episodes were found.');
+    return {name:channel.querySelector('title')?.textContent||'Podcast',logo:safeUrl(channel.querySelector('image url')?.textContent),entries};
+  }
+  function openPodcast(item){
+    const dialog=html('dialog',null,'nav-feature-dialog');dialog.append(html('h2',item.name),control('Close',()=>dialog.close()));
+    const list=html('div');dialog.append(list);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+    list.textContent='Loading episodes…';
+    loadPodcast(item.url).then(feed=>list.replaceChildren(...feed.entries.map(entry=>control(entry.name,()=>{dialog.close();selectMedia(feed,entry);}))),()=>{list.textContent='The feed is unavailable in this browser.';});
+  }
+  function podcastSection(){
+    const rail=html('div',null,'media-tiles');
+    for(const item of podcasts)rail.append(tile(item.name,'Podcast',()=>openPodcast(item),item.logo));
+    rail.append(tile('Add podcast','＋',()=>formDialog('Add podcast',[['Podcast RSS URL','url',true]],async ([url])=>{
+      url=safeUrl(url);if(!url)throw Error('Enter an HTTPS RSS URL.');
+      const feed=await loadPodcast(url);
+      const next=[...podcasts.filter(item=>item.url!==url),{url,name:feed.name,logo:feed.logo}];
+      localStorage.setItem('rahyar.podcasts.v1',JSON.stringify(next));podcasts.splice(0,podcasts.length,...next);
+    })));
+    return mediaHeading('Podcasts',rail);
+  }
+  const stationTitles=['IRAN INTERNATIONAL','RADIO FARDA','RADIO JAVAN','نبرد اندیشه‌ها','CHUM 104.5','Z100','KIIS FM'];
+  function renderDashboard(dashboard){
+    initDashboardPlayer();
+    if(dashboard.closest('dialog'))dashboard.closest('dialog').onclose=()=>dashboard.querySelector('iframe')?.remove();
+    const stationsRail=html('div',null,'media-tiles');
+    for(const [i,entry] of [...stations,...customRadio].entries()){
+      stationsRail.append(tile(entry.name,stationTitles[i]||entry.name,()=>selectMedia(radio,entry),entry.logo));
+    }
+    stationsRail.append(tile('Add station','＋',addStation));
+    const tracksRail=html('div',null,'media-tiles');
+    for(const list of playlists.filter(p=>p.entries.length))tracksRail.append(tile(list.name,'♫',()=>selectedMedia?.list===list?togglePlayback():selectMedia(list,list.entries[0])));
+    tracksRail.append(tile('New playlist','＋',createPlaylist));
+    const tracks=html('div');tracks.append(player,tracksRail);
+    dashboard.replaceChildren(mediaHeading('Radio',stationsRail),mediaHeading('Music on this device',tracks),youtubeSection(),podcastSection());
+  }
   function renderLibrary() {
     const list = selectedPlaylist();
     picker.replaceChildren(...playlists.map(item => new Option(item.name, item.id)));
@@ -237,20 +424,7 @@
     byId('media-remove-list').disabled = playlists.length === 1;
     byId('media-entries').replaceChildren(buildList(list, true));
     const dashboard = byId('dashboard-playlists');
-    dashboard.replaceChildren();
-    for (const item of [radio, ...playlists]) {
-      if (!item.entries.length) continue;
-      if(item.folder){
-        const play=document.createElement('button');play.type='button';play.className='secondary';
-        play.textContent=item.name;
-        play.onclick=()=>selectedMedia?.list===item?togglePlayback():selectMedia(item,item.entries[0]);
-        dashboard.append(play);
-        continue;
-      }
-      const heading = document.createElement('h3');
-      heading.textContent = item.name;
-      dashboard.append(heading, buildList(item, false));
-    }
+    renderDashboard(dashboard);
     refreshControls();
   }
 

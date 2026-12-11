@@ -918,7 +918,7 @@ function setPlaceSearchMode(mode) {
   const isWatch = mode === 'watch';
   const field = $('query');
   $('place-search-label').textContent = isStop ? 'Intermediate stop' : isWatch ? 'Watchlist city' : 'Destination';
-  field.placeholder = isWatch ? 'City name' : 'City, address or postal code';
+  field.placeholder = isWatch ? 'City name' : 'Address or postal code';
   field.value = '';
   $('results').replaceChildren();
   $('search').disabled = false;

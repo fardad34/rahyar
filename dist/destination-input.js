@@ -72,7 +72,9 @@ function parseDestinationInput(value) {
     paste.id = 'destination-paste';
     paste.textContent = 'Paste address / map link';
     row.append(voice, paste);
-    document.querySelector('.searchrow').after(row);
+    const searchRow=document.querySelector('.searchrow');
+    searchRow.append(voice);voice.setAttribute('aria-label','Speak destination');
+    paste.hidden=true;
     const status = (text) => (document.getElementById('search-status').textContent = text);
     function apply(value) {
       const place = parseDestinationInput(value);
@@ -112,7 +114,7 @@ function parseDestinationInput(value) {
       const Engine = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!Engine) {
         status(
-          'Voice destination input is unavailable in this browser. Use saved places, map selection or paste. On iOS, microphone permission and browser support vary.',
+          'Voice destination input is unavailable in this browser. Use saved addresses or map selection. On iOS, microphone permission and browser support vary.',
         );
         return;
       }
@@ -140,10 +142,10 @@ function parseDestinationInput(value) {
           status(
             {
               'not-allowed':
-                'Microphone permission was denied. Allow it in browser settings or use paste/saved places.',
+                'Microphone permission was denied. Allow it in browser settings or use saved addresses.',
               'audio-capture': 'No microphone is available.',
-              network: 'Voice recognition could not connect. Use saved places or paste.',
-            }[e.error] || 'Voice input stopped (' + e.error + '). Try again or use paste.',
+              network: 'Voice recognition could not connect. Use saved addresses.',
+            }[e.error] || 'Voice input stopped (' + e.error + '). Try again or use the keyboard.',
           );
         recognition.onend = () => {
           recognition = null;
@@ -153,7 +155,7 @@ function parseDestinationInput(value) {
       } catch {
         recognition = null;
         voice.setAttribute('aria-pressed', 'false');
-        status('Voice input could not start. Use paste or a saved destination.');
+        status('Voice input could not start. Use the keyboard or a saved address.');
       }
     };
     function motion() {
@@ -186,7 +188,7 @@ function parseDestinationInput(value) {
     const list = document.createElement('div');
     list.className = 'nav-saved-shortcuts';
     details.append(heading, list);
-    row.after(details);
+    searchRow.after(details);details.hidden=true;
     function render() {
       list.replaceChildren();
       for (const item of typeof savedPlaces !== 'undefined' ? savedPlaces : []) {
@@ -219,7 +221,7 @@ function parseDestinationInput(value) {
         'Paste address / map link',
         'Saved destinations · one tap',
       ];
-      voice.querySelector('span').textContent = words[0];
+      voice.setAttribute('aria-label', words[0]);
       paste.textContent = words[1];
       heading.textContent = words[2];
     }

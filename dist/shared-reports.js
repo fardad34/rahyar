@@ -10,6 +10,7 @@ window.rahyarReportContext = () => {
 };
 let sharedReportLeaflet=null;
 window.rahyarRenderReportMarkers = rows => {
+ if(watch!==null&&coords.length>1)rows=rows.filter(row=>row.category!=='police');
  const features={type:'FeatureCollection',features:rows.map(r=>({type:'Feature',geometry:{type:'Point',coordinates:[r.longitude,r.latitude]},properties:{id:r.id,label:r.category==='weigh'?'W':r.category==='police'?'P':r.category==='closed'?'×':'!'}}))};
  if(navigationReady && navigationMap){
   if(!navigationMap.getSource('driver-reports')){

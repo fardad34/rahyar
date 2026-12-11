@@ -30,7 +30,7 @@
   if(routeBusy){message('Wait for the current route to finish recalculating.');clearTimeout(recalculate.timer);const token=session;recalculate.timer=setTimeout(()=>{if(token===session)recalculate();},500);return;}
   pendingVia=via()||selectedVia();if(lastPos)void calculate(lastPos,session,gpsTravelHeading);
  }
- addButton.onclick=()=>setPlaceSearchMode(placeSearchMode==='stop'?'destination':'stop');
+ addButton.onclick=()=>{setPlaceSearchMode('stop');$('query').focus({preventScroll:true});};
  controls.append(addButton,list);document.querySelector('.searchrow')?.after(controls);repaint();
  const query=$('query');let suggestTimer;
  query.addEventListener('input',()=>{
@@ -103,7 +103,7 @@
  function screenPoint(coord){
   return navigationReady&&navigationMap&&!watchlistPlace?navigationMap.project(coord):map?.latLngToContainerPoint([coord[1],coord[0]]);
  }
- function apart(marker,padding=12,vertical=0){
+ function apart(marker,padding=12,vertical=0,occupied=[]){
   const node=marker?.getElement?.();if(!node?.isConnected)return;
   const view=navigationReady&&navigationMap&&!watchlistPlace?navigationMap.getContainer():map?.getContainer();
   if(!view)return;
@@ -134,10 +134,11 @@
   const safe=dx=>{
    const x=box.x+dx-padding,y=box.y-padding,w=box.w+2*padding,h=box.h+2*padding;
    if(x<0||x+w>root.width||y<0||y+h>root.height)return false;
+   if(occupied.some(r=>root.left+box.x+dx<r.right+6&&root.left+box.x+dx+box.w>r.left-6&&root.top+box.y<r.bottom+6&&root.top+box.y+box.h>r.top-6))return false;
    for(const line of lines)for(let i=1;i<line.length;i++)if(clip(line[i-1],line[i],x,y,w,h))return false;
    return !gps||gps.x<x||gps.x>x+w||gps.y<y||gps.y>y+h;
   };
-  const offset=[0,32,-32,64,-64,104,-104,154,-154].find(safe);
+  const offset=[0,32,-32,64,-64,104,-104,154,-154,204,-204,254,-254].find(safe);
   node.style.visibility=offset===undefined?'hidden':'';
   node.style.translate=(offset??0)+'px '+vertical+'px';
   node.dataset.roadOffsetY=String(vertical);
@@ -191,7 +192,7 @@
  }
  function update(){
   loadBumps();
-  const active=watch!==null&&!isDemo&&!guidanceOffRoute&&coords.length>1;
+  const active=coords.length>1&&(watch!==null||!!dest);
   const host=navigationReady&&navigationMap&&!watchlistPlace?navigationMap:map;
   if(markerHost!==host){cityMarkers.forEach(entry=>entry.marker.remove());cityMarkers.clear();bumpMarker?.marker?.remove();bumpMarker=null;markerHost=host;}
   const visible=new Set();
@@ -210,7 +211,7 @@
   }
   for(const [id,entry] of cityMarkers)if(!visible.has(id)){entry.marker.remove();cityMarkers.delete(id);}
   let upcoming;
-  if(active)upcoming=bumps.find(b=>{
+  if(active&&watch!==null&&!isDemo&&!guidanceOffRoute)upcoming=bumps.find(b=>{
    const p=project(b.coord);if(p.off>30||p.along<=progress||p.along-progress>2000)return false;
    const bearing=bearingBetween(pointOnRoute(Math.max(0,p.along-20)),pointOnRoute(Math.min(routeLength,p.along+20)));
    return Number.isFinite(bearing)&&Math.abs(((bearing-b.bearing+540)%360)-180)<40;

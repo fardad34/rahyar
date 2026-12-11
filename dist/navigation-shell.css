@@ -567,3 +567,82 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .nav-map-fallback button{white-space:nowrap;min-width:max-content}
 
 .navigation-redesign #report-dialog [data-report="police"] svg{border-radius:50%}
+
+/* Search controls and saved addresses */
+#nav-shell #nav-search-panel{width:min(44vw,600px)}
+#nav-search-panel :is(.planner-origin,.vehicle-choice,#place-search-label,.nav-input-actions){display:none!important}
+#nav-search-panel .nav-shortcuts{display:flex;align-items:center;gap:5px;padding:4px 0;margin:0 0 10px;flex-wrap:wrap;padding-inline-end:26px}
+#nav-search-panel .nav-shortcuts button{min-height:34px;height:36px;width:auto;padding:0 8px;white-space:nowrap}
+#nav-search-panel .nav-shortcuts .nav-icon svg{width:16px;height:16px}
+#nav-search-panel .nav-avoid-tolls{display:flex;align-items:center;gap:5px;font-size:12px;margin:0;max-width:92px}
+#nav-search-panel #avoid-toll-roads{width:15px;height:15px;flex:none;padding:0}
+#nav-search-panel #nav-end-trip{position:static;min-width:0;border-radius:999px;background:#c82235;color:white}
+#nav-search-panel .searchrow{display:flex;position:relative;gap:6px}
+#nav-search-panel #query{width:100%;min-width:0;flex:1;padding-inline-end:42px}
+#nav-search-panel #search{flex:none;min-width:68px}
+#nav-search-panel #destination-voice{position:absolute;right:76px;top:50%;transform:translateY(-50%);width:36px;height:38px;min-height:0;padding:7px;background:transparent;border:0;z-index:1}
+#destination-voice span{display:none}
+#destination-voice svg{width:22px;height:22px}
+.nav-saved-address-list{display:grid;gap:4px;margin-block:6px;max-height:190px;overflow:auto}
+.nav-saved-address-list button{text-align:start}
+#destination-history button[aria-label="Remove favorite"]{color:#ffce49}
+@media(max-width:700px){#nav-shell #nav-search-panel{width:calc(100% - 24px)}}
+
+/* Maneuver and arrival previews */
+#nav-shell .nav-turn .nav-maneuver-button{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0;padding:3px}
+#nav-shell .nav-turn{touch-action:pan-y}
+#nav-route-summary:not([hidden]){position:absolute;top:100%;inset-inline:0;z-index:17;max-height:min(44vh,360px);overflow:auto;background:inherit;color:white;border-radius:0 0 16px 16px;font-weight:700;font-size:clamp(17px,2vw,23px);box-shadow:0 10px 18px #0005}
+#nav-route-summary li{border-top:1px solid #cdf4dc50;padding:9px}
+#nav-turn:has(#nav-route-summary:not([hidden])){border-bottom-left-radius:0;border-bottom-right-radius:0}
+#nav-turn.previewing-maneuver #focus-guidance{display:none!important}
+.nav-maneuver-preview{font-weight:750;color:white;font-size:clamp(15px,2vw,22px)}
+.nav-route-preview-pin{display:block;max-width:260px;padding:7px 11px;border:2px solid white;border-radius:10px;background:#4e299e;color:white;font-weight:750}
+#nav-shell .nav-trip-sheet[data-state=collapsed] .nav-trip-overview{align-items:start;padding-bottom:0;min-height:0}
+#nav-shell .nav-trip-sheet[data-state=collapsed] .nav-destination-info{gap:0;align-self:start}
+#nav-shell .nav-trip-sheet[data-state=collapsed] .nav-trip-destination{min-height:29px;height:auto}
+#nav-shell .nav-trip-destination #nav-destination{color:#fff!important}
+#nav-shell #nav-trip-meta{font-size:clamp(16px,calc(1.65vw + 1px),18px)!important}
+
+/* Roadside figures */
+.seelane-place-figure{width:144px;height:163px;--figure-width:83px}
+.seelane-place-figure[data-character=rest]{--figure-width:75px}
+.seelane-place-figure[data-character=inspection]{--figure-width:73px}
+.seelane-place-figure[data-character=arrival]{--figure-width:95px}
+.seelane-place-figure[data-character=fuel]{--figure-width:76px}
+.seelane-place-figure[data-character=fuel] .map-figure-body{clip-path:none}
+.seelane-place-figure[data-character=fuel] .map-figure-hand{display:none}
+.seelane-place-figure.editable-map-figure{pointer-events:auto;touch-action:none;cursor:pointer}
+.seelane-place-figure.editable-map-figure img{pointer-events:none}
+
+/* Media dashboard */
+.navigation-redesign #nav-media-dialog{width:min(92vw,1120px);max-width:94vw}
+.media-dashboard-section{margin:0 0 10px;padding:10px 12px;border:1px solid #3c526c;border-radius:13px}
+.media-dashboard-section h3{margin:0 0 8px;font-size:20px}
+.media-tiles{display:flex;gap:9px;overflow-x:auto;padding-bottom:5px}
+.media-visual-tile{min-width:min(30vw,148px);max-width:180px;flex:1 0 0;display:grid;gap:4px;justify-items:stretch;color:#fff;background:transparent;border:0;padding:0;text-align:center;font-size:13px}
+.media-tile-art{min-height:58px;border-radius:9px;padding:8px;align-content:center;position:relative;overflow:hidden;background:#233d5a;color:white;font-size:16px;font-weight:800}
+.media-tile-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#14223b}
+.media-dashboard-player{display:flex;gap:14px;align-items:center;margin-bottom:10px}
+.media-dashboard-player>div{min-width:0;flex:1;display:grid;gap:4px}
+.media-dashboard-player img{width:110px;height:110px;object-fit:contain;border-radius:10px}
+.media-dashboard-player input[type=range]{width:100%;accent-color:#ff8a26}
+.media-transport{display:flex;justify-content:center;gap:12px}
+.media-transport button{min-width:49px;min-height:44px}
+.media-play-primary{background:#ff8a26;color:#151923;border-radius:999px;font-weight:900}
+.media-youtube-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.media-youtube-grid>div{display:flex;min-width:0}
+.media-youtube-grid input{width:100%;min-width:0}
+.media-dashboard-section iframe{display:block;width:min(100%,560px);aspect-ratio:16/9;margin:8px auto;border:0}
+@media(max-width:600px){.media-youtube-grid{grid-template-columns:1fr}}
+
+.nav-preview-direction{color:white;font-size:25px;font-weight:900;text-shadow:0 0 4px #3d2568;pointer-events:none}
+
+#nav-media-dialog>.media-playback{position:static;display:block;width:auto;max-width:none;padding:0;background:none;border:0;box-shadow:none}
+#nav-media-dialog .media-dashboard-section h3{font-size:20px;color:inherit}
+#nav-media-dialog .media-tile-art img{margin:0}
+
+.nav-saved-address-row{display:flex;gap:5px}.nav-saved-address-row>:first-child{flex:1;min-width:0}.nav-saved-address-row button{color:#fff}
+
+.seelane-place-figure[data-character=police]{--figure-width:73px}
+.seelane-place-figure[data-character=police] .map-figure-body{clip-path:none}
+.seelane-place-figure[data-character=police] .map-figure-hand{display:none}

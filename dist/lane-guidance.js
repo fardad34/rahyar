@@ -43,8 +43,8 @@ function createLaneGuidance(turn){
  turn.append(bar);
  let key='';
  const arrows={left:'↰',slight_left:'↖',sharp_left:'↰',through:'↑',right:'↱',slight_right:'↗',sharp_right:'↱',merge_to_left:'↖',merge_to_right:'↗',reverse:'↶'};
- return next=>{
-  if(!next||next.at-progress>1000){bar.hidden=true;return;}
+ return (next,preview=false)=>{
+  if(!next||(!preview&&next.at-progress>1000)){bar.hidden=true;return;}
   const lanes=mappedLanesForManeuver(next);
   bar.hidden=!lanes;
   if(!lanes)return;

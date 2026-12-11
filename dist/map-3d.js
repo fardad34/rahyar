@@ -73,6 +73,7 @@ function recoverGpsOnRecenter(){
  else if(!lastPos||$('message').dataset.gps)previewCurrentLocation();
 }
 function recenterOnVehicle(){
+  cancelRoutePointPreview();
   clearTimeout(recenterTimer);
   watchlistMapPin?.remove();watchlistMapPin=null;watchlistPlace=null;
   const returnControl=$('nav-return-to-vehicle');
@@ -390,4 +391,51 @@ function initNavigationMap(){
     host.hidden=true;
     button.disabled=true;
     $('map-render-status').textContent='2D fallback · WebGL unavailable on this device'}
+}
+
+let routePreviewTimer,routePreviewMarker,routePreviewDone,routePreviewStroke;
+function cancelRoutePointPreview(){
+ clearTimeout(routePreviewTimer);
+ routePreviewMarker?.remove();routePreviewMarker=null;
+ routePreviewStroke?.remove();routePreviewStroke=null;
+ const done=routePreviewDone;routePreviewDone=null;done?.();
+}
+function previewRoutePoint(coord,label,onReturn,maneuverAt){
+ if(!coord)return;
+ cancelRoutePointPreview();
+ pauseMapForGesture();
+ routePreviewDone=onReturn;
+ const pin=document.createElement('span');pin.className='nav-route-preview-pin';pin.textContent=label;
+ const [lon,lat]=coord;
+ const approach=Number.isFinite(maneuverAt)?[-65,-30,0,30,55].map(distance=>pointOnRoute(Math.max(0,Math.min(routeLength,maneuverAt+distance)))):null;
+ if(approach){
+  const heading=bearingBetween(approach[3],approach[4]);
+  if(Number.isFinite(heading)){
+   const arrow=document.createElement('span');arrow.className='nav-preview-direction';arrow.textContent='↑';arrow.style.rotate=heading+'deg';
+   if(navigationReady&&navigationMap){
+    const arrowMarker=new maplibregl.Marker({element:arrow}).setLngLat(approach[3]).addTo(navigationMap);
+    const source='preview-maneuver-line';
+    if(!navigationMap.getSource(source))navigationMap.addSource(source,{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:approach},properties:{}}});
+    if(!navigationMap.getLayer(source))navigationMap.addLayer({id:source,type:'line',source,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-width':5}});
+    routePreviewStroke={remove(){arrowMarker.remove();if(navigationMap.getLayer(source))navigationMap.removeLayer(source);if(navigationMap.getSource(source))navigationMap.removeSource(source);}};
+   }else if(map)routePreviewStroke=L.polyline(approach.map(([x,y])=>[y,x]),{color:'#fff',weight:5,interactive:false}).addTo(map);
+  }
+ }
+ if(navigationReady&&navigationMap){
+  navigationMap.easeTo({center:coord,zoom:16,pitch:60,bearing:0,padding:{top:0,bottom:0,left:0,right:0},duration:450});
+  routePreviewMarker=new maplibregl.Marker({element:pin,anchor:'bottom'}).setLngLat(coord).addTo(navigationMap);
+ }else if(map){
+  map.setView([lat,lon],16,{animate:false});
+  routePreviewMarker=L.popup({closeButton:false,autoPan:false}).setLatLng([lat,lon]).setContent(pin).openOn(map);
+ }
+ extendRoutePointPreview();
+}
+function extendRoutePointPreview(){
+ if(!routePreviewMarker)return;
+ clearTimeout(routePreviewTimer);
+ routePreviewTimer=setTimeout(()=>{cancelRoutePointPreview();recenterOnVehicle();},7000);
+}
+if(typeof document!=='undefined'){
+ document.addEventListener?.('pointerdown',()=>{if(routePreviewMarker)clearTimeout(routePreviewTimer);},{passive:true});
+ for(const event of ['pointerup','pointercancel'])document.addEventListener?.(event,extendRoutePointPreview,{passive:true});
 }

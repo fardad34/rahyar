@@ -2,7 +2,7 @@
 const ROOT = new URL(self.registration.scope),
   ORIGIN = ROOT.origin;
 const PREFIX = 'rahyar-sw-v1-',
-  REV = '20261210-map-recovery';
+  REV = '20261210-media-guidance';
 const CACHES = {
   shell: PREFIX + 'shell-' + REV,
   data: PREFIX + 'data-' + REV,
@@ -22,6 +22,8 @@ const OPTIONAL = [
   'junction-scenes/underpass.webp',
   'map-figures/report-officer.jpg',
   'map-figures/truck.webp',
+  'map-figures/fuel.webp',
+  'map-figures/police.webp',
   'map-figures/rest.webp',
   'map-figures/inspection.webp',
   'map-figures/arrival.webp',

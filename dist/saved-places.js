@@ -57,7 +57,7 @@ function initSavedPlaces() {
   address.oninput=()=>{placeToSave=null;matches.replaceChildren();};
   form.onsubmit = async event => {
     event.preventDefault();
-    const label = $('saved-place-name').value.trim();
+    const label = $('saved-place-name').value.trim() || address.value.trim();
     const query=address.value.trim();
     if (!label || !query) return;
     if(!placeToSave){
@@ -91,6 +91,7 @@ function writeSavedPlaces(places, status) {
   catch { status.textContent = 'This device could not save the change.'; return false; }
   savedPlaces = places;
   refreshSavedPlaces();
+  document.dispatchEvent(new Event('rahyar:saved-addresses'));
   $('use-saved-place').disabled = true;
   return true;
 }
