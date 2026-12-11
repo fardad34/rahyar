@@ -73,7 +73,7 @@ function parseDestinationInput(value) {
     paste.textContent = 'Paste address / map link';
     row.append(voice, paste);
     const searchRow=document.querySelector('.searchrow');
-    searchRow.append(voice);voice.setAttribute('aria-label','Speak destination');
+    (searchRow.querySelector('.nav-search-field')||searchRow).append(voice);voice.setAttribute('aria-label','Speak destination');
     paste.hidden=true;
     const status = (text) => (document.getElementById('search-status').textContent = text);
     function apply(value) {

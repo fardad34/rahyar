@@ -7,7 +7,7 @@
  const make=(tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;return el;};
  const controls=make('div'), list=make('ol');
  controls.className='trip-stop-controls';
- const addButton=make('button','Add stop');addButton.type='button';addButton.className='secondary';
+ const addButton=make('button','Add stop');addButton.classList.add('nav-add-stop');addButton.type='button';addButton.classList.add('secondary');
  const limit=14;
  function repaint(){
   try{sessionStorage.setItem(stopKey,JSON.stringify(stops));}catch{}
@@ -31,7 +31,7 @@
   pendingVia=via()||selectedVia();if(lastPos)void calculate(lastPos,session,gpsTravelHeading);
  }
  addButton.onclick=()=>{setPlaceSearchMode('stop');$('query').focus({preventScroll:true});};
- controls.append(addButton,list);document.querySelector('.searchrow')?.after(controls);repaint();
+ controls.append(addButton);document.querySelector('.searchrow')?.after(controls);list.className='nav-confirmed-stops';$('results').after(list);repaint();
  const query=$('query');let suggestTimer;
  query.addEventListener('input',()=>{
   clearTimeout(suggestTimer);

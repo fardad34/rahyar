@@ -652,3 +652,36 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .seelane-place-figure[data-character=police]{--figure-width:73px}
 .seelane-place-figure[data-character=police] .map-figure-body{clip-path:none}
 .seelane-place-figure[data-character=police] .map-figure-hand{display:none}
+
+/* Search panel controls follow the mockup palette independently of the selected theme. */
+#nav-search-panel{--search-card:#20304a;--search-text:#f7f9ff;--search-blue:#075af8;--search-gap:clamp(7px,1vw,14px);--search-control-height:clamp(44px,4.7vw,54px);padding:clamp(12px,1.6vw,22px);border-radius:25px}
+#nav-search-panel .nav-shortcuts{display:grid;grid-template-columns:1fr .95fr 1.1fr 1.05fr;gap:var(--search-gap);padding:0;margin:0 0 var(--search-gap)}
+#nav-search-panel .nav-shortcuts button,#nav-search-panel #nav-end-trip{height:var(--search-control-height);min-height:0!important;min-width:0!important;width:100%;padding:0 5px;border-radius:14px;font-size:clamp(12px,1.45vw,20px);font-weight:750;color:var(--search-text);box-shadow:none}
+#nav-search-panel .nav-home-shortcut{background:#134fa9!important;border:1px solid #2864be}
+#nav-search-panel .nav-work-shortcut{background:var(--search-card)!important;border:1px solid #344764}
+#nav-search-panel #nav-end-trip{background:#ef2637!important;border:0}
+#nav-search-panel .nav-avoid-tolls{max-width:none;line-height:1.12;color:var(--ink);font-size:clamp(11px,1.1vw,15px)}
+#nav-search-panel #avoid-toll-roads{width:17px;height:17px}
+#nav-search-panel .searchrow{grid-template-columns:auto minmax(0,1fr) auto!important;align-items:center;gap:var(--search-gap)}
+#nav-search-panel .nav-search-city{font-size:clamp(12px,1.4vw,19px);font-weight:750;color:var(--ink)}
+#nav-search-panel .nav-search-field{position:relative;min-width:0}
+#nav-search-panel #query{height:var(--search-control-height);min-height:0!important;background:#fff!important;border:1px solid #e3e9f3;color:#101e34!important;padding-inline:10px 43px;font-size:clamp(14px,1.5vw,19px)}
+#nav-search-panel #query::placeholder{color:#4b566c;opacity:1}
+#nav-search-panel #search{height:var(--search-control-height);min-height:0!important;background:var(--search-blue)!important;color:white;font-size:clamp(13px,1.4vw,19px);font-weight:750}
+#nav-search-panel #destination-voice{right:4px;min-height:0!important;min-width:0!important;color:#111d32;box-shadow:none}
+#nav-search-panel .trip-stop-controls{margin:var(--search-gap) 0}
+#nav-search-panel .nav-add-stop{width:100%;min-height:var(--search-control-height)!important;background:#16263f!important;color:white;border:2px solid #65a9f9;font-size:clamp(15px,1.6vw,22px);font-weight:750;border-radius:13px}
+#nav-search-panel .nav-add-stop::before{content:'+ ';font-size:1.2em}
+#nav-search-panel :is(.nav-address-result,.nav-confirmed-stops li,.nav-history-group){background:var(--search-card)!important;color:var(--search-text);border-radius:13px}
+#nav-search-panel .nav-address-result{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1;text-align:start;min-width:0;padding:8px;font-weight:750;font-size:clamp(14px,1.5vw,19px)}
+#nav-search-panel .nav-confirm-address{flex:none;background:#229d3c!important;color:white;border-radius:10px;padding:6px 10px}
+#nav-search-panel .nav-confirmed-stops{list-style:none;padding:0;margin:var(--search-gap) 0;display:grid;gap:6px}
+#nav-search-panel .nav-confirmed-stops:empty{display:none}
+#nav-search-panel .nav-confirmed-stops li{display:flex;align-items:center;gap:5px;padding:6px 8px}
+#nav-search-panel .nav-confirmed-stops li::before{content:'✓';color:white;background:#229d3c!important;border-radius:50%;display:grid;place-items:center;width:24px;height:24px;flex:none}
+#nav-search-panel .nav-confirmed-stops li>span{flex:1}
+#nav-search-panel .nav-history-group{padding:9px 10px}
+#nav-search-panel .nav-history-group>strong{font-size:14px;color:#c0cce0}
+#nav-search-panel .nav-history-group>div{display:flex;gap:4px}
+#nav-search-panel .nav-history-group button{background:transparent!important;border:0;color:var(--search-text);box-shadow:none}
+#nav-search-panel .nav-history-group button:first-child{flex:1;text-align:start;font-weight:750}

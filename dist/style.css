@@ -1098,3 +1098,5 @@ body.driving .cloud-panel { display:none; }
 @media(max-width:480px){ .header-right { gap:4px!important; } .header-right>button { padding-inline:7px!important; } main { padding-inline:16px; } }
 
 #map,#navigation-map,.speed-dials,#offline-route-canvas { direction:ltr; }
+
+:root[data-theme="mockup-navy"] { --bg:#0a1425;--panel:#101c31;--line:#354664;--ink:#f6f8ff;--muted:#bdc9dc;--accent:#80b9ff;--theme-control:#20304b;--theme-hover:#2c4366;--theme-input:#142139;--theme-highlight:#243e66;--theme-on-accent:#0a1425;--theme-alert:#ffbf9c;color-scheme:dark; }

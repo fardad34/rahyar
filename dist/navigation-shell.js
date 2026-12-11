@@ -345,9 +345,15 @@
   document.addEventListener('rahyar:saved-addresses',()=>{if(!savedPanel.hidden)drawSavedAddresses();});
   const savedToggle=node('button','secondary','Saved addresses');savedToggle.type='button';
   savedToggle.onclick=()=>{savedPanel.hidden=!savedPanel.hidden;if(!savedPanel.hidden){drawSavedAddresses();savedSearch.focus();}};
-  quick.insertBefore(savedToggle,tollLabel);
+  const history=document.querySelector('.destination-history');
+  history.after(savedToggle,savedPanel);
+  savedToggle.classList.add('nav-saved-address-toggle');
   const searchRow=searchPanel.querySelector('.searchrow');
-  searchRow.before(quick);searchRow.after(savedPanel);
+  searchRow.before(quick);
+  const addressLabel=node('label','nav-search-city','City');addressLabel.htmlFor='query';
+  const searchField=node('div','nav-search-field');$('query').before(searchField);searchField.append($('query'));searchRow.prepend(addressLabel);
+  if($('destination-voice'))searchField.append($('destination-voice'));
+  quick.children[0].classList.add('nav-home-shortcut');quick.children[1].classList.add('nav-work-shortcut');
   $('query').placeholder='Address or postal code';
   document.querySelector('.destination-history summary').textContent='Favorites & recent destinations';
   const status=node('div','nav-status');status.append($('message'));shell.append(status);

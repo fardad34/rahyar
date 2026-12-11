@@ -951,6 +951,11 @@ function showCityResults(matches) {
         $('search-status').textContent = city.name + ' saved to your Dashboard watchlist.';
       } else {const preview=address?{...city,addressLabel:city.providerAddress||address}:city;setSearchedDestination(preview,watch!==null);if(watch===null)window.RahyarTripExtras?.preview(preview);}
     };
+    if (mode !== 'watch') {
+      const name=document.createElement('span');name.className='nav-result-address';name.textContent=button.textContent;
+      const confirm=document.createElement('span');confirm.className='nav-confirm-address';confirm.textContent='Confirm';
+      button.classList.add('nav-address-result');button.replaceChildren(name,confirm);
+    }
     if (mode !== 'destination') {
       results.append(button);
       continue;
