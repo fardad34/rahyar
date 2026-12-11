@@ -122,9 +122,13 @@
    node.setAttribute('role','img');node.setAttribute('aria-label',kind==='speed'?'Upcoming speed limit '+label+' '+speedUnit():kind==='exit'||kind==='brake'?label:'Entering '+label);
    const face=document.createElement('span');face.textContent=label;node.append(face);
   }
-  return navigationReady&&!watchlistPlace
-   ?new maplibregl.Marker({element:node,anchor:'bottom'}).setLngLat(coord).addTo(navigationMap)
-   :L.marker([coord[1],coord[0]],{interactive:!!stop,icon:L.divIcon({className:'seelane-figure-marker',html:node,iconSize:[sign?138:144,sign?156:163],iconAnchor:[sign?69:72,sign?156:163]})}).addTo(map);
+  if(navigationReady&&!watchlistPlace){
+   const accessibleLabel=node.getAttribute('aria-label');
+   const marker=new maplibregl.Marker({element:node,anchor:'bottom'}).setLngLat(coord).addTo(navigationMap);
+   node.setAttribute('aria-label',accessibleLabel);
+   return marker;
+  }
+  return L.marker([coord[1],coord[0]],{interactive:!!stop,icon:L.divIcon({className:'seelane-figure-marker',html:node,iconSize:[sign?138:144,sign?156:163],iconAnchor:[sign?69:72,sign?156:163]})}).addTo(map);
  }
  function figurePreferences(){
   const key='rahyar.figureOverrides.v1.'+(window.RahyarCloud?.user?.id||'guest');
