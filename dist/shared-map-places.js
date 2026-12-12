@@ -1,0 +1,302 @@
+'use strict';
+(() => {
+ let rows=[],markers=[],revision=0,isAdmin=false;
+ const options=[['scale','Truck scale'],['truck','Truck stop'],['rest','Rest area'],['fuel','Commercial truck fuel'],['parking','Truck parking']];
+ const directions=['','Both','Northbound','Southbound','Eastbound','Westbound'];
+ const guestKey='rahyar.guestTruckStops.v1';
+ let guestStops=[];
+ try{const stored=JSON.parse(localStorage.getItem(guestKey)||'[]');if(Array.isArray(stored))guestStops=stored.filter(row=>Number.isFinite(row.latitude)&&Number.isFinite(row.longitude));}catch{}
+ const passByName='Truck stop reported from road';
+ const fields='id,name,kind,latitude,longitude,direction,report_orientation';
+ let syncingStops=false,uploadingStop=null;
+ function saveQueue(next){
+  localStorage.setItem(guestKey,JSON.stringify(next));
+  guestStops=next;
+ }
+ const element=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
+ const cardinalDirections=['Northbound','Eastbound','Southbound','Westbound'];
+ function reportedDirection(mode,heading){
+  if(mode==='both')return 'Both';
+  if(!Number.isFinite(heading))return null;
+  return cardinalDirections[Math.round((heading+(mode==='return'?180:0))/90)%4];
+ }
+ function coversDirection(existing,requested){
+  return existing==='Both'||existing===requested;
+ }
+ function truckIcon(rotation=90){
+  if(rotation===90)return '<span class="truck-pair">'+truckIcon(0)+truckIcon(180)+'</span>';
+  return '<svg viewBox="0 0 32 32" aria-hidden="true"><g transform="rotate('+rotation+' 16 16)"><path d="M9 14V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v7" fill="#2b89da" stroke="#133a64" stroke-width="1.5"/><path d="M12 7h8l1 4H11z" fill="#d5f2ff"/><path d="M9 12h14v15a1 1 0 0 1-1 1H10a1 1 0 0 1-1-1z" fill="#edf6ff" stroke="#133a64" stroke-width="1.5"/><path d="M8 15v4m16-4v4M8 23v4m16-4v4" stroke="#192736" stroke-width="2.5" stroke-linecap="round"/></g></svg>';
+ }
+ function onRoute(){
+  if(coords.length<2)return;
+  const places=rows.flatMap(row=>{
+   if(row.name===passByName)return [];
+   const coord=[row.longitude,row.latitude],p=project(coord);
+   if(p.off>2500||p.along<progress-150)return [];
+   return [{name:row.name,coord,kind:row.kind==='parking'?'rest':row.kind==='fuel'?'diesel':row.kind,access:'public',
+    commercialDiesel:row.kind==='fuel',authority:'seelane',direction:row.direction,at:p.along,off:p.off,osmType:'seelane',osmId:row.id}];
+  });
+  if(places.length)mergeFacilities(places);
+ }
+ async function removeStop(row){
+  if(row===uploadingStop)return;
+  try{
+   if(row.local)saveQueue(guestStops.filter(stop=>stop!==row));
+   else{
+    if(!isAdmin)throw Error('Only an admin can remove a shared truck stop.');
+    const cloud=window.RahyarCloud,client=cloud?.client();
+    if(!client||!cloud.user||!navigator.onLine)throw Error('Connect and sign in to remove a shared stop.');
+    const {data,error}=await client.from('rahyar_map_places').delete().eq('id',row.id).select('id');
+    if(error||!data?.length)throw Error('Only an admin can remove this shared stop.');
+    revision++;rows=rows.filter(stop=>stop.id!==row.id);
+   }
+   draw();
+  }catch(error){message(error.message,true);}
+ }
+ function stopActions(row,label,close){
+  const panel=element('div');panel.append(label());
+  const place={name:row.name===passByName?'Truck stop':row.name,coord:[row.longitude,row.latitude]};
+  for(const [name,action] of [
+   ['Navigate here',()=>{if(watch===null||confirm('Replace the current destination with this truck stop?'))setSearchedDestination(place,true);}],
+   ['Add stop',()=>window.RahyarTripExtras?.add(place)],
+   ...(!row.local&&isAdmin?[['Move',()=>void edit(row.id).catch(error=>message(error.message,true))],['Delete',()=>{if(confirm('Delete this shared truck stop for all drivers?'))void removeStop(row);}]]:[])
+  ]){
+   const control=element('button',name);control.type='button';
+   control.onclick=event=>{event.stopPropagation();close();action();};
+   panel.append(control);
+  }
+  return panel;
+ }
+ function draw(){
+  markers.forEach(marker=>marker.remove());markers=[];
+  if(!map)return;
+  for(const row of rows){
+   if(row.name===passByName)continue;
+   const label=()=>{const node=element('span',row.name+' · '+options.find(([id])=>id===row.kind)?.[1]);node.className='shared-place-pin';return node;};
+   const coord=[row.longitude,row.latitude];
+   markers.push(L.circleMarker([coord[1],coord[0]],{radius:6,color:'#63eeb4',fillOpacity:.85}).bindTooltip(label).addTo(map));
+   if(!navigationMap)continue;
+   const pin=element('button','◆');pin.type='button';pin.className='shared-place-pin';pin.title=row.name;
+   pin.onclick=event=>{event.stopPropagation();new maplibregl.Popup().setLngLat(coord).setDOMContent(label()).addTo(navigationMap);};
+   markers.push(new maplibregl.Marker({element:pin}).setLngLat(coord).addTo(navigationMap));
+  }
+ }
+ async function reload(){
+  const client=window.RahyarCloud?.client();if(!client)return;
+  const request=++revision;
+  const {data,error}=await client.from('rahyar_map_places').select(fields).limit(1000);
+  if(error||request!==revision)return;
+  rows=data||[];draw();
+  const ids=new Set(rows.map(row=>row.id));
+  const count=roadFacilities.length;
+  roadFacilities=roadFacilities.filter(place=>place.osmType!=='seelane'||ids.has(place.osmId));
+  if(roadFacilities.length!==count){rebuildRoadTargets();render();drawRoute();}
+  onRoute();
+ }
+ async function edit(selectedId){
+  const client=window.RahyarCloud?.client();
+  if(!client||!window.RahyarCloud.user)return;
+  const {data:admin}=await client.rpc('rahyar_claim_admin');if(admin!==true)return;
+  const dialog=element('dialog');dialog.className='nav-feature-dialog';
+  const title=element('h2','Permanent map places');
+  const list=element('select');list.setAttribute('aria-label','Existing place');
+  list.append(new Option('Add a new place',''));
+  rows.forEach(row=>list.append(new Option(row.name,row.id)));
+  const name=element('input');name.maxLength=90;name.placeholder='Place name';name.setAttribute('aria-label','Place name');
+  const type=element('select');type.setAttribute('aria-label','Place type');for(const [key,label] of options)type.append(new Option(label,key));
+  const direction=element('select');direction.setAttribute('aria-label','Entrance direction');for(const label of directions)direction.append(new Option(label||'Entrance direction unknown',label));
+  if(selectedId)list.value=selectedId;
+  const location=element('p');
+  const status=element('p');status.setAttribute('role','status');
+  const save=element('button','Save place'),remove=element('button','Remove place'),close=element('button','Close');
+  let point;
+  function load(){
+   const row=rows.find(item=>item.id===list.value);
+   point=row?[row.longitude,row.latitude]:lastPos&&gpsTime&&Date.now()-gpsTime<15000?[...lastPos]:null;
+   name.value=row?.name||'';type.value=row?.kind||'rest';direction.value=row?.direction||'';
+   location.textContent=point?'Map position: '+point.map(n=>n.toFixed(6)).join(', '):'A fresh GPS location is needed to add a place.';
+   save.disabled=!point;remove.hidden=!row;
+  }
+  list.onchange=load;
+  const move=element('button','Move on map');move.type='button';
+  let picking=false;
+  move.onclick=()=>{
+   if(!list.value)return;
+   picking=true;dialog.close();
+   message('Tap the new location for this truck stop.');
+   window.RahyarMapPlaces?.pick(coord=>{
+    picking=false;point=coord;location.textContent='Map position: '+point.map(n=>n.toFixed(6)).join(', ');save.disabled=false;
+    dialog.showModal();
+   });
+  };
+  save.onclick=async()=>{
+   if(!name.value.trim()||!point){status.textContent='Enter a name and confirm the displayed location.';return;}
+   save.disabled=true;
+   const values={name:name.value.trim(),kind:type.value,direction:direction.value||null,longitude:point[0],latitude:point[1]};
+   try{
+    const request=list.value?client.from('rahyar_map_places').update(values).eq('id',list.value):client.from('rahyar_map_places').insert(values);
+    const {data,error}=await request.select(fields).single();
+    if(error||!data)throw Error(error?.message||'Place could not be saved.');
+    roadFacilities=roadFacilities.filter(place=>place.osmType!=='seelane'||place.osmId!==data.id);
+    rebuildRoadTargets();render();drawRoute();
+    await reload();dialog.close();
+   }catch(error){status.textContent=error.message;}
+   finally{save.disabled=false;}
+  };
+  remove.onclick=async()=>{
+   if(!confirm('Remove this place from RAHYAR for all users?'))return;
+   const {data,error}=await client.from('rahyar_map_places').delete().eq('id',list.value).select('id').single();
+   if(error||!data){status.textContent=error?.message||'Place could not be removed.';return;}
+   await reload();dialog.close();
+  };
+  close.onclick=()=>dialog.close();
+  dialog.append(title,list,name,type,direction,location,move,save,remove,close,status);
+  document.body.append(dialog);dialog.addEventListener('close',()=>{if(!picking&&!dialog.open)dialog.remove();});load();dialog.showModal();
+ }
+ function reportPlace(){
+  const cloud=window.RahyarCloud;
+  const client=cloud?.client();
+  const form=element('form');
+  const dialog=element('dialog');dialog.className='nav-feature-dialog';
+  const status=element('p');status.setAttribute('role','status');
+  const name=element('input');name.required=true;name.maxLength=90;
+  name.placeholder='e.g. Petro-Pass or Pine Creek Truck Rest Area';
+  const nameLabel=element('label','Place name');nameLabel.append(name);
+  const type=element('select');
+  for(const [key,label] of options.filter(([key])=>['fuel','rest'].includes(key)))type.append(new Option(label,key));
+  const typeLabel=element('label','Place type');typeLabel.append(type);
+  const save=element('button','Save for everyone');save.type='submit';
+  const cancel=element('button','Cancel');cancel.type='button';cancel.onclick=()=>dialog.close();
+  form.append(element('h2','Report a missing truck place'),typeLabel,nameLabel,status,save,cancel);
+  dialog.append(form);document.body.append(dialog);
+  dialog.addEventListener('close',()=>dialog.remove());
+  dialog.showModal();
+  save.disabled=true;
+  if(!client||!cloud.user||cloud.user.is_anonymous){
+   status.textContent='Sign in to RAHYAR to add a permanent place.';return;
+  }
+  let point=null;
+  const setPoint=coord=>{
+   point=coord;save.disabled=false;
+   status.textContent='This GPS location will be visible to everyone: '+point.map(n=>n.toFixed(5)).join(', ');
+  };
+  status.textContent='Finding your GPS location…';
+  if(typeof roadPositionFresh==='function'&&roadPositionFresh()&&lastAccuracyMeters<=75)setPoint([...lastPos]);
+  else if(navigator.geolocation)navigator.geolocation.getCurrentPosition(fix=>{
+   if(!dialog.open)return;
+   if(fix.coords.accuracy>75){status.textContent='GPS is too imprecise. Try again with a clearer view of the sky.';return;}
+   setPoint([fix.coords.longitude,fix.coords.latitude]);
+  },()=>{status.textContent='A GPS location is needed to save this place.';},{enableHighAccuracy:true,maximumAge:0,timeout:12000});
+  else status.textContent='GPS is unavailable.';
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   const value=name.value.trim();
+   if(!point||!value||save.disabled)return;
+   if(rows.some(row=>row.kind===type.value&&hav(point,[row.longitude,row.latitude])<=100&&row.name.toLowerCase()===value.toLowerCase())){
+    status.textContent='This place is already on the shared map.';return;
+   }
+   save.disabled=true;status.textContent='Saving to the shared map…';
+   try{
+    const {data,error}=await client.from('rahyar_map_places').insert({name:value,kind:type.value,longitude:point[0],latitude:point[1]}).select(fields).single();
+    if(error||!data)throw Error(error?.message||'Place could not be saved.');
+    revision++;
+    if(!rows.some(row=>row.id===data.id))rows.push(data);
+    draw();onRoute();
+    status.textContent='Saved for everyone.';cancel.textContent='Done';
+   }catch(error){status.textContent=error.message;save.disabled=false;}
+  };
+ }
+ let stopStatusTimer;
+ async function reportPassingStop(mode){
+  const reportStatus=(text,error=false)=>{
+   $('dashboard-report-status').textContent=text;message(text,error);
+   if(!error){
+    const notice=$('message');notice.classList.add('truck-stop-notice');
+    clearTimeout(stopStatusTimer);
+    stopStatusTimer=setTimeout(()=>notice.classList.remove('truck-stop-notice'),4200);
+   }
+  };
+  if(!roadPositionFresh()||!lastPos?.every(Number.isFinite)||!Number.isFinite(lastAccuracyMeters)||lastAccuracyMeters>75){
+   reportStatus('A fresh GPS location is needed to report a truck stop.',true);return;
+  }
+  const direction=reportedDirection(mode,gpsTravelHeading);
+  if(!direction){reportStatus('GPS travel direction is unavailable. Try again once the direction is known.',true);return;}
+  const point=[...lastPos];
+  if([...rows,...guestStops].some(row=>row.name===passByName&&coversDirection(row.direction,direction)&&hav(point,[row.longitude,row.latitude])<=75)){
+   reportStatus('This truck stop was already reported nearby.');return;
+  }
+  const values={id:crypto.randomUUID(),name:passByName,kind:'rest',longitude:point[0],latitude:point[1],direction,report_orientation:mode,local:true};
+  try{saveQueue([...guestStops,values]);}
+  catch{reportStatus('This device could not save the truck stop.',true);return;}
+  draw();
+  reportStatus('Truck stop saved on this device · waiting to share.');
+  void flushStops();
+ }
+ async function flushStops(){
+  const cloud=window.RahyarCloud,client=cloud?.client();
+  if(syncingStops||!guestStops.length||!client||!cloud.user||cloud.user.is_anonymous||!navigator.onLine)return;
+  const owner=cloud.user.id;
+  syncingStops=true;
+  try{
+   for(const row of [...guestStops]){
+    if(cloud.user?.id!==owner)break;
+    if(!guestStops.includes(row))continue;
+    if(!row.id){
+     row.id=crypto.randomUUID();
+     saveQueue([...guestStops]);
+    }
+    uploadingStop=row;
+    const {id,name,kind,latitude,longitude,direction=null,report_orientation=null}=row;
+    const {data,error}=await client.from('rahyar_map_places').insert({id,name,kind,latitude,longitude,direction,report_orientation}).select(fields).single();
+    if(error&&error.code!=='23505')break;
+    saveQueue(guestStops.filter(stop=>stop!==row));
+    if(data){revision++;rows=[...rows.filter(stop=>stop.id!==id),data];}
+    const status=$('dashboard-report-status');
+    if(!guestStops.length&&status.textContent.includes('waiting to share'))status.textContent='Truck stop saved for everyone.';
+   }
+  }catch{}
+  finally{uploadingStop=null;syncingStops=false;draw();}
+ }
+ async function account(){
+  const button=$('shared-place-admin');
+  if(!button)return;
+  button.hidden=true;isAdmin=false;draw();
+  const cloud=window.RahyarCloud,user=cloud?.user;
+  if(!user)return;
+  const {data}=await cloud.client().rpc('rahyar_claim_admin');
+  if(cloud.user?.id===user.id){isAdmin=data===true;button.hidden=!isAdmin;draw();}
+ }
+ window.RahyarSharedPlaces={reload,onRoute,reportedTruckStops:()=>[...rows,...guestStops].filter(row=>row.name===passByName).map(row=>({id:row.id,coord:[row.longitude,row.latitude],direction:row.direction,actions:close=>stopActions(row,()=>element('strong','Truck stop'),close)})),nearbyFuel:()=>rows.filter(row=>row.kind==='fuel').map(row=>({name:row.name,coord:[row.longitude,row.latitude]}))};
+ const contribute=element('button','Fuel / truck rest area');contribute.type='button';contribute.className='secondary';contribute.onclick=reportPlace;
+ const choices=element('div');choices.className='truck-stop-report-options';
+ choices.setAttribute('role','group');choices.setAttribute('aria-label','Truck stop direction');
+ const reportButtons=$('report-dialog').querySelector('.report-buttons');
+ for(const [mode,label,rotation] of [['forward','Your direction',0],['return','Opposite direction',180],['both','Both directions',90]]){
+  const button=element('button');button.type='button';button.className='secondary';
+  button.innerHTML=truckIcon(rotation);
+  button.append(element('span',label));
+  button.onclick=()=>reportPassingStop(mode);
+  choices.append(button);
+ }
+ const title=element('strong','Report a truck stop');
+ title.className='truck-stop-report-title';
+ const secondaryChoices=element('div');secondaryChoices.className='truck-stop-report-options report-other-options';
+ secondaryChoices.prepend(contribute);
+ reportButtons.append(title,choices,secondaryChoices);
+ const sync=element('button','Share truck stops saved on this device');sync.type='button';sync.className='secondary';
+ sync.onclick=async()=>{
+  const status=$('cloud-status');
+  if(!window.RahyarCloud?.user){status.textContent='Sign in to share saved truck stops.';return;}
+  await flushStops();
+  status.textContent=guestStops.length?'Truck stops are saved on this device and will retry automatically.':'Saved truck stops are shared.';
+ };
+ $('cloud-signout').after(sync);
+ const admin=element('button','Add or edit permanent map places');admin.id='shared-place-admin';admin.type='button';admin.className='secondary';admin.hidden=true;
+ admin.onclick=()=>edit().catch(error=>message(error.message,true));
+ $('report-dialog').append(admin);
+ document.addEventListener('rahyar:auth',()=>{account().catch(()=>{});reload().catch(()=>{});void flushStops();});
+ draw();reload().catch(()=>{});
+ window.addEventListener('online',()=>{void flushStops();reload().catch(()=>{});});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void flushStops();});
+ setInterval(()=>{if(!document.hidden){void flushStops();reload().catch(()=>{});}},120000);
+})();
