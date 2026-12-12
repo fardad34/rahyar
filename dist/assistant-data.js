@@ -1,6 +1,17 @@
 'use strict';
 // Deterministic retrieval only. No language model or paid inference is activated.
+function savedAddressesReply(question) {
+ const q=String(question||'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک');
+ const address=/آدرس|ادرس|نشانی|مقصد|address|place|destination/i.test(q);
+ const saved=/ذخیره|سیو|دلخواه|saved|favorites?|bookmarks?/i.test(q);
+ if(!address||!saved)return null;
+ const fa=/[\u0600-\u06ff]/.test(q);
+ return {text:fa?'چت راهیار به فهرست آدرس‌های ذخیره‌شدهٔ تو دسترسی ندارد. فهرست را از «Saved addresses» در منوی جست‌وجو باز کن.':'Ask Rahyar cannot access your saved address list. Open Saved addresses from the search menu.',
+  language:fa?'fa-IR':'en',source:'saved addresses'};
+}
 function answer(question,context={}) {
+ const savedReply=savedAddressesReply(question);
+ if(savedReply)return savedReply;
  const q=String(question||'').toLowerCase();
  const fa=/[\u0600-\u06ff]/.test(q);
  if(/legal|legality|restriction|مجاز|محدودیت|légal|legalidad|zulässig/.test(q))return {text:'I cannot verify road legality for your truck from the available data. Routing uses your dimensions, but mapped restrictions may be incomplete. Follow posted signs and official restrictions.',source:'limitation'};
@@ -15,7 +26,7 @@ function answer(question,context={}) {
  if(/flying\s*j/.test(q))return {text:context.flyingJ||'No Flying J is identified ahead in the loaded corridor. Coverage may be incomplete.',source:'loaded facility inventory'};
  if(/weigh|inspection|باسکول|بازرسی|pesée|báscula|waage|वजन/.test(q))return {text:context.station||(fa?'ایستگاه بازرسی یا باسکول دولتی در داده‌های فعلی مسیر پیدا نشد. وضعیت فعالیت نامشخص است.':'No relevant government station is identified ahead. Operational status is Unknown.'),source:'loaded government inventory and driver observations'};
  if(/truck stop|fuel|استراحت|سوخت|relais|combustible|rast|ईंधन/.test(q))return {text:context.stops||'No relevant stops have been identified in the loaded data.',source:'loaded facility inventory'};
- return {text:fa?'می‌توانی دربارهٔ مرز بعدی، جایگاه سوخت، باسکول، هوای مقصد یا تنظیمات نقشه بپرسی. پاسخ‌ها بر اساس داده‌های موجود سفرند.':'I can look up the next border, Flying J, weigh station, destination weather, or map controls from loaded trip data. A language model is not connected.',source:'data assistant'};
+ return {text:fa?'در حالت داده‌های سفر پاسخی برای این سؤال ندارم. می‌توانی دربارهٔ مرز بعدی، جایگاه سوخت، باسکول، هوای مقصد یا تنظیمات نقشه بپرسی. پاسخ‌ها بر اساس داده‌های موجود سفرند.':'Trip data mode has no answer to that question. I can look up the next border, Flying J, weigh station, destination weather, or map controls from loaded trip data. A language model is not connected.',source:'data assistant'};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={answer};
-else window.RahyarAnswerFromTrip=answer;
+else {window.RahyarAnswerFromTrip=answer;window.RahyarSavedAddressesReply=savedAddressesReply;}

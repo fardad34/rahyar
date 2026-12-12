@@ -80,6 +80,8 @@
  }
 
  async function getReply(question,facts,request){
+  const savedReply=window.RahyarSavedAddressesReply?.(question);
+  if(savedReply)return savedReply;
   const owner=account;
   try{
    const client=window.RahyarCloud?.client();
@@ -105,6 +107,7 @@
   event.preventDefault();
   const question=input.value.trim();
   if(!question||pending)return;
+  cancel();
   const request=++revision;
   pending=true;send.disabled=true;actions.replaceChildren();
   input.value='';source.textContent='';status.textContent='Checking…';
@@ -184,10 +187,12 @@
    }catch{if(request===revision)status.textContent='Could not check alternatives.';}
   }));
  }
- let recognition=null,timeout=null,finalText='';
+ let recognition=null,timeout=null,permissionRequest=null,permissionGranted=false;
+ const idleMessage='No speech detected. Try again or type your question.';
+ const permissionHelp='Microphone access is blocked. In Safari, open the page menu → Website Settings → Microphone → Allow. Then tap Mic again.';
  function finish(){
-  clearTimeout(timeout);recognition=null;
-  talk.textContent='Mic';talk.setAttribute('aria-pressed','false');
+  clearTimeout(timeout);recognition=null;permissionRequest=null;
+  talk.disabled=!Speech;talk.textContent='Mic';talk.setAttribute('aria-pressed','false');
  }
  function cancel(){
   const active=recognition;finish();
@@ -195,36 +200,75 @@
  }
  window.RahyarStopMicrophone=cancel;
  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
- talk.textContent='Mic';
- if(!Speech){talk.disabled=true;status.textContent='Voice input is unavailable in this browser. You can type.';}
- else talk.onclick=()=>{
-  if(recognition){try{recognition.stop();}catch{cancel();}return;}
-  const session=new Speech();recognition=session;finalText='';
-  session.lang=languages.value.trim()||navigator.language;session.continuous=false;session.interimResults=true;
+ window.addEventListener('pagehide',cancel);
+
+ function listen(){
+  const session=new Speech();
+  let finalText='';
+  recognition=session;
+  session.lang=languages.value.trim()||navigator.language;
+  if(/^(فارسی|فارسي|persian|farsi)$/i.test(session.lang))session.lang='fa-IR';
+  session.continuous=false;session.interimResults=true;
   session.onresult=event=>{
    if(recognition!==session)return;
-   let interim='';
-   for(let i=event.resultIndex;i<event.results.length;i++){
-    const phrase=event.results[i][0].transcript;
-    if(event.results[i].isFinal)finalText+=' '+phrase;
-    else interim+=' '+phrase;
-   }
-   $('ask-input').value=(finalText+interim).trim();
+   const results=Array.from(event.results);
+   finalText=results.filter(result=>result.isFinal).map(result=>result[0].transcript).join(' ').trim();
+   input.value=results.map(result=>result[0].transcript).join(' ').trim().slice(0,input.maxLength);
   };
-  session.onerror=event=>{
+  session.onspeechend=()=>{
+   if(recognition===session)try{session.stop();}catch{}
+  };
+  session.onerror=({error})=>{
    if(recognition!==session)return;
-   finish();status.textContent=event.error==='no-speech'?'No speech detected. Try again or type your question.':'Voice input unavailable. Check microphone permission or type instead.';
+   cancel();
+   if(error==='not-allowed'||error==='service-not-allowed'){
+    status.textContent=permissionGranted?
+      'Microphone permission was granted, but speech recognition did not start. Tap Mic again or check that Dictation is enabled in your device settings.':permissionHelp;
+   }else if(error==='no-speech')status.textContent=idleMessage;
+   else if(error==='language-not-supported')status.textContent='Speech recognition does not support this language on this device.';
+   else status.textContent='Speech recognition could not start. Check your microphone and connection, or type your question.';
   };
   session.onend=()=>{
    if(recognition!==session)return;
    finish();
-   if(finalText.trim())$('ask-form').requestSubmit();
-   else status.textContent='No speech detected. Try again or type your question.';
+   if(finalText){
+    input.value=finalText.slice(0,input.maxLength);
+    form.requestSubmit();
+   }else status.textContent=idleMessage;
   };
+  talk.textContent='Stop';talk.setAttribute('aria-pressed','true');
+  status.textContent='Listening…';
+  timeout=setTimeout(()=>{cancel();status.textContent='Microphone timed out. Try again or type your question.';},20000);
+  session.start();
+ }
+
+ if(!Speech){talk.disabled=true;status.textContent='Voice input is unavailable in this browser. You can type.';}
+ else talk.onclick=async()=>{
+  if(recognition){try{recognition.stop();}catch{cancel();}return;}
+  if(pending||permissionRequest)return;
   try{
-   session.start();talk.textContent='Stop';talk.setAttribute('aria-pressed','true');
-   status.textContent='Listening…';
-   timeout=setTimeout(()=>{cancel();status.textContent='Microphone timed out. Try again or type your question.';},20000);
-  }catch{cancel();status.textContent='Could not start voice input.';}
+   if(!permissionGranted&&navigator.mediaDevices?.getUserMedia){
+    const request={};permissionRequest=request;
+    talk.disabled=true;status.textContent='Allow microphone access when your browser asks.';
+    let stream;
+    try{stream=await navigator.mediaDevices.getUserMedia({audio:true});}
+    catch(error){
+     if(permissionRequest!==request)return;
+     finish();
+     status.textContent=error.name==='NotAllowedError'||error.name==='SecurityError'?permissionHelp:
+      'Could not open the microphone. Check that a microphone is available and tap Mic again.';
+     return;
+    }
+    stream.getTracks().forEach(track=>track.stop());
+    if(permissionRequest!==request)return;
+    permissionGranted=true;
+    finish();
+   }
+   if(form.closest('dialog')?.open===false||document.hidden)return;
+   listen();
+  }catch{
+   cancel();
+   status.textContent='Could not start speech recognition. Tap Mic again or type your question.';
+  }
  };
 })();
