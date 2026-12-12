@@ -31,8 +31,7 @@
 
   const toggleSearch=show=>{searchPanel.hidden=!show;searchToggle.setAttribute('aria-expanded',String(show));if(show){$('query').focus();sheet.setState('collapsed');}};
   const searchToggle=button('search','Search destinations',()=>toggleSearch(searchPanel.hidden));searchToggle.id='nav-search-toggle';
-  const closeSearch=button('close','Close search',()=>toggleSearch(false));closeSearch.classList.add('nav-search-close');
-  searchPanel.prepend(closeSearch);searchToggle.setAttribute('aria-expanded','false');
+  searchToggle.setAttribute('aria-expanded','false');
 
   const vehicle=button('truck','Vehicle selection',()=>vehicleDialog.showModal());vehicle.id='nav-vehicle';header.append(vehicle);
   function featureDialog(id,title,content){const d=node('dialog','nav-feature-dialog','<div class="nav-dialog-heading"><h2>'+title+'</h2></div>');d.id=id;const close=button('close','Close '+title,()=>d.close());d.firstElementChild.append(close);if(content)d.append(content);document.body.append(d);return d;}
@@ -288,7 +287,7 @@
   }
   const trip=node('section','nav-trip-sheet');trip.id='nav-trip-sheet';trip.setAttribute('aria-label','Trip details');
   const handle=node('button','nav-sheet-handle','<span></span>');handle.type='button';handle.id='nav-sheet-handle';handle.setAttribute('aria-label','Expand trip details');handle.setAttribute('aria-controls','nav-sheet-body');const collapse=button('chevron','Collapse trip panel',()=>sheet.setState('collapsed'));collapse.id='nav-sheet-close';trip.append(handle,collapse);
-  const summary=node('div','nav-trip-overview','<div class="nav-trip-time"><strong id="nav-remaining-time">Ready to go</strong><span id="nav-trip-meta">Choose your next destination</span></div><button type="button" class="nav-trip-destination">'+icon('pin')+'<span id="nav-destination">The road ahead</span></button>');const go=button('route','Start or resume this trip',()=>{toggleSearch(false);$('start').click();});go.id='nav-go';summary.append(go);trip.append(summary);
+  const summary=node('div','nav-trip-overview','<div class="nav-trip-time"><strong id="nav-remaining-time">Ready to go</strong><span id="nav-trip-meta">Choose your next destination</span></div><button type="button" class="nav-trip-destination">'+icon('pin')+'<span id="nav-destination">The road ahead</span></button>');trip.append(summary);
   const weatherDialog=featureDialog('nav-weather-dialog','Live weather map');
   const weatherBadge=button('layers','Open live weather map',()=>{});
   weatherBadge.innerHTML='<span aria-hidden="true">⛅</span><span class="nav-weather-caption"></span><span class="nav-weather-degrees"></span>';
@@ -350,8 +349,7 @@
   savedToggle.classList.add('nav-saved-address-toggle');
   const searchRow=searchPanel.querySelector('.searchrow');
   searchRow.before(quick);
-  const addressLabel=node('label','nav-search-city','City');addressLabel.htmlFor='query';
-  const searchField=node('div','nav-search-field');$('query').before(searchField);searchField.append($('query'));searchRow.prepend(addressLabel);
+  const searchField=node('div','nav-search-field');$('query').before(searchField);searchField.append($('query'));
   if($('destination-voice'))searchField.append($('destination-voice'));
   quick.children[0].classList.add('nav-home-shortcut');quick.children[1].classList.add('nav-work-shortcut');
   $('query').placeholder='Address or postal code';
@@ -367,17 +365,20 @@
    if(!searchPanel.hidden&&!searchPanel.contains(event.target)&&!searchToggle.contains(event.target))toggleSearch(false);
   };
   shell.addEventListener('pointerdown',dismissSearch,{capture:true,passive:true});
+  window.rahyarCloseDestinationSearch=()=>toggleSearch(false);
+  searchPanel.addEventListener('keydown',event=>{if(event.key==='Escape'){toggleSearch(false);searchToggle.focus();}});
+
   let navigationWasActive=false;
   function refresh(){
    refreshCredits();
    const valid=coords.length>1&&routeLength>0,active=valid&&watch!==null;
    if(valid&&!document.body.classList.contains('driving'))startCockpitLayout();
-   if(active&&!navigationWasActive){toggleSearch(false);sheet.setState('half');}navigationWasActive=active;
-   shell.classList.toggle('nav-has-route',valid);endControl.disabled=!valid&&watch===null;fitRoute.disabled=!valid;nightToggle.setAttribute('aria-pressed',String(navigationNight));go.hidden=watch!==null||!dest;turn.hidden=!valid;destination.disabled=!dest?.coord;$('nav-destination').textContent=dest?.name||'The road ahead';
+   if(active&&!navigationWasActive){toggleSearch(false);sheet.setState(innerWidth<=600?'collapsed':'half');}navigationWasActive=active;
+   shell.classList.toggle('nav-has-route',valid);endControl.disabled=!valid&&watch===null;fitRoute.disabled=!valid;nightToggle.setAttribute('aria-pressed',String(navigationNight));turn.hidden=!valid;destination.disabled=!dest?.coord;$('nav-destination').textContent=dest?.name||'The road ahead';
    if(valid&&(guidanceOffRoute||!$('retry-route').hidden)){
     $('nav-remaining-time').textContent=$('retry-route').hidden?'Recalculating':'Route unavailable';
     $('nav-trip-meta').textContent=$('retry-route').hidden?'Updating from current location':'Previous route shown · Retry route';
-   }else if(valid){const seconds=Math.max(0,(timeAtDistance(routeLength)||0)-(timeAtDistance(progress)||0));const minutes=Math.ceil(seconds/60);$('nav-remaining-time').textContent=(minutes>=60?Math.floor(minutes/60)+' h ':'')+(minutes%60)+' min';const end={...dest,at:routeLength};$('nav-trip-meta').textContent=fa(roadDistance(routeLength-progress))+' '+distanceUnit()+' · Arrival '+arrivalLabel(arrivalFor(end),end).time;refreshFocusSummary(true);}else{$('nav-remaining-time').textContent=dest?'Start your trip':'Ready to go';$('nav-trip-meta').textContent=dest?'Route will use your selected vehicle':'Search a destination or tap the map';}
+   }else if(valid){const seconds=Math.max(0,(timeAtDistance(routeLength)||0)-(timeAtDistance(progress)||0));const minutes=Math.ceil(seconds/60);$('nav-remaining-time').textContent=(minutes>=60?Math.floor(minutes/60)+' h ':'')+(minutes%60)+' min';const end={...dest,at:routeLength};$('nav-trip-meta').textContent=fa(roadDistance(routeLength-progress))+' '+distanceUnit()+' · Arrival '+arrivalLabel(arrivalFor(end),end).time;refreshFocusSummary(true);}else{$('nav-remaining-time').textContent=watch!==null?'Calculating route':dest?'Destination selected':'Ready to go';$('nav-trip-meta').textContent=watch!==null?'Waiting for your route':dest?'Confirm an address to navigate':'Search a destination or tap the map';}
    const selected=$('route-vehicle').value;
    if(vehicle.dataset.vehicle!==selected){
     vehicle.dataset.vehicle=selected;

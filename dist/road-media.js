@@ -402,13 +402,16 @@
     })));
     return mediaHeading('Podcasts',rail);
   }
+  const stationColors=['#144b7e','#db6108','#b61023','#363066','#17337d','#be1063','#f3edf5','#a21b2d','#273aa2','#c31873','#a8263c','#622242'];
   const stationTitles=['IRAN INTERNATIONAL','RADIO FARDA','RADIO JAVAN','نبرد اندیشه‌ها','CHUM 104.5','Z100','KIIS FM'];
   function renderDashboard(dashboard){
     initDashboardPlayer();
     if(dashboard.closest('dialog'))dashboard.closest('dialog').onclose=()=>dashboard.querySelector('iframe')?.remove();
-    const stationsRail=html('div',null,'media-tiles');
+    const stationsRail=html('div',null,'media-tiles media-station-tiles');
     for(const [i,entry] of [...stations,...customRadio].entries()){
-      stationsRail.append(tile(entry.name,stationTitles[i]||entry.name,()=>selectMedia(radio,entry),entry.logo));
+      const card=tile(entry.name,stationTitles[i]||entry.name,()=>selectMedia(radio,entry),entry.logo);
+      card.style.setProperty('--station-color',stationColors[i]||'#203858');
+      stationsRail.append(card);
     }
     stationsRail.append(tile('Add station','＋',addStation));
     const tracksRail=html('div',null,'media-tiles');

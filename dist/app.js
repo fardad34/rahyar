@@ -835,9 +835,9 @@ function selectDestination(city,startNow=true){
   $('save-current-destination').disabled=false;
   if(!active)$('end-trip').hidden=true;
   isDemo=false;
-  if(!previewDestinationOnMap(city))drawMapPin(city.coord);
+  if(startNow||!previewDestinationOnMap(city))drawMapPin(city.coord);
   try{localStorage.setItem('rahyar.lastDestination',JSON.stringify(city))}catch{}
-  if(startNow||active){start();return}
+  if(startNow||active){window.rahyarCloseDestinationSearch?.();start();return}
   if(wasDemo||coords.length){tripDeparture=null;
     stopWatch();
     resetRoadContext();
@@ -949,7 +949,7 @@ function showCityResults(matches) {
       else if (mode === 'watch') {
         addFocusWatchCity(city);
         $('search-status').textContent = city.name + ' saved to your Dashboard watchlist.';
-      } else {const preview=address?{...city,addressLabel:city.providerAddress||address}:city;setSearchedDestination(preview,watch!==null);if(watch===null)window.RahyarTripExtras?.preview(preview);}
+      } else {const preview=address?{...city,addressLabel:city.providerAddress||address}:city;setSearchedDestination(preview,true);}
     };
     if (mode !== 'watch') {
       const name=document.createElement('span');name.className='nav-result-address';name.textContent=button.textContent;
