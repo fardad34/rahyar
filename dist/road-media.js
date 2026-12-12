@@ -72,7 +72,7 @@
     }
   }
 
-  window.rahyarStopRoadMedia=()=>pausePlayback();
+  window.rahyarStopRoadMedia=()=>{stopYoutube();pausePlayback();};
   function pausePlayback() {
     playbackWanted = false; navigationResumePending=false; ++playbackRevision;
     ++playAttempt;
@@ -129,7 +129,7 @@
   }
 
   function selectMedia(list, entry) {
-    byId('dashboard-playlists')?.querySelector?.('iframe')?.remove();
+    stopYoutube();
     if (selectedMedia?.entry.id === entry.id) {
       togglePlayback();
       return;
@@ -354,24 +354,59 @@
   function videoId(value){
     try{const u=new URL(value);if(u.protocol!=='https:')return null;
       const host=u.hostname.replace(/^(www\.|m\.)/,'');
-      const id=host==='youtu.be'?u.pathname.slice(1):host==='youtube.com'?(u.searchParams.get('v')||u.pathname.match(/^\/(?:shorts|embed)\/([^/]+)/)?.[1]):null;
+      const id=host==='youtu.be'?u.pathname.slice(1):host==='youtube.com'?(u.searchParams.get('v')||u.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/)?.[1]):null;
       return /^[a-zA-Z0-9_-]{11}$/.test(id||'')?id:null;
     }catch{return null;}
   }
+  let youtubePlayer, youtubeWatch, youtubeTimer, youtubeRequest=0;
+  function stopYoutube(){
+    youtubeRequest++;
+    youtubePlayer?.remove();youtubePlayer=null;
+    if(youtubeWatch!==undefined){navigator.geolocation.clearWatch(youtubeWatch);youtubeWatch=undefined;}
+    clearTimeout(youtubeTimer);
+  }
+  function openYoutube(id){
+    stopYoutube();
+    const request=youtubeRequest;
+    if(!navigator.geolocation){status('YouTube requires location access to verify the vehicle is stopped.');return;}
+    const reject=text=>{stopYoutube();status(text);};
+    status('Checking that the vehicle is stopped…');
+    youtubeTimer=setTimeout(()=>reject('Could not verify that the vehicle is stopped.'),10000);
+    youtubeWatch=navigator.geolocation.watchPosition(({coords,timestamp})=>{
+      if(request!==youtubeRequest)return;
+      if(!Number.isFinite(timestamp)||Date.now()-timestamp>5000||!Number.isFinite(coords.speed)||coords.speed<0)return;
+      if(coords.speed>=0.8){reject('YouTube playback is available while stopped.');return;}
+      if(!Number.isFinite(coords.accuracy)||coords.accuracy>50)return;
+      clearTimeout(youtubeTimer);
+      youtubeTimer=setTimeout(()=>reject('YouTube paused because GPS is unavailable.'),12000);
+      if(youtubePlayer)return;
+      pausePlayback();
+      const panel=html('section',null,'nav-youtube-mini');panel.setAttribute('aria-label','Parked YouTube player');
+      const bar=html('div',null,'nav-youtube-mini-bar');
+      const close=control('×',stopYoutube);close.setAttribute('aria-label','Close YouTube player');
+      const external=html('a','Open in YouTube');external.href='https://www.youtube.com/watch?v='+id;
+      external.target='_blank';external.rel='noopener noreferrer';
+      bar.append(external,close);
+      const frame=html('iframe');frame.title='YouTube player';frame.allow='autoplay; encrypted-media';
+      frame.referrerPolicy='strict-origin-when-cross-origin';
+      frame.src='https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&playsinline=1';
+      panel.append(bar,frame);(byId('nav-shell')||document.body).append(panel);youtubePlayer=panel;
+      byId('nav-media-dialog')?.close();status('');
+    },()=>{if(request===youtubeRequest)reject('Allow location access to play YouTube while stopped.');},
+    {enableHighAccuracy:true,maximumAge:0,timeout:10000});
+  }
   function youtubeSection(){
     const grid=html('div',null,'media-youtube-grid');
-    const viewport=html('div');
     for(let i=0;i<3;i++){
       const field=html('input');field.type='url';field.placeholder='Paste link';field.value=youtubeLinks[i]||'';field.setAttribute('aria-label','YouTube link '+(i+1));
       field.onchange=()=>{youtubeLinks[i]=field.value;try{localStorage.setItem('rahyar.youtubeLinks.v1',JSON.stringify(youtubeLinks));}catch{}};
-      const cell=html('div');cell.append(field,control('▶',()=>{
+      const play=control('▶',()=>{
         const id=videoId(field.value);if(!id){status('Enter a valid YouTube video link.');return;}
-        pausePlayback();const frame=html('iframe');frame.title='YouTube player';frame.allow='autoplay; encrypted-media; picture-in-picture';frame.allowFullscreen=true;
-        frame.src='https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1';viewport.replaceChildren(frame);
-        status('');
-      }));grid.append(cell);
+        openYoutube(id);
+      });play.setAttribute('aria-label','Play YouTube link '+(i+1));
+      const cell=html('div');cell.append(field,play);grid.append(cell);
     }
-    const body=html('div');body.append(grid,viewport);return mediaHeading('YouTube links',body);
+    return mediaHeading('YouTube links',grid);
   }
   async function loadPodcast(url){
     const response=await fetch(url);if(!response.ok)throw Error('This feed could not be opened.');
@@ -406,7 +441,8 @@
   const stationTitles=['IRAN INTERNATIONAL','RADIO FARDA','RADIO JAVAN','نبرد اندیشه‌ها','CHUM 104.5','Z100','KIIS FM'];
   function renderDashboard(dashboard){
     initDashboardPlayer();
-    if(dashboard.closest('dialog'))dashboard.closest('dialog').onclose=()=>dashboard.querySelector('iframe')?.remove();
+    const mediaDialog=dashboard.closest('dialog');
+    if(mediaDialog)mediaDialog.onclose=()=>{if(!youtubePlayer&&youtubeWatch!==undefined)stopYoutube();};
     const stationsRail=html('div',null,'media-tiles media-station-tiles');
     for(const [i,entry] of [...stations,...customRadio].entries()){
       const card=tile(entry.name,stationTitles[i]||entry.name,()=>selectMedia(radio,entry),entry.logo);
