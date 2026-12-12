@@ -24,7 +24,7 @@
   const box=$('destination-history');if(!box)return;
   const history=placeList(historyKey).slice(0,recentLimit);
   box.replaceChildren();
-  $('clear-destination-history').hidden=!history.length;
+  $('clear-destination-history').disabled=!history.length;
   $('recent-empty').hidden=Boolean(history.length);
   box.hidden=!history.length;
   box.tabIndex=history.length>3?0:-1;
@@ -56,7 +56,7 @@
   importFavorites();
   document.addEventListener('rahyar:saved-addresses',renderHistory);
   const history=document.createElement('section');history.className='destination-history';
-  history.innerHTML='<div class="nav-history-group"><strong id="recent-title">Recent</strong><p id="recent-empty">No recent destinations.</p><div id="destination-history" aria-labelledby="recent-title" role="region"></div></div><button id="clear-destination-history" type="button" class="secondary">Clear history</button>';
+  history.innerHTML='<div class="nav-history-actions"><button id="clear-destination-history" type="button" class="secondary">Clear history</button></div><div class="nav-history-group"><strong id="recent-title">Recent</strong><p id="recent-empty">No recent destinations.</p><div id="destination-history" aria-labelledby="recent-title" role="region"></div></div>';
   $('results').after(history);
   $('clear-destination-history').onclick=()=>{
    if(!write(historyKey,[]))return;

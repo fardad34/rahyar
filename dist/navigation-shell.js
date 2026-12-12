@@ -333,9 +333,9 @@
   let drag=null;handle.onpointerdown=e=>{drag={y:e.clientY,height:trip.getBoundingClientRect().height,moved:false};handle.setPointerCapture(e.pointerId);trip.classList.add('dragging');};handle.onpointermove=e=>{if(!drag)return;const dy=drag.y-e.clientY;if(Math.abs(dy)>5)drag.moved=true;trip.style.height=Math.max(112,Math.min(innerHeight-(innerHeight<550?220:300),drag.height+dy))+'px';};handle.onpointerup=e=>{if(!drag)return;const distance=drag.y-e.clientY,moved=drag.moved;drag=null;trip.classList.remove('dragging');if(moved){handle.onclick=null;sheet.setState(states[Math.max(0,Math.min(2,states.indexOf(sheet.state)+(distance>30?1:distance< -30?-1:0)))]);setTimeout(()=>handle.onclick=()=>sheet.setState(states[(states.indexOf(sheet.state)+1)%3]),0);}else sheet.setState(sheet.state);};summary.addEventListener('pointerdown',e=>{if(!e.target.closest('button'))handle.onpointerdown(e);});handle.onpointercancel=()=>{drag=null;trip.classList.remove('dragging');sheet.setState(sheet.state);};window.addEventListener('resize',()=>sheet.setState(sheet.state));
   for(const b of document.querySelectorAll('.vehicle-card')){const label=b.dataset.vehicle==='truck'?'Semi-truck':'Car';b.setAttribute('aria-label',label);b.title=label;b.innerHTML='<img class="vehicle-graphic" src="navigation-icons/'+(b.dataset.vehicle==='truck'?'truck':'car')+'-side-3d.svg" alt="">';}
   const endControl=button('close','End Trip',()=>{if(coords.length||watch!==null){endTrip();sheet.setState('collapsed');}});endControl.textContent='End Trip';endControl.id='nav-end-trip';endControl.classList.add('nav-end-trip');quick.append(tollLabel,endControl);
-  const savedToggle=node('button','secondary nav-saved-address-toggle','Saved addresses');savedToggle.type='button';
+  const savedToggle=node('button','secondary','Saved addresses');savedToggle.type='button';
   savedToggle.onclick=()=>openSavePlace(null);
-  searchPanel.querySelector('.destination-history').after(savedToggle);
+  searchPanel.querySelector('.nav-history-actions').append(savedToggle);
   const searchRow=searchPanel.querySelector('.searchrow');
   searchRow.before(quick);
   const searchField=node('div','nav-search-field');$('query').before(searchField);searchField.append($('query'));

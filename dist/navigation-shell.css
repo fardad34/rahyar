@@ -835,7 +835,6 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
  touch-action:pan-y;
 }
 #nav-search-panel #destination-history[hidden],
-#nav-search-panel #clear-destination-history[hidden],
 #nav-search-panel #recent-empty[hidden] {display:none!important}
 #nav-search-panel #destination-history > div {display:flex;align-items:center;height:var(--recent-row)}
 #nav-search-panel #destination-history button:first-child {
@@ -845,4 +844,17 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
  white-space:nowrap;
 }
 #nav-search-panel #destination-history button:last-child {min-width:44px;padding-inline:8px}
-#nav-search-panel .nav-saved-address-toggle {margin-top:8px}
+#nav-search-panel .nav-history-actions {
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px;
+ margin-bottom:8px;
+}
+#nav-search-panel .nav-history-actions > button {
+ width:100%;
+ min-width:0;
+ min-height:44px;
+ margin:0;
+ padding-inline:6px;
+ white-space:normal;
+}
