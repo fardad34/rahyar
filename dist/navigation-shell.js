@@ -333,40 +333,15 @@
   let drag=null;handle.onpointerdown=e=>{drag={y:e.clientY,height:trip.getBoundingClientRect().height,moved:false};handle.setPointerCapture(e.pointerId);trip.classList.add('dragging');};handle.onpointermove=e=>{if(!drag)return;const dy=drag.y-e.clientY;if(Math.abs(dy)>5)drag.moved=true;trip.style.height=Math.max(112,Math.min(innerHeight-(innerHeight<550?220:300),drag.height+dy))+'px';};handle.onpointerup=e=>{if(!drag)return;const distance=drag.y-e.clientY,moved=drag.moved;drag=null;trip.classList.remove('dragging');if(moved){handle.onclick=null;sheet.setState(states[Math.max(0,Math.min(2,states.indexOf(sheet.state)+(distance>30?1:distance< -30?-1:0)))]);setTimeout(()=>handle.onclick=()=>sheet.setState(states[(states.indexOf(sheet.state)+1)%3]),0);}else sheet.setState(sheet.state);};summary.addEventListener('pointerdown',e=>{if(!e.target.closest('button'))handle.onpointerdown(e);});handle.onpointercancel=()=>{drag=null;trip.classList.remove('dragging');sheet.setState(sheet.state);};window.addEventListener('resize',()=>sheet.setState(sheet.state));
   for(const b of document.querySelectorAll('.vehicle-card')){const label=b.dataset.vehicle==='truck'?'Semi-truck':'Car';b.setAttribute('aria-label',label);b.title=label;b.innerHTML='<img class="vehicle-graphic" src="navigation-icons/'+(b.dataset.vehicle==='truck'?'truck':'car')+'-side-3d.svg" alt="">';}
   const endControl=button('close','End Trip',()=>{if(coords.length||watch!==null){endTrip();sheet.setState('collapsed');}});endControl.textContent='End Trip';endControl.id='nav-end-trip';endControl.classList.add('nav-end-trip');quick.append(tollLabel,endControl);
-  const savedSearch=node('input');savedSearch.type='search';savedSearch.placeholder='Search saved addresses';
-  const savedPanel=node('section','nav-saved-addresses');savedPanel.hidden=true;
-  const savedList=node('div','nav-saved-address-list');savedPanel.append(savedSearch,savedList);
-  function drawSavedAddresses(){
-   const term=savedSearch.value.trim().toLowerCase();
-   const older=(window.RahyarQuickFavorites?.()||[]).filter(place=>!savedPlaces.some(item=>item.place.coord.join(',')===place.coord.join(',')));
-   const items=[...savedPlaces,...older.map(place=>({place,label:''}))];
-   savedList.replaceChildren(...items.filter(({label,place})=>[label,place.name,place.addressLabel,place.providerAddress].some(value=>value?.toLowerCase().includes(term))).map(item=>{
-    const {label,place}=item,row=node('div','nav-saved-address-row');
-    const result=node('button','secondary');result.type='button';result.textContent=label||place.addressLabel||place.name;
-    result.onclick=()=>{savedPanel.hidden=true;showCityResults([place]);};
-    const edit=node('button','secondary','Edit address');edit.type='button';
-    edit.onclick=()=>openSavePlace(place,savedPlaces.includes(item)?item:null);
-    row.append(result,edit);return row;
-   }));
-   if(!savedList.childElementCount)savedList.append(node('p','small',term?'No matching saved addresses.':'No saved addresses yet.'));
-  }
-  savedSearch.oninput=drawSavedAddresses;
-  document.addEventListener('rahyar:saved-addresses',()=>{if(!savedPanel.hidden)drawSavedAddresses();});
-  const savedToggle=node('button','secondary','Saved addresses');savedToggle.type='button';
-  savedToggle.onclick=()=>{savedPanel.hidden=!savedPanel.hidden;if(!savedPanel.hidden){drawSavedAddresses();savedSearch.focus();}};
-  const history=document.querySelector('.destination-history');
-  const manageAddresses=node('button','secondary','Manage saved addresses');manageAddresses.type='button';
-  manageAddresses.onclick=()=>openSavePlace(null);
-  savedPanel.append(manageAddresses);
-  history.after(savedToggle,savedPanel);
-  savedToggle.classList.add('nav-saved-address-toggle');
+  const savedToggle=node('button','secondary nav-saved-address-toggle','Saved addresses');savedToggle.type='button';
+  savedToggle.onclick=()=>openSavePlace(null);
+  searchPanel.querySelector('.destination-history').after(savedToggle);
   const searchRow=searchPanel.querySelector('.searchrow');
   searchRow.before(quick);
   const searchField=node('div','nav-search-field');$('query').before(searchField);searchField.append($('query'));
   if($('destination-voice'))searchField.append($('destination-voice'));
   quick.children[0].classList.add('nav-home-shortcut');quick.children[1].classList.add('nav-work-shortcut');
   $('query').placeholder='Address or postal code';
-  document.querySelector('.destination-history summary').textContent='Favorites & recent destinations';
   const status=node('div','nav-status');status.append($('message'));shell.append(status);
   const mapFallback=node('div','nav-map-fallback');mapFallback.hidden=true;
   const retryMap=button('layers','Retry 3D map',()=>$('map-dimension').click());retryMap.append(document.createTextNode('Retry 3D map'));

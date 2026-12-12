@@ -924,7 +924,7 @@ function setSearchedDestination(city,startNow=true,suggestedPoints=[],requestedV
   const label=city.addressLabel||city.name;
   option.textContent=label;picker.value='custom';
   $('results').replaceChildren();$('query').value=city.mapPin ? label : '';
-  $('search-status').textContent='Destination selected: '+label;
+  $('search-status').textContent='';
   selectDestination(city,startNow);
 }
 function restoreLastDestination(){
@@ -953,7 +953,7 @@ function setPlaceSearchMode(mode) {
   $('search-for-stop').textContent = isStop ? 'Cancel stop search' : 'Search for a stop';
   $('search-for-watch').textContent = isWatch ? 'Cancel watchlist search' : 'Find a watchlist city';
   $('search-status').textContent = isStop ? 'Select a result to add a stop.' :
-    isWatch ? 'Select a city to save it to your Dashboard watchlist.' : 'Select a result to start your trip.';
+    isWatch ? 'Select a city to save it to your Dashboard watchlist.' : '';
   if (isStop || isWatch) field.focus();
 }
 
@@ -1267,7 +1267,7 @@ for(const [label,keys] of quickStops){
     button.onclick=()=>{
       setPlaceSearchMode('destination');
       $('destination').value=key;
-      $('search-status').textContent='Destination selected: '+city.name;
+      $('search-status').textContent='';
       selectDestination(city);
     };
     buttons.append(button);

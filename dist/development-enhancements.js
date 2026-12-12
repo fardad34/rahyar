@@ -4,17 +4,42 @@
  const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem(key))||fallback;}catch{return key===appThemeKey?(localStorage.getItem(key)||fallback):fallback;}};
  const write=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true;}catch{message('Device storage unavailable. Changes are not persisted.',true);return false;}};
  const same=(a,b)=>a?.coord?.join(',')===b?.coord?.join(',');
- window.RahyarQuickFavorites=()=>read(favoritesKey);
+ const recentLimit=30;
+ const validPlace=place=>typeof place?.name==='string'&&Array.isArray(place.coord)&&place.coord.length===2&&place.coord.every(Number.isFinite);
+ const placeList=key=>{const list=read(key);return Array.isArray(list)?list.filter(validPlace):[];};
+ function importFavorites(){
+  const favorites=placeList(favoritesKey);
+  if(!favorites.length)return;
+  const next=[...savedPlaces];
+  for(const place of favorites){
+   if(next.some(item=>same(item.place,place)))continue;
+   const base=String(place.favoriteLabel||place.name).trim().slice(0,75)||'Saved place';
+   let label=base;
+   for(let suffix=2;next.some(item=>item.label.toLowerCase()===label.toLowerCase());suffix++)label=base+' '+suffix;
+   next.push({label,place,phone:''});
+  }
+  if(next.length===savedPlaces.length||writeSavedPlaces(next,$('saved-places-status')))write(favoritesKey,[]);
+ }
  function renderHistory(){
-  const box=$('destination-history');if(!box)return;box.replaceChildren();
-  const favorites=read(favoritesKey),history=read(historyKey).slice(0,20);if(!history.length){const empty=document.createElement('p');empty.textContent='Selected destinations are saved here on this device (up to 20).';box.append(empty);}
-  for(const [heading,places] of [['Favorites',[...savedPlaces.map(({label,place})=>({...place,favoriteLabel:label})),...favorites.filter(place=>!savedPlaces.some(item=>same(item.place,place)))]],['Recent destinations',history]]){
-   const group=document.createElement('section');group.className='nav-history-group';const title=document.createElement('strong');title.textContent=heading==='Recent destinations'?'Recent':heading;group.append(title);box.append(group);
-   for(const place of places){const row=document.createElement('div'),use=document.createElement('button'),fav=document.createElement('button');
-    use.type=fav.type='button';use.className=fav.className='secondary';use.textContent=place.favoriteLabel||place.addressLabel||place.name;use.onclick=()=>{if(watch!==null&&!confirm('Change the destination and recalculate your active route?'))return;setPlaceSearchMode('destination');showCityResults([place]);};
-    const chosen=favorites.some(f=>same(f,place))||savedPlaces.some(f=>same(f.place,place));fav.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="'+(chosen?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m12 3 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg>';fav.setAttribute('aria-label',chosen?'Remove favorite':'Add favorite');fav.onclick=()=>{if(chosen){if(!writeSavedPlaces(savedPlaces.filter(f=>!same(f.place,place)),$('saved-places-status')))return;write(favoritesKey,favorites.filter(f=>!same(f,place)));renderHistory();}else openSavePlace(place);};
-    row.append(use,fav);group.append(row);
-   }
+  const box=$('destination-history');if(!box)return;
+  const history=placeList(historyKey).slice(0,recentLimit);
+  box.replaceChildren();
+  $('clear-destination-history').hidden=!history.length;
+  $('recent-empty').hidden=Boolean(history.length);
+  box.hidden=!history.length;
+  box.tabIndex=history.length>3?0:-1;
+  for(const place of history){
+   const row=document.createElement('div'),use=document.createElement('button'),star=document.createElement('button');
+   use.type=star.type='button';
+   use.className=star.className='secondary';
+   const existing=savedPlaces.find(item=>same(item.place,place));
+   use.textContent=place.addressLabel||place.name;
+   use.title=use.textContent;
+   use.onclick=()=>{setPlaceSearchMode('destination');showCityResults([place]);};
+   star.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="'+(existing?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m12 3 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg>';
+   star.setAttribute('aria-label',(existing?'Edit saved address: ':'Save address: ')+use.textContent);
+   star.onclick=()=>openSavePlace(place,existing||null);
+   row.append(use,star);box.append(row);
   }
  }
  function setup(){
@@ -28,11 +53,22 @@
   const updateCards=()=>{for(const b of cards.children){b.setAttribute('aria-pressed',String(b.dataset.vehicle===picker.value));b.disabled=picker.disabled;}};
   picker.after(cards);picker.hidden=true;picker.addEventListener('change',updateCards);new MutationObserver(updateCards).observe(picker,{attributes:true,attributeFilter:['disabled']});updateCards();
   try{if(!read(historyKey).length&&!localStorage.getItem('rahyar.historyCleared')){const last=JSON.parse(localStorage.getItem('rahyar.lastDestination')||'null');if(last?.coord?.length===2)write(historyKey,[last]);}}catch{}
+  importFavorites();
   document.addEventListener('rahyar:saved-addresses',renderHistory);
-  const history=document.createElement('details');history.open=true;history.className='destination-history';history.innerHTML='<summary>Favorites &amp; last 20 destinations</summary><div id="destination-history"></div><button id="clear-destination-history" type="button" class="secondary">Clear history</button>';$('results').after(history);$('clear-destination-history').onclick=()=>{write(historyKey,[]);try{localStorage.setItem('rahyar.historyCleared','true');}catch{}historyRevision++;try{historyDB?.transaction('places','readwrite').objectStore('places').delete('recent');}catch{}renderHistory();};renderHistory();
-  let historyRevision=0;let historyDB;try{const req=indexedDB.open('rahyar.destinations.v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('places');req.onsuccess=()=>{historyDB=req.result;const revision=historyRevision;const load=historyDB.transaction('places').objectStore('places').get('recent');load.onsuccess=()=>{if(revision===historyRevision&&!read(historyKey).length&&Array.isArray(load.result)){write(historyKey,load.result.slice(0,20));renderHistory();}};};}catch{}
+  const history=document.createElement('section');history.className='destination-history';
+  history.innerHTML='<div class="nav-history-group"><strong id="recent-title">Recent</strong><p id="recent-empty">No recent destinations.</p><div id="destination-history" aria-labelledby="recent-title" role="region"></div></div><button id="clear-destination-history" type="button" class="secondary">Clear history</button>';
+  $('results').after(history);
+  $('clear-destination-history').onclick=()=>{
+   if(!write(historyKey,[]))return;
+   try{localStorage.setItem('rahyar.historyCleared','true');}catch{}
+   historyRevision++;
+   try{historyDB?.transaction('places','readwrite').objectStore('places').delete('recent');}catch{}
+   renderHistory();
+  };
+  renderHistory();
+  let historyRevision=0;let historyDB;try{const req=indexedDB.open('rahyar.destinations.v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('places');req.onsuccess=()=>{historyDB=req.result;const revision=historyRevision;const load=historyDB.transaction('places').objectStore('places').get('recent');load.onsuccess=()=>{if(revision===historyRevision&&!localStorage.getItem('rahyar.historyCleared')&&!placeList(historyKey).length&&Array.isArray(load.result)){write(historyKey,load.result.filter(validPlace).slice(0,recentLimit));renderHistory();}};};}catch{}
   const original=selectDestination;
-  selectDestination=function(city,...args){if(city?.coord?.length===2&&city.coord.every(Number.isFinite)){const items=read(historyKey).filter(c=>!same(c,city));const next=[city,...items].slice(0,20);historyRevision++;try{localStorage.removeItem('rahyar.historyCleared');}catch{}write(historyKey,next);try{historyDB?.transaction('places','readwrite').objectStore('places').put(next,'recent');}catch{}renderHistory();}return original(city,...args);};
+  selectDestination=function(city,...args){if(city?.coord?.length===2&&city.coord.every(Number.isFinite)){const items=placeList(historyKey).filter(c=>!same(c,city));const next=[city,...items].slice(0,recentLimit);historyRevision++;try{localStorage.removeItem('rahyar.historyCleared');}catch{}write(historyKey,next);try{historyDB?.transaction('places','readwrite').objectStore('places').put(next,'recent');}catch{}renderHistory();}return original(city,...args);};
   // A deliberate tap in Explore chooses coordinates. Active navigation is unaffected.
   $('pick-map-pin').hidden=true;
   const menu=document.createElement('details');menu.className='map-settings-menu';menu.innerHTML='<summary aria-label="Map settings">☰</summary><div class="map-settings-content"></div>';
@@ -54,7 +90,7 @@
   async function synchronize(upload){const cloud=window.RahyarCloud;if(!cloud?.user){$('sync-settings-status').textContent='Sign in first.';return;}if(!confirm(upload?'Replace your cloud settings with this device’s settings?':'Replace this device’s settings with your cloud settings?'))return;
    const c=cloud.client();let error;
    if(upload){const data={};for(const key of syncKeys)data[key]=localStorage.getItem(key);({error}=await c.from('rahyar_saved_records').upsert({user_id:cloud.user.id,kind:'preferences',client_id:syncId,data,updated_at:new Date().toISOString()},{onConflict:'user_id,kind,client_id'}));}
-   else{const response=await c.from('rahyar_saved_records').select('data').eq('user_id',cloud.user.id).eq('kind','preferences').eq('client_id',syncId).maybeSingle();error=response.error;if(response.data){for(const key of syncKeys){const value=response.data.data[key];if(typeof value==='string')localStorage.setItem(key,value);}renderHistory();renderVehicles();applyAppTheme(read(appThemeKey,'original'));}}
+   else{const response=await c.from('rahyar_saved_records').select('data').eq('user_id',cloud.user.id).eq('kind','preferences').eq('client_id',syncId).maybeSingle();error=response.error;if(response.data){for(const key of syncKeys){const value=response.data.data[key];if(typeof value==='string')localStorage.setItem(key,value);}importFavorites();renderHistory();renderVehicles();applyAppTheme(read(appThemeKey,'original'));}}
    $('sync-settings-status').textContent=error?'Sync failed. Your local settings remain available.':upload?'Settings saved to your private account.':'Settings downloaded. Reload to apply truck/voice settings.';
   }
   $('upload-settings').onclick=()=>synchronize(true);$('download-settings').onclick=()=>synchronize(false);

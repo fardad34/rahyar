@@ -583,9 +583,6 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 #nav-search-panel #destination-voice{position:absolute;right:76px;top:50%;transform:translateY(-50%);width:36px;height:38px;min-height:0;padding:7px;background:transparent;border:0;z-index:1}
 #destination-voice span{display:none}
 #destination-voice svg{width:22px;height:22px}
-.nav-saved-address-list{display:grid;gap:4px;margin-block:6px;max-height:190px;overflow:auto}
-.nav-saved-address-list button{text-align:start}
-#destination-history button[aria-label="Remove favorite"]{color:#ffce49}
 @media(max-width:700px){#nav-shell #nav-search-panel{width:calc(100% - 24px)}}
 
 /* Maneuver and arrival previews */
@@ -647,7 +644,6 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 #nav-media-dialog .media-dashboard-section h3{font-size:20px;color:inherit}
 #nav-media-dialog .media-tile-art img{margin:0}
 
-.nav-saved-address-row{display:flex;gap:5px}.nav-saved-address-row>:first-child{flex:1;min-width:0}.nav-saved-address-row button{color:#fff}
 
 .seelane-place-figure[data-character=police]{--figure-width:73px}
 .seelane-place-figure[data-character=police] .map-figure-body{clip-path:none}
@@ -827,3 +823,26 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 #save-place-dialog #saved-address-edit {background:transparent;color:inherit;border:1.5px solid var(--address-line)}
 #saved-address-navigate svg {margin-inline-end:10px}
 #save-place-status:empty {display:none}
+
+#nav-search-panel :is(.saved-places-panel,.trip-options) {display:none!important}
+#nav-search-panel #search-status:empty {display:none}
+#nav-search-panel #destination-history {
+ --recent-row:52px;
+ display:block;
+ max-height:calc(var(--recent-row) * 3);
+ overflow-y:auto;
+ overscroll-behavior:contain;
+ touch-action:pan-y;
+}
+#nav-search-panel #destination-history[hidden],
+#nav-search-panel #clear-destination-history[hidden],
+#nav-search-panel #recent-empty[hidden] {display:none!important}
+#nav-search-panel #destination-history > div {display:flex;align-items:center;height:var(--recent-row)}
+#nav-search-panel #destination-history button:first-child {
+ min-width:0;
+ overflow:hidden;
+ text-overflow:ellipsis;
+ white-space:nowrap;
+}
+#nav-search-panel #destination-history button:last-child {min-width:44px;padding-inline:8px}
+#nav-search-panel .nav-saved-address-toggle {margin-top:8px}
