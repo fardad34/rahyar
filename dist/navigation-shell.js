@@ -29,7 +29,7 @@
   const tools=node('nav','nav-header-tools');tools.setAttribute('aria-label','App controls');header.append(tools);
   const searchPanel=node('section','nav-search-panel');searchPanel.id='nav-search-panel';searchPanel.setAttribute('aria-label','Plan your trip');searchPanel.append(document.querySelector('.controls'));shell.append(searchPanel);
   const quick=node('div','nav-shortcuts');for(const [key,label]of [['home','Home'],['work','Work']]){
-   const b=button(key,label,()=>{const place=savedPlaces.find(p=>p.label.toLowerCase()===key);if(place){if(watch!==null&&!confirm('Change the destination and recalculate your active route?'))return;setSearchedDestination(place.place,false);toggleSearch(true);}else if(dest){openSavePlace(dest);$('saved-place-name').value=label;}else{toggleSearch(true);$('search-status').textContent='Choose a destination, then save it as '+label+'.';}});b.append(document.createTextNode(label));quick.append(b);
+   const b=button(key,label,()=>{const place=savedPlaces.find(p=>p.shortcut===key)||savedPlaces.find(p=>p.shortcut===undefined&&p.label.toLowerCase()===key);if(place){if(watch!==null&&!confirm('Change the destination and recalculate your active route?'))return;setSearchedDestination(place.place,false);toggleSearch(true);}else{openSavePlace(dest);$('save-place-shortcut').value=key;}});b.append(document.createTextNode(label));quick.append(b);
   }searchPanel.querySelector('.searchrow').after(quick);
   const tollLabel=node('label','nav-avoid-tolls');
   tollLabel.innerHTML='<input type="checkbox" id="avoid-toll-roads"> Avoid toll highways';
@@ -84,7 +84,6 @@
   const askOpen=()=>{askDialog.showModal();askDialog.querySelector('details').open=true;};
   const askButton=button('spark','Ask Rahyar',askOpen);askButton.id='nav-ask-rahyar';askButton.classList.add('nav-ask-button');askButton.append(node('span','nav-ask-label','Ask Rahyar'));const radioButton=button('radio','Radio & media',mediaOpen);radioButton.id='nav-radio';radioButton.innerHTML='<img src="navigation-icons/radio-3d.svg?v=orange" alt="">';const playback=$('dashboard-media-toggle');playback.classList.add('nav-icon','nav-playback');const trackControls=[$('media-previous-track'),$('media-next-track'),$('media-repeat-track')];for(const control of trackControls)control?.classList.add('nav-icon','nav-track-control');tools.append(radioButton,...[trackControls[0],playback,trackControls[1],trackControls[2]].filter(Boolean),askButton,Object.assign(button('menu','More controls',()=>menuDialog.showModal()),{id:'nav-more-controls'}));
   const accountMenu=menuItem('user','Account · Signed out',cloudOpen);
-  menuItem('spark','Ask Rahyar',askOpen);
   const accountState=node('span','nav-account-indicator');
   accountState.setAttribute('aria-hidden','true');
   $('nav-more-controls').append(accountState);
@@ -104,9 +103,7 @@
   const testAlert=button('voice','Test warning sound',()=>unlockNavigationAudio().then(ready=>{if(ready){speedAlertBeep(2,true);$('voice-status').textContent=navigationAlertVolume>0?'Warning sound requested. Confirm audibility and check device/Bluetooth volume.':'Warning volume is muted.';}else $('voice-status').textContent='Audio is blocked or unavailable. Tap Test warning sound again and check Safari audio output.';}));testAlert.id='test-alert';testAlert.append(document.createTextNode('Test warning sound'));audioDialog.append(soundLabel,alertLabel,testAlert);const audioHelp=document.createElement('p');audioHelp.textContent='Use Test Voice to request speech in your browser. If sound is blocked, tap it again. App volume cannot exceed the device volume; check iPad volume and Bluetooth output.';audioDialog.append(audioHelp);
   const audioOpen=()=>{enabled.checked=spokenAlerts;sound.value=navigationAlertSound;alertVolume.value=navigationAlertVolume;audioDialog.showModal();};const audioSettings=button('voice','Voice & alert sound',audioOpen);audioSettings.append(document.createTextNode('Voice & alert sound'));$('app-settings').append(audioSettings);
   menuItem('route','Trip reports & sharing',()=>window.RahyarJournal?.show());
-  menuItem('pin','Saved addresses & labels',()=>window.RahyarMapPlaces?.list());
-  menuItem('pin','Mark / choose a place on map',()=>window.RahyarMapPlaces?.start());
-  menuItem('route','Show route alternatives on map',()=>{sheet.setState('collapsed');if(coords.length)window.RahyarRouteOptions?.fit({nearby:true});window.RahyarLocalCorridors?.discover({force:true,manual:true}).catch(()=>{});});
+  menuItem('pin','Saved addresses & labels',()=>openSavePlace(null));
   const extraDialog=featureDialog('nav-extra-dialog','Road alerts & carrier reviews',$('tools-menu'));
   const turn=node('section','nav-turn');
   const routeSummary=node('section','nav-inline-road-summary');routeSummary.id='nav-route-summary';routeSummary.hidden=true;routeSummary.setAttribute('aria-label','Main roads to destination');
@@ -169,10 +166,8 @@
   window.rahyarLayoutRoadSlot=layoutRoadSlot;window.addEventListener('resize',layoutRoadSlot);
   const speeds=node('aside','nav-speeds');speeds.setAttribute('aria-label','Speed information');const current=node('div','nav-current-speed','<span class="nav-speed-caption">LIMIT</span>');current.append($('hud-road-limit'));const upcoming=node('div','nav-upcoming-speed');upcoming.append($('hud-upcoming'));const actual=node('div','nav-actual-speed','<span class="nav-speed-caption">SPEED</span>');actual.append($('hud-car-speed'),$('hud-car-unit'));speeds.append(actual,current,upcoming);shell.append(speeds);
   const rail=node('nav','nav-map-controls');rail.setAttribute('aria-label','Map controls');const layersDialog=featureDialog('nav-layers-dialog','Map appearance');
-  for(const [name,label,change]of [['plus','Zoom in',1],['minus','Zoom out',-1]]){const zoom=button(name,label,()=>{if(navigationReady&&!watchlistPlace)navigationMap.easeTo({zoom:navigationMap.getZoom()+change,duration:200});else if(map)map.setZoom(map.getZoom()+change);});zoom.append(document.createTextNode(label));layersDialog.append(zoom);}
-  for(const id of ['map-theme-setting','map-satellite','map-traffic','map-dimension','focus-orientation','fit'])layersDialog.append($(id));const dataStatus=node('p','nav-road-data-status','Road data: waiting for mapped signals, junctions, cameras and kilometre markers. Coverage is incomplete.');dataStatus.id='nav-road-data-status';layersDialog.append(dataStatus);const audioMap=button('voice','Voice & alert sound',audioOpen);audioMap.append(document.createTextNode('Voice & alert sound'));layersDialog.append(audioMap);layersDialog.append(node('p','nav-truck-data-note','Verified truck-permitted road highlighting is unavailable: the current map data cannot confirm all vehicle restrictions. The green route uses truck costing, not a legal-access certification.'));
+  for(const id of ['map-theme-setting','map-satellite','map-traffic','map-dimension'])layersDialog.append($(id));const dataStatus=node('p','nav-road-data-status','Road data: waiting for mapped signals, junctions, cameras and kilometre markers. Coverage is incomplete.');dataStatus.id='nav-road-data-status';layersDialog.append(dataStatus);const audioMap=button('voice','Voice & alert sound',audioOpen);audioMap.append(document.createTextNode('Voice & alert sound'));layersDialog.append(audioMap);layersDialog.append(node('p','nav-truck-data-note','Verified truck-permitted road highlighting is unavailable: the current map data cannot confirm all vehicle restrictions. The green route uses truck costing, not a legal-access certification.'));
   for(const id of ['traffic-legend','route-type','map-status','map-render-status'])layersDialog.append($(id));
-  menuItem('layers','Display',()=>layersDialog.showModal());
   const elevationControl=node('button','secondary','Elevation ahead');elevationControl.type='button';
   elevationControl.onclick=()=>{layersDialog.close();window.SeeLaneElevation?.open();};layersDialog.append(elevationControl);
   menuItem('settings','Settings & languages',()=>openAppDialog($('app-settings')));
@@ -203,7 +198,9 @@
   const voiceControl=button('voice','Navigation sound',()=>{cycleNavigationAudio();refreshAudioControl();});voiceControl.id='nav-audio-toggle';const dimension=button('cube','Switch 2D or 3D map',()=>{ $('map-dimension').click(); });dimension.id='nav-dimension-toggle';dimension.hidden=true;
   const nightToggle=button('moon','Night Map',()=>$('map-night').click());nightToggle.id='nav-night-map';
   const fitRoute=button('fit','Fit Route',()=>{$('fit').click();});fitRoute.id='nav-fit-route';
-  rail.append(button('layers','Map layers',()=>layersDialog.showModal()),button('locate','Recenter on vehicle',()=>{recoverGpsOnRecenter();recenterOnVehicle();}),nightToggle,fitRoute);
+  const orientation=button('compass','Toggle heading up or north up',()=>$('focus-orientation').click());
+  orientation.id='nav-map-orientation';
+  rail.append(button('layers','Map layers',()=>layersDialog.showModal()),button('locate','Recenter on vehicle',()=>{recoverGpsOnRecenter();recenterOnVehicle();}),nightToggle,orientation,fitRoute);
   const rightRail=node('nav','nav-right-controls');rightRail.setAttribute('aria-label','Navigation controls');rightRail.append(searchToggle,voiceControl);shell.append(rightRail);
   rightRail.append(...rail.children);rail.hidden=true;
   const report=$('report-open');report.innerHTML=icon('report');report.className='nav-icon nav-report';report.setAttribute('aria-label','Report road condition');rightRail.append(report);shell.append(rail);

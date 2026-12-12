@@ -21,7 +21,9 @@
  const thread=panel.querySelector('.ask-thread'),send=form.querySelector('[type=submit]');
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
  const talk=$('ask-talk'),languages=$('ask-language');
- languages.value=navigator.language||'en-CA';
+ let languageChosen=false;
+ languages.value=document.documentElement.lang==='fa'?'fa-IR':navigator.language||'en-CA';
+ languages.oninput=()=>{languageChosen=true;};
  panel.querySelector('.ask-language').hidden=!Speech;
  let history=[],account=window.RahyarCloud?.user?.id,revision=0,pending=false;
 
@@ -67,6 +69,23 @@
    stops:ahead.filter(f=>['truck','rest','diesel'].includes(f.kind)).slice(0,3).map(describe).join('; ')};
  }
 
+ function corridorReply(question){
+  const normalized=question.trim().replace(/[۰-۹٠-٩]/g,digit=>String(digit.charCodeAt(0)%16))
+   .replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[؟?!،.]+$/,'');
+  const farsi=/[\u0600-\u06ff]/.test(normalized);
+  const request=normalized.match(/^(?:لطفا[ً]?\s+)?(?:مسیر\s+(?:به\s+)?|به\s+)(.+?)\s+از\s+(?:مسیر\s+)?(.+?)(?:\s+(?:اضافه کن|برو|بریم|مسیریابی کن|مسیر بده))?$/)
+   ||normalized.match(/^(?:(?:start (?:a )?(?:trip|route) to|navigate to|drive to|take me to|route to)\s+)(.+?)\s+via\s+(.+)$/i);
+  if(!request)return null;
+  const [,destination,through]=request;
+  const road=through.match(/^(?:بزرگراه|جاده|هایوی|highway|hwy|on-)\s*(11|17)(?:\s+(?:و|and|through|از)\s+(.+))?$/i);
+  const language=farsi?'fa-IR':'en';
+  if(!road)return {language,text:farsi?'برای این فرمان، بزرگراه ۱۱ یا ۱۷ انتاریو را همراه نام مقصد و در صورت نیاز شهر عبوری وارد کن.':'For this command, enter Ontario Highway 11 or 17, the destination and an optional town to pass through.'};
+  const query=/^(وینیپ[گک]|وینیپیک)$/.test(destination)?'Winnipeg, Manitoba':destination;
+  const viaQuery=/^(کاکرین|کوکرین|کاکرن|کوکران)$/.test(road[2])?'Cochrane, Ontario':road[2];
+  return {language,action:'corridor',query,highway:'on-'+road[1],viaQuery,
+   text:farsi?'مقصد و شهر عبوری را انتخاب کن تا مسیر از بزرگراه درخواستی محاسبه شود.':'Choose the destination and any requested town to calculate via the selected highway.'};
+ }
+
  function localReply(question,facts){
   const farsi=/[\u0600-\u06ff]/.test(question);
   const trip=question.match(/^(?:start (?:a )?(?:trip|route) to|navigate to|drive to|take me to)\s+(.+)$/i)
@@ -82,6 +101,8 @@
  async function getReply(question,facts,request){
   const savedReply=window.RahyarSavedAddressesReply?.(question);
   if(savedReply)return savedReply;
+  const corridor=corridorReply(question);
+  if(corridor)return corridor;
   const owner=account;
   try{
    const client=window.RahyarCloud?.client();
@@ -108,6 +129,7 @@
   const question=input.value.trim();
   if(!question||pending)return;
   cancel();
+  if(!languageChosen&&/[\u0600-\u06ff]/.test(question))languages.value='fa-IR';
   const request=++revision;
   pending=true;send.disabled=true;actions.replaceChildren();
   input.value='';source.textContent='';status.textContent='Checking…';
@@ -129,8 +151,35 @@
   }
  };
 
- async function propose({action,query,language},request){
+ async function propose({action,query,language,highway,viaQuery},request){
   const farsi=language?.startsWith('fa');
+  if(action==='corridor'){
+   const places=async value=>(await lookupOnlinePlaces(value)).filter(place=>!place.postalMismatch&&!place.matchNote?.includes('not confirmed')).slice(0,4);
+   status.textContent=farsi?'در حال جست‌وجوی مقصد و مسیر عبوری…':'Finding destination and waypoint…';
+   const [destinations,waypoints]=await Promise.all([places(query),viaQuery?places(viaQuery):[null]]);
+   if(request!==revision)return;
+   if(!destinations.length||!waypoints.length){
+    const missing=destinations.length?viaQuery:query;
+    status.textContent=(farsi?'مکان پیدا نشد. نام یا استان را دقیق‌تر وارد کن: ':'No match. Include the province for: ')+missing;
+    return;
+   }
+   const label=place=>place.addressLabel||place.providerAddress||[place.name,place.regionLabel].filter(Boolean).join(', ');
+   function confirmRoute(place){
+    actions.replaceChildren();
+    status.textContent=farsi?'مسیر عبوری را تأیید کن.':'Confirm the route constraints.';
+    for(const via of waypoints){
+     const route=[label(place),ONTARIO_HIGHWAYS[highway].name,via&&label(via)].filter(Boolean).join(' · ');
+     actions.append(button((farsi?'شروع مسیر: ':'Start route: ')+route,()=>{
+      actions.replaceChildren();
+      setSearchedDestination(place,true,[],{ontarioHighway:highway,assistantWaypoint:via,requireCorridor:true});
+      form.closest('dialog')?.close();
+     }));
+    }
+   }
+   status.textContent=farsi?'مقصد را انتخاب کن.':'Choose the destination.';
+   for(const place of destinations)actions.append(button(label(place),()=>confirmRoute(place)));
+   return;
+  }
   if(action==='start_trip'||action==='add_stop'){
    if(action==='add_stop'&&(!dest||watch===null||isDemo)){
     status.textContent=farsi?'اول یک سفر فعال لازم است.':'Start a live trip before adding a stop.';return;
@@ -237,7 +286,8 @@
    }else status.textContent=idleMessage;
   };
   talk.textContent='Stop';talk.setAttribute('aria-pressed','true');
-  status.textContent='Listening…';
+  status.textContent='Starting speech recognition…';
+  session.onaudiostart=()=>{if(recognition===session)status.textContent='Listening…';};
   timeout=setTimeout(()=>{cancel();status.textContent='Microphone timed out. Try again or type your question.';},20000);
   session.start();
  }

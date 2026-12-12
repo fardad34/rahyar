@@ -450,8 +450,21 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
   lastRouteAt=Date.now();
   const tollPreference=typeof avoidTollHighways==='function'&&avoidTollHighways();
   const preset=pendingVia?.ontarioHighway;
-  const via=preset?northernOntarioVia(preset,c,dest.coord):pendingVia;
-  if(preset){
+  const requested=pendingVia;
+  let via=preset?northernOntarioVia(preset,c,dest.coord):pendingVia;
+  if(preset&&via&&requested.assistantWaypoint){
+    const point=requested.assistantWaypoint.coord;
+    const line=[c,...via.points,dest.coord];
+    let insertion=0,leastDetour=Infinity;
+    for(let i=0;i+1<line.length;i++){
+      const detour=hav(line[i],point)+hav(point,line[i+1])-hav(line[i],line[i+1]);
+      if(detour<leastDetour){leastDetour=detour;insertion=i;}
+    }
+    const points=via.points.slice();
+    points.splice(insertion,0,point);
+    via={...via,points};
+  }
+  if(preset&&(via||!requested.requireCorridor)){
     pendingVia=via;
     $('route-via-note').textContent=via?'':'This option is for westbound trips through North Bay and Nipigon. Automatic routing is in use.';
     if(!via){$('route-via').value='';updateViaLabel()}
@@ -462,6 +475,9 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
     updateRouteGuidance();
   }
   try {
+    if(preset&&requested.requireCorridor&&!via){
+      throw Object.assign(new Error('The selected Ontario highway corridor is outside this trip. Choose a compatible origin and destination.'),{code:'AssistantCorridorUnavailable'});
+    }
     const points=[c,...(via?.points|| (via?[via.coord]:[])),dest.coord];
     try { await Promise.all([loadRegions(c),loadRegions(dest.coord)]); }
     catch { throw Object.assign(new Error('Could not load country boundaries'), {code:'RouteCountryUnavailable'}); }
@@ -520,8 +536,8 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
     if(token!==session)return;
     console.warn('Route loading failed',error);
     if(repairDetour)return;
-    const routeError = truckRouteErrorMessage(error);
-    routeRetryAt=(!Number.isFinite(error.status)||error.status>=500)&&!['RouteRegionMismatch','RouteCountryUnavailable'].includes(error.code)?Date.now()+30000:Infinity;
+    const routeError = error.code==='AssistantCorridorUnavailable'?error.message:truckRouteErrorMessage(error);
+    routeRetryAt=(!Number.isFinite(error.status)||error.status>=500)&&!['RouteRegionMismatch','RouteCountryUnavailable','AssistantCorridorUnavailable'].includes(error.code)?Date.now()+30000:Infinity;
     message(routeError,true);
     $('hero-state').textContent='Route unavailable';
     if(!coords.length)$('trip-summary-empty').textContent=routeError;
@@ -899,8 +915,8 @@ function localCityMatches(query,catalog){
   }
   return matches;
 }
-function setSearchedDestination(city,startNow=true,suggestedPoints=[]){
-  sharedRouteSuggestion=suggestedPoints.length?{name:'Shared suggested route',points:suggestedPoints,memoryRoute:true}:null;
+function setSearchedDestination(city,startNow=true,suggestedPoints=[],requestedVia=null){
+  sharedRouteSuggestion=requestedVia||(suggestedPoints.length?{name:'Shared suggested route',points:suggestedPoints,memoryRoute:true}:null);
   destinations.custom=city;
   const picker=$('destination');
   let option=picker.querySelector('[value="custom"]');

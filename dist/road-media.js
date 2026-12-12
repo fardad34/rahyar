@@ -358,55 +358,101 @@
       return /^[a-zA-Z0-9_-]{11}$/.test(id||'')?id:null;
     }catch{return null;}
   }
-  let youtubePlayer, youtubeWatch, youtubeTimer, youtubeRequest=0;
+  let youtubePlayer, youtubeWatch, youtubeTimer, youtubePoll, youtubeRequest=0;
+  let youtubePosition;
   function stopYoutube(){
     youtubeRequest++;
+    if(youtubePlayer)window.removeEventListener('resize',youtubePlayer.reposition);
     youtubePlayer?.remove();youtubePlayer=null;
     if(youtubeWatch!==undefined){navigator.geolocation.clearWatch(youtubeWatch);youtubeWatch=undefined;}
     clearTimeout(youtubeTimer);
+    if(youtubePoll!==undefined){clearInterval(youtubePoll);youtubePoll=undefined;}
   }
-  function openYoutube(id){
+  function draggablePlayer(panel,handle){
+    const place=(x,y)=>{
+      const host=panel.parentElement.getBoundingClientRect(),box=panel.getBoundingClientRect();
+      youtubePosition=[Math.max(0,Math.min(host.width-box.width,x)),Math.max(0,Math.min(host.height-box.height,y))];
+      Object.assign(panel.style,{left:youtubePosition[0]+'px',top:youtubePosition[1]+'px',right:'auto',bottom:'auto'});
+    };
+    panel.reposition=()=>{if(youtubePosition)place(...youtubePosition);};
+    window.addEventListener('resize',panel.reposition);
+    panel.reposition();
+    let drag;
+    handle.onpointerdown=event=>{
+      if(event.button!==0)return;
+      const panelRect=panel.getBoundingClientRect(),host=panel.parentElement.getBoundingClientRect();
+      drag={id:event.pointerId,x:event.clientX-panelRect.left+host.left,y:event.clientY-panelRect.top+host.top};
+      handle.setPointerCapture(event.pointerId);
+    };
+    handle.onpointermove=event=>{if(drag?.id===event.pointerId)place(event.clientX-drag.x,event.clientY-drag.y);};
+    handle.onlostpointercapture=()=>{drag=null;};
+    handle.onkeydown=event=>{
+      const moves={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]};
+      if(!Object.hasOwn(moves,event.key))return;
+      event.preventDefault();
+      const panelRect=panel.getBoundingClientRect(),host=panel.parentElement.getBoundingClientRect();
+      place(panelRect.left-host.left+moves[event.key][0],panelRect.top-host.top+moves[event.key][1]);
+    };
+  }
+  function openYoutube(id,feedback){
     stopYoutube();
     const request=youtubeRequest;
-    if(!navigator.geolocation){status('YouTube requires location access to verify the vehicle is stopped.');return;}
-    const reject=text=>{stopYoutube();status(text);};
-    status('Checking that the vehicle is stopped…');
-    youtubeTimer=setTimeout(()=>reject('Could not verify that the vehicle is stopped.'),10000);
-    youtubeWatch=navigator.geolocation.watchPosition(({coords,timestamp})=>{
-      if(request!==youtubeRequest)return;
-      if(!Number.isFinite(timestamp)||Date.now()-timestamp>5000||!Number.isFinite(coords.speed)||coords.speed<0)return;
-      if(coords.speed>=0.8){reject('YouTube playback is available while stopped.');return;}
-      if(!Number.isFinite(coords.accuracy)||coords.accuracy>50)return;
+    const geo=navigator.geolocation;
+    const show=text=>{feedback.textContent=text;};
+    if(!geo){show('YouTube requires location access to verify the vehicle is stopped.');return;}
+    const reject=text=>{if(request===youtubeRequest){stopYoutube();show(text);}};
+    show('Checking that the vehicle is stopped…');
+    youtubeTimer=setTimeout(()=>reject('Could not verify that the vehicle is stopped. Check location access and try again.'),18000);
+    let newestFix=0;
+    const accept=({coords,timestamp})=>{
+      if(request!==youtubeRequest||!Number.isFinite(timestamp)||timestamp<=newestFix||Date.now()-timestamp>5000)return;
+      if(Number.isFinite(coords.speed)&&coords.speed>=0.8){reject('YouTube playback is available while stopped.');return;}
+      if(!Number.isFinite(coords.speed)||coords.speed<0||!Number.isFinite(coords.accuracy)||coords.accuracy>50)return;
+      newestFix=timestamp;
       clearTimeout(youtubeTimer);
-      youtubeTimer=setTimeout(()=>reject('YouTube paused because GPS is unavailable.'),12000);
+      youtubeTimer=setTimeout(()=>reject('YouTube paused because GPS could no longer verify that the vehicle was stopped.'),20000);
       if(youtubePlayer)return;
       pausePlayback();
       const panel=html('section',null,'nav-youtube-mini');panel.setAttribute('aria-label','Parked YouTube player');
       const bar=html('div',null,'nav-youtube-mini-bar');
+      const handle=control('⠿',()=>{});handle.classList.add('nav-youtube-drag');handle.setAttribute('aria-label','Move YouTube player');
       const close=control('×',stopYoutube);close.setAttribute('aria-label','Close YouTube player');
       const external=html('a','Open in YouTube');external.href='https://www.youtube.com/watch?v='+id;
       external.target='_blank';external.rel='noopener noreferrer';
-      bar.append(external,close);
+      bar.append(handle,external,close);
       const frame=html('iframe');frame.title='YouTube player';frame.allow='autoplay; encrypted-media';
       frame.referrerPolicy='strict-origin-when-cross-origin';
       frame.src='https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&playsinline=1';
       panel.append(bar,frame);(byId('nav-shell')||document.body).append(panel);youtubePlayer=panel;
-      byId('nav-media-dialog')?.close();status('');
-    },()=>{if(request===youtubeRequest)reject('Allow location access to play YouTube while stopped.');},
-    {enableHighAccuracy:true,maximumAge:0,timeout:10000});
+      draggablePlayer(panel,handle);
+      show('');byId('nav-media-dialog')?.close();
+    };
+    const onError=error=>{if(error.code===1)reject('Allow location access to play YouTube while stopped.');};
+    const options={enableHighAccuracy:true,maximumAge:0,timeout:7500};
+    youtubeWatch=geo.watchPosition(accept,onError,options);
+    let checking=false;
+    // A watch can go quiet while parked. Request fresh fixes without reusing stale readings.
+    const check=()=>{
+      if(checking||request!==youtubeRequest)return;
+      checking=true;
+      geo.getCurrentPosition(fix=>{checking=false;accept(fix);},error=>{checking=false;onError(error);},options);
+    };
+    youtubePoll=setInterval(check,5000);
+    check();
   }
   function youtubeSection(){
     const grid=html('div',null,'media-youtube-grid');
+    const feedback=html('p');feedback.setAttribute('role','status');feedback.className='media-youtube-feedback';
     for(let i=0;i<3;i++){
       const field=html('input');field.type='url';field.placeholder='Paste link';field.value=youtubeLinks[i]||'';field.setAttribute('aria-label','YouTube link '+(i+1));
       field.onchange=()=>{youtubeLinks[i]=field.value;try{localStorage.setItem('rahyar.youtubeLinks.v1',JSON.stringify(youtubeLinks));}catch{}};
       const play=control('▶',()=>{
-        const id=videoId(field.value);if(!id){status('Enter a valid YouTube video link.');return;}
-        openYoutube(id);
+        const id=videoId(field.value);if(!id){feedback.textContent='Enter a valid YouTube video link.';return;}
+        openYoutube(id,feedback);
       });play.setAttribute('aria-label','Play YouTube link '+(i+1));
       const cell=html('div');cell.append(field,play);grid.append(cell);
     }
-    return mediaHeading('YouTube links',grid);
+    const section=mediaHeading('YouTube links',grid);section.append(feedback);return section;
   }
   async function loadPodcast(url){
     const response=await fetch(url);if(!response.ok)throw Error('This feed could not be opened.');
@@ -442,7 +488,7 @@
   function renderDashboard(dashboard){
     initDashboardPlayer();
     const mediaDialog=dashboard.closest('dialog');
-    if(mediaDialog)mediaDialog.onclose=()=>{if(!youtubePlayer&&youtubeWatch!==undefined)stopYoutube();};
+    if(mediaDialog)mediaDialog.onclose=()=>{if(!youtubePlayer&&!mediaDialog.open&&youtubeWatch!==undefined)stopYoutube();};
     const stationsRail=html('div',null,'media-tiles media-station-tiles');
     for(const [i,entry] of [...stations,...customRadio].entries()){
       const card=tile(entry.name,stationTitles[i]||entry.name,()=>selectMedia(radio,entry),entry.logo);

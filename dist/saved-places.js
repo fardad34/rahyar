@@ -3,6 +3,8 @@
 const savedPlacesKey = 'rahyar.savedPlaces';
 let savedPlaces = [];
 let placeToSave = null;
+let editingSavedPlace = null;
+let savedAddressSearch = 0;
 
 function refreshSavedPlaces() {
   const picker = $('saved-places');
@@ -10,11 +12,16 @@ function refreshSavedPlaces() {
     ...savedPlaces.map(place => new Option(place.label, place.label)));
   $('remove-saved-place').disabled = true;
   const manage=$('manage-saved-places');
-  manage.replaceChildren(new Option('Choose a saved address',''),...savedPlaces.map(place=>new Option(place.label,place.label)));
+  manage.replaceChildren(new Option('＋ New address',''),...savedPlaces.map(place=>new Option(place.label,place.label)));
   $('delete-saved-address').disabled=true;
 }
 
 function openSavePlace(place) {
+  editingSavedPlace=null;
+  savedAddressSearch++;
+  $('manage-saved-places').value='';
+  $('delete-saved-address').disabled=true;
+  $('save-place-shortcut').value='';
   placeToSave = place;
   $('saved-place-name').value = '';
   $('save-place-address').value = place?.addressLabel || place?.name || '';
@@ -49,12 +56,26 @@ function initSavedPlaces() {
   $('save-current-destination').onclick = () => openSavePlace(dest);
   $('close-save-place').onclick = () => closeAppDialog($('save-place-dialog'));
   const manage=$('manage-saved-places'),address=$('save-place-address'),matches=$('save-place-matches'),form=$('save-place-form');
-  manage.onchange=()=>{$('delete-saved-address').disabled=!manage.value;};
+  $('saved-map-labels').onclick=()=>{closeAppDialog($('save-place-dialog'));window.RahyarMapPlaces?.list();};
+  manage.onchange=()=>{
+    savedAddressSearch++;
+    editingSavedPlace=savedPlaces.find(item=>item.label===manage.value)||null;
+    placeToSave=editingSavedPlace?.place||null;
+    $('saved-place-name').value=editingSavedPlace?.label||'';
+    $('save-place-shortcut').value=editingSavedPlace?.shortcut??
+      (['home','work'].includes(editingSavedPlace?.label.toLowerCase())?editingSavedPlace.label.toLowerCase():'');
+    $('delete-saved-address').disabled=!editingSavedPlace;
+    address.value=placeToSave?.addressLabel||placeToSave?.name||'';
+    matches.replaceChildren();
+    $('save-place-status').textContent='';
+  };
   $('delete-saved-address').onclick=()=>{
     if(!manage.value||!confirm('Delete the saved address '+manage.value+'?'))return;
-    if(writeSavedPlaces(savedPlaces.filter(item=>item.label!==manage.value),$('save-place-status')))$('save-place-status').textContent='Saved address deleted.';
+    if(writeSavedPlaces(savedPlaces.filter(item=>item.label!==manage.value),$('save-place-status'))){
+      manage.onchange();$('save-place-status').textContent='Saved address deleted.';
+    }
   };
-  address.oninput=()=>{placeToSave=null;matches.replaceChildren();};
+  address.oninput=()=>{savedAddressSearch++;placeToSave=null;matches.replaceChildren();};
   form.onsubmit = async event => {
     event.preventDefault();
     const label = $('saved-place-name').value.trim() || address.value.trim();
@@ -62,10 +83,11 @@ function initSavedPlaces() {
     if (!label || !query) return;
     if(!placeToSave){
       const status=$('save-place-status'),submit=form.querySelector('[type=submit]');
+      const revision=++savedAddressSearch;
       submit.disabled=true;status.textContent='Finding the address…';
       try{
         const candidates=await lookupOnlinePlaces(query);
-        if(address.value.trim()!==query||!$('save-place-dialog').open)return;
+        if(revision!==savedAddressSearch||!$('save-place-dialog').open)return;
         matches.replaceChildren(...candidates.filter(place=>!place.postalMismatch&&!place.matchNote?.includes('not confirmed')).map(place=>{
           const option=document.createElement('button');option.type='button';option.className='secondary';option.textContent=place.providerAddress||place.addressLabel||[place.name,place.locality,place.regionLabel].filter(Boolean).join(', ');
           option.onclick=()=>{placeToSave=place;address.value=option.textContent;matches.replaceChildren();status.textContent='Address selected. Tap Save.';};return option;
@@ -75,12 +97,16 @@ function initSavedPlaces() {
       finally{submit.disabled=false;}
       return;
     }
-    const duplicate = savedPlaces.some(place => place.label.toLowerCase() === label.toLowerCase());
-    if (duplicate) {
-      $('save-place-status').textContent = 'This name is in use. Choose another name or remove the old saved place.';
-      return;
-    }
-    if (!writeSavedPlaces([...savedPlaces, {label, place:placeToSave}], $('save-place-status'))) return;
+    const shortcut=$('save-place-shortcut').value;
+    const others=savedPlaces.filter(item=>item!==editingSavedPlace);
+    const duplicate=others.some(item=>item.label.toLowerCase()===label.toLowerCase());
+    if(duplicate){$('save-place-status').textContent='This label is already in use.';return;}
+    const reassigned=shortcut && others.find(item=>(item.shortcut??item.label.toLowerCase())===shortcut);
+    if(reassigned&&!confirm('Replace the '+shortcut+' shortcut?'))return;
+    const entry={label,place:placeToSave,shortcut};
+    const next=savedPlaces.map(item=>item===editingSavedPlace?entry:item===reassigned?{...item,shortcut:''}:item);
+    if(!editingSavedPlace)next.push(entry);
+    if(!writeSavedPlaces(next,$('save-place-status')))return;
     closeAppDialog($('save-place-dialog'));
     $('saved-places-status').textContent = 'Saved ' + label + ' on this device.';
   };
