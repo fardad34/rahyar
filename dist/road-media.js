@@ -405,7 +405,7 @@
     }
     panel.append(video,note);
   }
-  let youtubePlayer, youtubeWatch, youtubeTimer, youtubePoll, youtubeRequest=0;
+  let youtubePlayer, youtubeRequest=0;
   let youtubePosition;
   function stopYoutube(){
     youtubeRequest++;
@@ -415,9 +415,7 @@
     }
     youtubePlayer?.cleanupVideo?.();
     youtubePlayer?.remove();youtubePlayer=null;
-    if(youtubeWatch!==undefined){navigator.geolocation.clearWatch(youtubeWatch);youtubeWatch=undefined;}
-    clearTimeout(youtubeTimer);
-    if(youtubePoll!==undefined){clearInterval(youtubePoll);youtubePoll=undefined;}
+
   }
   function draggablePlayer(panel,handle,resize){
     const place=(x,y)=>{
@@ -491,55 +489,28 @@
   function openYoutube(id,feedback,url){
     stopYoutube();
     const request=youtubeRequest;
-    const geo=navigator.geolocation;
-    const show=text=>{feedback.textContent=text;};
-    if(!geo){show('Video requires location access to verify the vehicle is stopped.');return;}
-    const reject=text=>{if(request===youtubeRequest){stopYoutube();show(text);}};
-    show('Checking that the vehicle is stopped…');
-    youtubeTimer=setTimeout(()=>reject('Could not verify that the vehicle is stopped. Check location access and try again.'),18000);
-    let newestFix=0;
-    const accept=({coords,timestamp})=>{
-      if(request!==youtubeRequest||!Number.isFinite(timestamp)||timestamp<=newestFix||Date.now()-timestamp>5000)return;
-      if(Number.isFinite(coords.speed)&&coords.speed>=0.8){reject('Video playback is available while stopped.');return;}
-      if(!Number.isFinite(coords.speed)||coords.speed<0||!Number.isFinite(coords.accuracy)||coords.accuracy>50)return;
-      newestFix=timestamp;
-      clearTimeout(youtubeTimer);
-      youtubeTimer=setTimeout(()=>reject('Video paused because GPS could no longer verify that the vehicle was stopped.'),20000);
-      if(youtubePlayer)return;
-      pausePlayback();
-      const panel=html('section',null,'nav-youtube-mini');panel.setAttribute('aria-label',url?'Parked video player':'Parked YouTube player');
-      const bar=html('div',null,'nav-youtube-mini-bar');
-      const handle=control('⠿',()=>{});handle.classList.add('nav-youtube-drag');handle.setAttribute('aria-label',url?'Move video player':'Move YouTube player');
-      const close=control('×',stopYoutube);close.setAttribute('aria-label',url?'Close video player':'Close YouTube player');
-      const external=html('a',url?'Open source':'Open in YouTube');external.href=url?.href||'https://www.youtube.com/watch?v='+id;
-      external.target='_blank';external.rel='noopener noreferrer';
-      bar.append(handle,external,close);
-      const resize=control('↘',()=>{});resize.classList.add('nav-video-resize');resize.setAttribute('aria-label','Resize video player');
-      panel.append(bar);
-      if(url)directVideo(url,panel,feedback,request);
-      else{
-        const frame=html('iframe');frame.title='YouTube player';frame.allow='autoplay; encrypted-media';
-        frame.referrerPolicy='strict-origin-when-cross-origin';
-        frame.src='https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&playsinline=1';
-        panel.append(frame);
-      }
-      panel.append(resize);
-      (byId('nav-shell')||document.body).append(panel);youtubePlayer=panel;
-      draggablePlayer(panel,handle,resize);
-      show('');byId('nav-media-dialog')?.close();
-    };
-    const onError=error=>{if(error.code===1)reject('Allow location access to play video while stopped.');};
-    const options={enableHighAccuracy:true,maximumAge:0,timeout:7500};
-    youtubeWatch=geo.watchPosition(accept,onError,options);
-    let checking=false;
-    // A watch can go quiet while parked. Request fresh fixes without reusing stale readings.
-    const check=()=>{
-      if(checking||request!==youtubeRequest)return;
-      checking=true;
-      geo.getCurrentPosition(fix=>{checking=false;accept(fix);},error=>{checking=false;onError(error);},options);
-    };
-    youtubePoll=setInterval(check,5000);
-    check();
+    pausePlayback();
+    const panel=html('section',null,'nav-youtube-mini');panel.setAttribute('aria-label',url?'Video player':'YouTube player');
+    const bar=html('div',null,'nav-youtube-mini-bar');
+    const handle=control('⠿',()=>{});handle.classList.add('nav-youtube-drag');handle.setAttribute('aria-label',url?'Move video player':'Move YouTube player');
+    const close=control('×',stopYoutube);close.setAttribute('aria-label',url?'Close video player':'Close YouTube player');
+    const external=html('a',url?'Open source':'Open in YouTube');external.href=url?.href||'https://www.youtube.com/watch?v='+id;
+    external.target='_blank';external.rel='noopener noreferrer';
+    bar.append(handle,external,close);
+    const resize=control('↘',()=>{});resize.classList.add('nav-video-resize');resize.setAttribute('aria-label','Resize video player');
+    panel.append(bar);
+    if(url)directVideo(url,panel,feedback,request);
+    else{
+      const frame=html('iframe');frame.title='YouTube player';frame.allow='autoplay; encrypted-media';
+      frame.referrerPolicy='strict-origin-when-cross-origin';
+      frame.src='https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&playsinline=1';
+      panel.append(frame);
+    }
+    panel.append(resize);
+    (byId('nav-shell')||document.body).append(panel);youtubePlayer=panel;
+    draggablePlayer(panel,handle,resize);
+    feedback.textContent='';
+    byId('nav-media-dialog')?.close();
   }
   function youtubeSection(){
     const grid=html('div',null,'media-youtube-grid');
@@ -589,8 +560,6 @@
   const stationTitles=['IRAN INTERNATIONAL','RADIO FARDA','RADIO JAVAN','نبرد اندیشه‌ها','CHUM 104.5','Z100','KIIS FM'];
   function renderDashboard(dashboard){
     initDashboardPlayer();
-    const mediaDialog=dashboard.closest('dialog');
-    if(mediaDialog)mediaDialog.onclose=()=>{if(!youtubePlayer&&!mediaDialog.open&&youtubeWatch!==undefined)stopYoutube();};
     const stationsRail=html('div',null,'media-tiles media-station-tiles');
     for(const [i,entry] of [...stations,...customRadio].entries()){
       const card=tile(entry.name,stationTitles[i]||entry.name,()=>selectMedia(radio,entry),entry.logo);
