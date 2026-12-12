@@ -784,11 +784,46 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 #nav-shell .nav-youtube-drag:active {cursor:grabbing}
 .media-youtube-feedback:empty {display:none}
 .navigation-redesign #nav-shell #nav-ask-rahyar {display:inline-flex!important}
-#save-place-dialog select {width:100%}
-#save-place-list{display:grid;gap:6px;max-height:170px;overflow:auto}
-#save-place-list button{text-align:start}
-#save-place-list small{display:block;margin-top:4px}
-#save-place-dialog .save-shortcuts{border:0;margin:8px 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
-#save-place-dialog .save-shortcuts button[aria-pressed=true]{border-color:#79d7c0;color:#aeeedc}
-#save-place-dialog svg{width:1.15em;height:1.15em;margin-inline-end:.35em;vertical-align:middle}
-#save-place-dialog #save-use-selected[hidden]{display:none}
+
+.navigation-redesign #save-place-dialog {
+ --address-ink:#f5f8fb;
+ --address-line:#71889c;
+ --address-accent:#a1e9d1;
+ width:min(510px,calc(100vw - 32px));
+ min-height:min(510px,calc(100dvh - 48px));
+ max-height:calc(100dvh - 48px);
+ box-sizing:border-box;
+ padding:clamp(16px,4vw,25px);
+ color:var(--address-ink);
+ background:linear-gradient(145deg,#16222f,#111924);
+ border:1px solid var(--address-line);
+ border-radius:24px;
+}
+#save-place-dialog::backdrop {background:#1624345e;backdrop-filter:blur(6px)}
+#save-place-dialog [hidden] {display:none!important}
+.address-book-heading {display:flex;align-items:center;gap:8px;margin-bottom:22px}
+#save-place-dialog h2 {margin:0;flex:1;font-size:clamp(21px,5vw,29px);font-weight:750;overflow-wrap:anywhere}
+#save-place-dialog:has(#saved-address-detail:not([hidden])) h2 {text-align:center}
+#save-place-dialog svg {width:24px;height:24px;flex:none;vertical-align:middle}
+#save-place-dialog .address-book-heading button {background:transparent;color:inherit;border:0;width:40px;min-width:40px;height:40px;padding:7px}
+.address-book-tabs {display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--address-line);border-radius:14px;margin-bottom:24px}
+#save-place-dialog .address-book-tabs button {min-height:47px;padding:8px;border:0;border-radius:12px;background:transparent;color:inherit;font-size:clamp(15px,4vw,19px)}
+#save-place-dialog .address-book-tabs button[aria-selected=true],
+#save-place-dialog .primary {background:var(--address-accent);color:#0c1920;font-weight:750;border-color:transparent}
+#save-place-list {display:grid;gap:14px}
+#save-place-dialog #save-place-list button,
+#saved-address-location {display:flex;align-items:center;gap:14px;padding:13px 15px;border:1.5px solid var(--address-line);border-radius:13px;background:transparent;color:inherit;text-align:start;line-height:1.25;overflow-wrap:anywhere}
+#save-place-list button:focus-visible {outline:2px solid var(--address-accent);outline-offset:2px}
+#save-place-list button > span {flex:1;min-width:0}
+#save-place-list strong {display:block;font-size:19px}
+#save-place-list small {display:block;margin-top:4px;color:var(--address-ink);font-size:15px}
+#save-place-dialog #save-place-form {display:block;margin:0;padding:0}
+#save-place-dialog #save-place-form label {color:inherit;font-size:16px;font-weight:700;margin:0 0 5px}
+#save-place-dialog #save-place-form input {box-sizing:border-box;width:100%;min-height:49px;background:transparent;color:inherit;border:1.5px solid var(--address-line);border-radius:11px;margin:0 0 16px;font-size:16px}
+#save-place-dialog #save-place-form input::placeholder {color:#aebbc7}
+#save-place-dialog #save-address-submit,
+#save-place-dialog #saved-address-detail button {display:block;width:100%;min-height:52px;margin:7px 0 0;border-radius:13px;font-size:20px}
+#saved-address-detail {display:grid;gap:12px}
+#save-place-dialog #saved-address-edit {background:transparent;color:inherit;border:1.5px solid var(--address-line)}
+#saved-address-navigate svg {margin-inline-end:10px}
+#save-place-status:empty {display:none}

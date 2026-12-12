@@ -344,19 +344,8 @@
     const {label,place}=item,row=node('div','nav-saved-address-row');
     const result=node('button','secondary');result.type='button';result.textContent=label||place.addressLabel||place.name;
     result.onclick=()=>{savedPanel.hidden=true;showCityResults([place]);};
-    const edit=node('button','secondary','Edit label');edit.type='button';
-    edit.onclick=()=>{
-     if(!savedPlaces.includes(item)){openSavePlace(place);return;}
-     const editor=node('div','nav-saved-address-row'),input=node('input');
-     input.value=label;input.placeholder='Address label';input.maxLength=80;input.setAttribute('aria-label','Address label');
-     const save=node('button','secondary','Save');save.type='button';
-     save.onclick=()=>{
-      const next=input.value.trim()||place.addressLabel||place.name;
-      if(savedPlaces.some(other=>other!==item&&other.label.toLowerCase()===next.toLowerCase())){message('This label is already in use.',true);return;}
-      if(writeSavedPlaces(savedPlaces.map(other=>other===item?{...other,label:next}:other),$('saved-places-status')))drawSavedAddresses();
-     };
-     editor.append(input,save);row.replaceWith(editor);input.focus();
-    };
+    const edit=node('button','secondary','Edit address');edit.type='button';
+    edit.onclick=()=>openSavePlace(place,savedPlaces.includes(item)?item:null);
     row.append(result,edit);return row;
    }));
    if(!savedList.childElementCount)savedList.append(node('p','small',term?'No matching saved addresses.':'No saved addresses yet.'));
