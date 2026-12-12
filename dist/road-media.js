@@ -409,7 +409,10 @@
   let youtubePosition;
   function stopYoutube(){
     youtubeRequest++;
-    if(youtubePlayer)window.removeEventListener('resize',youtubePlayer.reposition);
+    if(youtubePlayer){
+      window.removeEventListener('resize',youtubePlayer.reposition);
+      youtubePlayer.parentElement.style.removeProperty('--nav-video-credit-shift');
+    }
     youtubePlayer?.cleanupVideo?.();
     youtubePlayer?.remove();youtubePlayer=null;
     if(youtubeWatch!==undefined){navigator.geolocation.clearWatch(youtubeWatch);youtubeWatch=undefined;}
@@ -421,16 +424,19 @@
       const host=panel.parentElement.getBoundingClientRect(),box=panel.getBoundingClientRect();
       const left=Math.max(0,Math.min(host.width-box.width,x));
       const sheet=byId('nav-trip-sheet')?.getBoundingClientRect();
-      let bottom=host.height-box.height;
-      if(sheet&&left+host.left<sheet.right&&left+host.left+box.width>sheet.left){
-        bottom=Math.min(bottom,sheet.top-host.top-handle.offsetHeight);
-      }
-      let top=Math.max(0,Math.min(bottom,y));
-      const credits=panel.parentElement.querySelector('.nav-map-credits > summary')?.getBoundingClientRect();
-      const barBottom=top+host.top+handle.parentElement.offsetHeight;
-      if(credits?.width&&left+host.left<credits.right&&left+host.left+box.width>credits.left&&
-        top+host.top<credits.bottom&&barBottom>credits.top){
-        top=Math.max(0,credits.top-host.top-handle.parentElement.offsetHeight-2);
+      const barHeight=handle.parentElement.offsetHeight+2;
+      const right=left+host.left+box.width;
+      const overSheet=sheet?.height&&left+host.left<sheet.right&&right>sheet.left;
+      // The video may extend behind the sheet; keep the controls above its edge.
+      const bottom=overSheet?sheet.top-host.top-barHeight:host.height-box.height;
+      const top=Math.max(0,Math.min(bottom,y));
+      const parent=panel.parentElement;
+      parent.style.removeProperty('--nav-video-credit-shift');
+      const credits=parent.querySelector('.nav-map-credits > summary')?.getBoundingClientRect();
+      const barTop=top+host.top;
+      if(credits?.width&&left+host.left<credits.right&&right>credits.left&&
+        barTop<credits.bottom&&barTop+barHeight>credits.top){
+        parent.style.setProperty('--nav-video-credit-shift',Math.max(0,credits.bottom-barTop+4)+'px');
       }
       youtubePosition=[left,top];
       Object.assign(panel.style,{left:youtubePosition[0]+'px',top:youtubePosition[1]+'px',right:'auto',bottom:'auto'});

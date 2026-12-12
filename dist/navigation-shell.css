@@ -240,7 +240,7 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .navigation-redesign .nav-right-controls{top:auto;bottom:calc(var(--nav-credit-bottom,14px) + 60px);max-height:max(58px,calc(100dvh - var(--nav-credit-bottom,14px) - 195px));overflow-y:auto;overflow-x:hidden}
 .navigation-redesign .nav-right-controls .nav-icon{flex-shrink:0}
 .navigation-redesign .nav-right-controls.nav-controls-idle{visibility:hidden;pointer-events:none}
-.nav-map-credits{position:absolute;right:12px;bottom:var(--nav-credit-bottom,14px);z-index:511;width:max-content;margin:0;padding:0;border:0;background:none;color:#142a38}
+.nav-map-credits{position:absolute;right:12px;bottom:calc(var(--nav-credit-bottom,14px) + var(--nav-video-credit-shift,0px));z-index:511;width:max-content;margin:0;padding:0;border:0;background:none;color:#142a38}
 .nav-map-credits summary{margin:0;display:flex;align-items:center;justify-content:flex-end;gap:5px;min-height:30px;padding:0 7px;list-style:none;background:#f5faf7;color:#142a38;border-radius:7px;font-size:11px;cursor:pointer}
 .nav-map-credits summary::-webkit-details-marker{display:none}
 .nav-map-credits summary span[aria-hidden]{font-size:17px}
