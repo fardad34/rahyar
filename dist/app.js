@@ -769,8 +769,7 @@ function start(previewPlace){
     persistTruckProfile(profile);
   }
   resetWatchListFilters();
-  unlockNavigationAudio();
-  if(spokenAlerts&&!voiceActivated)speakNavigation('enabled');
+  if(!navigationWarningMuted&&navigationAlertVolume>0)primeNavigationAudio();
   resetMapHeading();
   if(!navigator.geolocation){updateGpsStatus("Location is not available in this browser. Open this link in Safari or Chrome.",true);
     return}stopWatch();

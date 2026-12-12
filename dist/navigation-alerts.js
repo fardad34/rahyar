@@ -28,13 +28,31 @@ function cycleNavigationAudio(){
 const pendingNavigationCues=new Set();
 function setNavigationAlertVolume(value){const n=Number(value);navigationAlertVolume=Number.isFinite(n)?Math.max(0,Math.min(1,n)):.85;try{localStorage.setItem('rahyar.alertVolume',String(navigationAlertVolume));}catch{}}
 function setNavigationAlertSound(value){navigationAlertSound=['chime','bell','pulse'].includes(value)?value:'chime';try{localStorage.setItem('rahyar.alertSound',navigationAlertSound);}catch{}}
-let voiceActivated = false;
 const spokenManeuvers = new Set();
 let arrivalFixes = 0;
 let lastArrivalFix = null;
 let tripEndState = '';
 
+function setNavigationAudioMixing() {
+  try {
+    const session=window.navigator?.audioSession;
+    if (!session) return false;
+    if (session.type!=='ambient') session.type='ambient';
+    return session.type==='ambient';
+  } catch {return false;}
+}
+
+function primeNavigationAudio() {
+  const device=window.navigator;
+  const appleMobile=/iPad|iPhone|iPod/.test(device?.userAgent||'') ||
+    (device?.platform==='MacIntel'&&device.maxTouchPoints>1);
+  // Avoid prewarming an exclusive audio session on older iOS versions.
+  if(setNavigationAudioMixing()||!appleMobile)return unlockNavigationAudio();
+  return Promise.resolve(false);
+}
+
 function unlockNavigationAudio() {
+  setNavigationAudioMixing();
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) return Promise.resolve(false);
   try {
@@ -49,7 +67,13 @@ function announceSpeedStage(stage) {
 }
 
 function speedAlertBeep(count,preview=false) {
-  if ((!preview&&navigationWarningMuted)||navigationAudio?.state !== 'running'||navigationAlertVolume<=0) return;
+  if ((!preview&&navigationWarningMuted)||navigationAlertVolume<=0) return;
+  if(navigationAudio?.state!=='running'){
+    let timely=true;
+    const expiry=setTimeout(()=>{timely=false;},1000);
+    unlockNavigationAudio().then(ready=>{clearTimeout(expiry);if(ready&&timely)speedAlertBeep(count,preview);});
+    return;
+  }
   const now = navigationAudio.currentTime;
   for (let index = 0; index < count; index++) {
     const tone = navigationAudio.createOscillator();
@@ -84,7 +108,7 @@ function holdNavigationMedia(revision){
 function speakPersianBasic(text,events){
  const player=window.RahyarPersianAudio;if(!player?.phrase(text)){$('voice-status').textContent='راهنمای فارسی پایه این متن را پشتیبانی نمی‌کند؛ نام خیابان و متن دلخواه خوانده نمی‌شود.';return false;}
  const revision=++navigationSpeechRevision;window.speechSynthesis?.cancel();activeNavigationUtterance=null;player.cancel();const restore=holdNavigationMedia(revision);
- const ok=player.speak(text,{volume:navigationVoiceVolume,onStart:()=>{voiceActivated=true;events.onStart?.();$('voice-status').textContent='پخش راهنمای فارسی پایه؛ نام خیابان و شمارهٔ خروجی خوانده نمی‌شود.';},onEnd:()=>{restore();if(revision===navigationSpeechRevision)$('voice-status').textContent='فایل راهنمای فارسی پایه پخش شد؛ شنیده شدن آن را روی دستگاه بررسی کن.';},onError:()=>{restore();events.onError?.();if(revision===navigationSpeechRevision)$('voice-status').textContent='پخش فایل فارسی متوقف شد؛ Test Voice را بزن و صدای دستگاه را بررسی کن.';}});
+ const ok=player.speak(text,{volume:navigationVoiceVolume,onStart:()=>{events.onStart?.();$('voice-status').textContent='پخش راهنمای فارسی پایه؛ نام خیابان و شمارهٔ خروجی خوانده نمی‌شود.';},onEnd:()=>{restore();if(revision===navigationSpeechRevision)$('voice-status').textContent='فایل راهنمای فارسی پایه پخش شد؛ شنیده شدن آن را روی دستگاه بررسی کن.';},onError:()=>{restore();events.onError?.();if(revision===navigationSpeechRevision)$('voice-status').textContent='پخش فایل فارسی متوقف شد؛ Test Voice را بزن و صدای دستگاه را بررسی کن.';}});
  if(!ok)restore();return ok;
 }
 function missingNavigationVoice(locale){return 'No installed '+locale+' voice is available. Choose another language or install a device voice. This language has not been verified on this device.';}
@@ -96,13 +120,14 @@ function speakNavigationText(text,force=false,events={}) {
   const voices=window.speechSynthesis.getVoices();
   const chosen=voices.find(v=>v.name===navigationVoiceName&&voiceMatchesNavigationLanguage(v,alertLanguage)) || voices.find(v=>v.lang===locale) || voices.find(v=>voiceMatchesNavigationLanguage(v,alertLanguage)) || (!voices.length&&alertLanguage==='en'?{name:'Device default English voice',lang:locale,system:true}:null);
   if(!chosen){$('voice-status').textContent=missingNavigationVoice(locale);return false;}
+  setNavigationAudioMixing();
   const revision=++navigationSpeechRevision;
   window.speechSynthesis.cancel();
   window.RahyarPersianAudio?.cancel();
   const restore=holdNavigationMedia(revision);
   const utterance=new SpeechSynthesisUtterance(text);
   if(!chosen.system)utterance.voice=chosen;utterance.lang=alertLanguage==='fa'?'fa-IR':chosen.lang.replaceAll('_','-');utterance.volume=navigationVoiceVolume;activeNavigationUtterance=utterance;
-  utterance.onstart=()=>{voiceActivated=true;events.onStart?.();$('voice-status').textContent='Speaking · '+chosen.name;};
+  utterance.onstart=()=>{events.onStart?.();$('voice-status').textContent='Speaking · '+chosen.name;};
   const watchdog=setTimeout(()=>{restore();if(activeNavigationUtterance===utterance){activeNavigationUtterance=null;events.onError?.();$('voice-status').textContent='Speech did not finish. Tap Test Voice to reconnect audio.';}},20000);
   utterance.onend=()=>{clearTimeout(watchdog);restore();if(activeNavigationUtterance===utterance)activeNavigationUtterance=null;if(revision===navigationSpeechRevision)$('voice-status').textContent='Speech completed using '+chosen.name+'. Confirm audibility on your device.';};
   utterance.onerror=event=>{clearTimeout(watchdog);restore();events.onError?.();if(activeNavigationUtterance===utterance)activeNavigationUtterance=null;if(revision===navigationSpeechRevision&&!['canceled','interrupted'].includes(event.error))$('voice-status').textContent=alertLanguage==='fa'?'صدای دستگاه پخش نشد؛ Persian basic را انتخاب کن.':'Speech failed. Tap Test Voice and check browser sound settings.';};
@@ -170,12 +195,11 @@ function initNavigationAlerts() {
   }
   if(voices)voices.onchange=()=>{navigationVoiceName=voices.value;try{localStorage.setItem('rahyar.voiceName',navigationVoiceName);}catch{}refreshVoiceList();};
   if(volume){volume.value=navigationVoiceVolume;volume.oninput=()=>{navigationVoiceVolume=Number(volume.value);try{localStorage.setItem('rahyar.voiceVolume',String(navigationVoiceVolume));}catch{}};}
-  if($('test-voice'))$('test-voice').onclick=()=>{refreshVoiceList();unlockNavigationAudio();window.speechSynthesis?.resume();speakNavigationText(spokenDirections[alertLanguage].enabled,true);};
+  if($('test-voice'))$('test-voice').onclick=()=>{refreshVoiceList();speakNavigationText(spokenDirections[alertLanguage].enabled,true);};
   window.speechSynthesis?.addEventListener?.('voiceschanged',refreshVoiceList);refreshVoiceList();
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refreshVoiceList();if(spokenAlerts){window.speechSynthesis?.resume();unlockNavigationAudio();}}});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshVoiceList();});
   document.addEventListener('click', () => {
-    if (watch !== null && navigationAudio?.state !== 'running') unlockNavigationAudio();
-    if(spokenAlerts&&window.speechSynthesis?.paused)window.speechSynthesis.resume();
+    if (watch !== null && !navigationWarningMuted && navigationAlertVolume>0 && navigationAudio?.state !== 'running') primeNavigationAudio();
   });
 }
 
@@ -236,7 +260,7 @@ function mappedSpeedAnnouncement(limit,unit,distance,language=alertLanguage) {
 
 function setNavigationVoiceEnabled(enabled,gesture=false){
  spokenAlerts=enabled===true;try{localStorage.setItem('rahyar.voiceEnabled',String(spokenAlerts));}catch{}
- if(spokenAlerts&&gesture){unlockNavigationAudio();window.speechSynthesis?.resume();speakNavigation('enabled');}
+ if(spokenAlerts&&gesture)speakNavigation('enabled');
  else if(!spokenAlerts){++navigationSpeechRevision;window.speechSynthesis?.cancel();window.RahyarPersianAudio?.cancel();activeNavigationUtterance=null;pendingNavigationCues.clear();const radio=$('road-audio');if(radio&&Number.isFinite(navigationRadioOriginalVolume))try{radio.volume=navigationRadioOriginalVolume;}catch{}navigationRadioOriginalVolume=null;finishNavigationMedia();}
  window.rahyarUpdateVoiceControls?.();
 }

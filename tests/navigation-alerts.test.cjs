@@ -50,3 +50,18 @@ test('road map markers distinguish signals and the two enforcement camera types'
   vm.runInContext(fs.readFileSync('dist/road-map-markers.js','utf8'),context);
   assert.deepEqual(Array.from(vm.runInContext('mappedRoadPoints(elements)',context),point=>point.kind),['signals','speed','redlight']);
 });
+
+test('navigation prewarm mixes on modern iOS and avoids opening audio on older iOS', async () => {
+  const session={type:'auto'};
+  const device={userAgent:'iPhone',audioSession:session};
+  let opened=0;
+  const context=vm.createContext({window:{navigator:device,AudioContext:class{
+    constructor(){opened++;assert.equal(session.type,'ambient');this.state='running';}
+  }}});
+  vm.runInContext(fs.readFileSync('dist/navigation-alerts.js','utf8'),context);
+  assert.equal(await vm.runInContext('primeNavigationAudio()',context),true);
+  assert.equal(opened,1);
+  delete device.audioSession;
+  assert.equal(await vm.runInContext('primeNavigationAudio()',context),false);
+  assert.equal(opened,1);
+});
