@@ -5,6 +5,7 @@ let pendingMapPin = null;
 let mapPinLookupPending = false;
 let leafletDestinationPin = null;
 let navigationDestinationPin = null;
+let mapPlacePopup = null;
 
 function setMapPinPicking(enabled) {
   pickingMapPin = enabled;
@@ -107,6 +108,56 @@ async function selectMapPin(lngLat) {
     'No nearby address found. Select the coordinates to navigate to the pin.';
 }
 
+function showNamedMapPlace(event) {
+  if (!navigationMap || !event.point || pickingMapPin) return false;
+  const {x,y}=event.point;
+  const isNamedPlace=feature=>{
+    const layer=feature.sourceLayer||feature.layer?.['source-layer'];
+    return /^(poi|amenity|transit|station|building)$/.test(layer) &&
+      typeof (feature.properties?.['name:en']||feature.properties?.name)==='string' &&
+      Boolean((feature.properties['name:en']||feature.properties.name).trim());
+  };
+  let feature;
+  try {
+    feature=navigationMap.queryRenderedFeatures(event.point).find(isNamedPlace) ||
+      navigationMap.queryRenderedFeatures([[x-8,y-8],[x+8,y+8]]).find(isNamedPlace);
+  } catch { return false; }
+  if (!feature) return false;
+
+  const props=feature.properties;
+  const name=props['name:en']||props.name;
+  const coord=feature.geometry?.type==='Point'?feature.geometry.coordinates.slice(0,2):event.lngLat.toArray();
+  const details=document.createElement('div');
+  details.className='map-place-details';
+  const title=document.createElement('strong');
+  title.dir='auto';
+  title.textContent=name;
+  details.append(title);
+
+  const category=props.subclass||props.class||props.amenity;
+  if (typeof category==='string'&&category) {
+    const kind=document.createElement('div');
+    kind.textContent=category.replaceAll('_',' ');
+    details.append(kind);
+  }
+  const address=document.createElement('div');
+  const currentAddress=props.address||[props['addr:housenumber'],props['addr:street']].filter(Boolean).join(' ');
+  address.textContent=currentAddress||'Looking up nearby address…';
+  address.dir='auto';
+  details.append(address);
+
+  mapPlacePopup?.remove();
+  const popup=new maplibregl.Popup({maxWidth:'min(280px, 80vw)'})
+    .setLngLat(coord).setDOMContent(details).addTo(navigationMap);
+  mapPlacePopup=popup;
+  popup.on('close',()=>{if(mapPlacePopup===popup)mapPlacePopup=null;});
+  if(!currentAddress)void findMapPinAddress(coord).then(match=>{
+    if(mapPlacePopup!==popup)return;
+    address.textContent=match?'Nearby address · '+match.label:'Address unavailable';
+  });
+  return true;
+}
+
 function initMapPin() {
   $('pick-map-pin').onclick = () => {
     if (pickingMapPin) {
@@ -125,7 +176,8 @@ function initMapPin() {
     $('search-status').textContent = '';
   });
   const choosePin = event => {
-    if(event.originalEvent?._rahyarRoute||watch!==null)return;
+    if(event.originalEvent?._rahyarRoute||event.originalEvent?.defaultPrevented)return;
+    if(showNamedMapPlace(event)||watch!==null)return;
     if(coords.length&&!confirm('Choose a new destination on the map?'))return;
     setMapPinPicking(true);
     selectMapPin(event.lngLat || event.latlng);

@@ -746,3 +746,34 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 @media(max-width:599px), (pointer:fine), (orientation:landscape) and (max-height:480px) and (pointer:coarse){
  #nav-shell .nav-clock-viewport-dependent{display:none!important}
 }
+
+.navigation-redesign #nav-ask-dialog {
+ width:min(580px,calc(100% - 24px));
+ max-width:none;
+ max-height:min(720px,calc(100dvh - 24px));
+ box-sizing:border-box;
+ padding:clamp(12px,3vw,22px);
+}
+#nav-ask-dialog .ask-panel {margin:0;padding:0;background:none;border:0;box-shadow:none;min-width:0}
+#nav-ask-dialog .ask-panel > summary {display:none}
+.ask-thread {
+ display:flex;flex-direction:column;gap:10px;
+ min-height:min(220px,30dvh);max-height:min(350px,42dvh);
+ overflow:auto;overscroll-behavior:contain;padding:8px 2px;
+}
+.ask-bubble {max-width:88%;width:fit-content;margin:0;padding:11px 14px;border-radius:16px 16px 16px 5px;background:#213148;color:#f4f7ff;overflow-wrap:anywhere}
+.ask-bubble p {margin:0;white-space:pre-wrap}
+.ask-bubble button {margin-top:8px;min-height:36px;font-size:.8rem;padding:4px 10px}
+.ask-user {align-self:flex-end;border-radius:16px 16px 5px 16px;background:#145454}
+#nav-ask-dialog #ask-form {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px;margin-top:10px}
+#nav-ask-dialog #ask-input {min-width:0;width:100%;font-size:16px;box-sizing:border-box}
+#nav-ask-dialog #ask-form button {min-height:44px;padding-inline:clamp(7px,2vw,14px)}
+#ask-actions {display:grid;gap:5px;max-height:23dvh;overflow:auto}
+#ask-actions button {min-height:44px;text-align:start;white-space:normal;overflow-wrap:anywhere}
+#ask-source,.ask-status {margin:7px 0 0}
+.ask-status:empty,#ask-source:empty {display:none}
+#nav-ask-dialog .ask-language {display:flex;align-items:center;gap:8px;margin-top:8px;font-size:.82rem}
+#nav-ask-dialog .ask-language[hidden] {display:none}
+#nav-ask-dialog .ask-language input {width:6.5em;font-size:16px;padding:3px 7px}
+.map-place-details {padding:4px 14px 4px 4px;color:#172536;overflow-wrap:anywhere;line-height:1.4}
+.map-place-details strong {display:block;font-size:1rem}

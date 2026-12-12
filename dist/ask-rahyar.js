@@ -1,57 +1,193 @@
 'use strict';
 (() => {
- const panel=document.createElement('details');panel.className='panel cloud-panel';panel.innerHTML='<summary>Ask Rahyar</summary><p>Ask about the stops, weather or map settings for your trip.</p><form id="ask-form"><label>Ask about your trip <input id="ask-input" maxlength="500" placeholder="Where is the next weigh station?" required></label><button type="submit" class="secondary">Ask</button><button type="button" class="secondary" id="ask-talk">Push to talk</button></form><p id="ask-answer" role="status"></p><button type="button" class="secondary" id="ask-action" hidden>Confirm map change</button><p id="ask-source" class="small"></p>';$('cloud-panel').after(panel);
+ const panel=document.createElement('details');
+ panel.className='panel cloud-panel ask-panel';
+ panel.innerHTML=`<summary>Ask Rahyar</summary>
+  <div class="ask-thread" role="log" aria-label="Conversation">
+   <p class="ask-bubble">Where are you headed? You can also ask about your route, weather or stops.</p>
+  </div>
+  <div id="ask-actions"></div>
+  <p id="ask-answer" class="ask-status" role="status"></p>
+  <form id="ask-form">
+   <input id="ask-input" aria-label="Message" maxlength="500" placeholder="Message Rahyar…" dir="auto" required>
+   <button type="submit" class="primary">Send</button>
+   <button type="button" class="secondary" id="ask-talk" aria-label="Toggle microphone">Mic</button>
+  </form>
+  <label class="ask-language">Voice language <input id="ask-language" list="ask-languages" maxlength="35" autocomplete="off" spellcheck="false"></label>
+  <datalist id="ask-languages"><option value="fa-IR">فارسی</option><option value="en-CA">English</option><option value="fr-CA">Français</option><option value="tr-TR">Türkçe</option><option value="ar-SA">العربية</option><option value="es-ES">Español</option></datalist>
+  <p id="ask-source" class="small"></p>`;
+ $('cloud-panel').after(panel);
+ const form=$('ask-form'),input=$('ask-input'),status=$('ask-answer'),source=$('ask-source'),actions=$('ask-actions');
+ const thread=panel.querySelector('.ask-thread'),send=form.querySelector('[type=submit]');
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ const talk=$('ask-talk'),languages=$('ask-language');
+ languages.value=navigator.language||'en-CA';
+ panel.querySelector('.ask-language').hidden=!Speech;
+ let history=[],account=window.RahyarCloud?.user?.id,revision=0,pending=false;
+
+ window.addEventListener('rahyar:account-state',()=>{
+  const current=window.RahyarCloud?.user?.id;
+  if(current===account)return;
+  account=current;revision++;history=[];pending=false;send.disabled=false;
+  input.value='';status.textContent='';source.textContent='';
+  thread.replaceChildren();actions.replaceChildren();cancel();
+  window.speechSynthesis?.cancel();
+ });
+
+ function button(label,handler){
+  const element=document.createElement('button');
+  element.type='button';element.className='secondary';
+  element.textContent=label;element.onclick=handler;
+  return element;
+ }
+ function bubble(role,content,language){
+  const item=document.createElement('div'),message=document.createElement('p');
+  item.className='ask-bubble'+(role==='user'?' ask-user':'');
+  message.dir='auto';message.textContent=content;item.append(message);
+  if(role==='assistant'&&window.speechSynthesis&&window.SpeechSynthesisUtterance){
+   item.append(button('Read aloud',()=>{
+    const speech=new SpeechSynthesisUtterance(content);
+    speech.lang=language||languages.value||navigator.language;
+    window.speechSynthesis.cancel();window.speechSynthesis.speak(speech);
+   }));
+  }
+  thread.append(item);
+  while(thread.childElementCount>31)thread.firstElementChild.remove();
+  thread.scrollTop=thread.scrollHeight;
+ }
  function context(){
   const describe=stop=>stop?stop.name+' · '+fa(roadDistance(stop.at-progress))+' '+distanceUnit()+' ahead':null;
   const ahead=coords.length>1?roadFacilities.filter(f=>Number.isFinite(f.at)&&f.at>=progress).sort((a,b)=>a.at-b.at):[];
   const flyingJ=ahead.find(f=>fuelBrandKey(f)==='flying-j');
   const station=nextAlertStation();const status=station?window.RahyarCloud?.stationStatus(station,stationRouteBearing(station)):null;
   const end=dest?{...dest,at:routeLength}:null;const forecast=end?forecastAt(forecastCache.get(forecastKey(end))?.data,arrivalFor(end)):null;
-  return {border:coords.length?$('border-distance').textContent+' '+$('border-unit').textContent+' · '+$('border-target').textContent:null,
+  return {trip:coords.length>1?'Active route · '+fa(roadDistance(Math.max(0,routeLength-progress)))+' '+distanceUnit()+' remaining · ETA '+$('trip-eta').textContent:null,border:coords.length?$('border-distance').textContent+' '+$('border-unit').textContent+' · '+$('border-target').textContent:null,
    flyingJ:describe(flyingJ),station:station?describe(station)+' · '+(status?.status==='unknown'?'Status Unknown':status?.status?'Drivers report '+status.status+' (not official)':'Status Unknown'):null,
    weather:forecast?.temp!==undefined?formatTemperature(forecast.temp)+' · '+weatherCondition(forecast.code)[0]+' · Open-Meteo estimate at arrival':null,
    stops:ahead.filter(f=>['truck','rest','diesel'].includes(f.kind)).slice(0,3).map(describe).join('; ')};
  }
- let action=null;
- $('ask-form').onsubmit=async event=>{
-  event.preventDefault();$('ask-action').hidden=true;action=null;
-  $('ask-source').textContent='';
-  try{
-   if(typeof window.RahyarAnswerFromTrip!=='function')throw Error('Trip assistant is loading. Try again in a moment.');
-   const result=window.RahyarAnswerFromTrip($('ask-input').value,context());
-   $('ask-answer').textContent=result.text;
-   $('ask-source').textContent=result.source;action=result.action;$('ask-action').textContent=action==='alternatives'?'Find alternative routes':'Confirm map change';$('ask-action').hidden=!action;
-  }catch(error){$('ask-answer').textContent=error.message||'Trip data is currently unavailable.';}
 
- };
- $('ask-action').onclick=async()=>{
-  $('ask-action').hidden=true;
-  if(action==='night'&&!navigationNight)$('map-night').click();
-  if(action==='3d'&&!navigationPitch)$('map-dimension').click();
-  if(action!=='alternatives')return;
-  if(watch===null||isDemo||!navigator.onLine||!lastPos||!activeNavigationRoute){
-   $('ask-answer').textContent='Start a live trip and connect to the internet to look for alternatives.';return;
-  }
-  $('ask-answer').textContent='Checking alternative routes…';
+ function localReply(question,facts){
+  const farsi=/[\u0600-\u06ff]/.test(question);
+  const trip=question.match(/^(?:start (?:a )?(?:trip|route) to|navigate to|drive to|take me to)\s+(.+)$/i)
+    ||question.match(/^به\s+(.+?)\s+(?:برو|بریم|مسیریابی کن|مسیر بده)[؟?]?$/);
+  const stop=question.match(/^(?:add (?:a )?stop(?: at)?|make a stop at)\s+(.+)$/i)
+    ||question.match(/^(.+?)\s+(?:را|رو)\s+(?:به توقف‌ها اضافه کن|به مسیر اضافه کن)/);
+  if(trip||stop)return {text:farsi?'مکان موردنظر را از نتایج انتخاب و تأیید کن.':'Choose and confirm a place from the results.',language:farsi?'fa-IR':'en',action:trip?'start_trip':'add_stop',query:(trip||stop)[1]};
+  if(/^(?:avoid tolls|avoid toll highways|از عوارضی دوری کن)[.!؟]?$/i.test(question))return {text:farsi?'مسیر بدون عوارضی را بررسی کنم؟':'Avoid toll highways?',language:farsi?'fa-IR':'en',action:'avoid_tolls'};
+  if(/^(?:allow tolls|allow toll highways|مسیر عوارضی مجاز باشد)[.!؟]?$/i.test(question))return {text:farsi?'مسیر عوارضی مجاز باشد؟':'Allow toll highways?',language:farsi?'fa-IR':'en',action:'allow_tolls'};
+  return {...window.RahyarAnswerFromTrip(question,facts),language:farsi?'fa-IR':'en'};
+ }
+
+ async function getReply(question,facts,request){
+  const owner=account;
   try{
-   const search=window.RahyarLocalCorridors;
-   if(!search)throw Error('Alternative routing is not ready.');
-   await search.discover({force:true,manual:true});
-   const result=search.diagnostics;
-   if(result.state==='ready'&&result.totalOptions>1){
-    $('ask-form').closest('dialog')?.close();window.RahyarRouteOptions?.fit({nearby:true});
-   }else $('ask-answer').textContent='No new alternative is available now. Your current route is retained.';
-  }catch{$('ask-answer').textContent='Could not check alternatives. Your current route is retained.';}
+   const client=window.RahyarCloud?.client();
+   if(client&&account&&navigator.onLine){
+    const {data}=await client.auth.getSession();
+    if(data?.session?.user?.id===owner&&request===revision){
+     const response=await fetch('/api/ask',{
+      method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
+      body:JSON.stringify({question,context:facts,history}),signal:AbortSignal.timeout(24000)
+     });
+     if(response.ok){
+      const reply=await response.json();
+      if(reply.modelConnected)return reply;
+      return {...localReply(question,facts),reason:reply.reason};
+     }
+    }
+   }
+  }catch{}
+  return {...localReply(question,facts),reason:account?'unavailable':'guest'};
+ }
+
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  const question=input.value.trim();
+  if(!question||pending)return;
+  const request=++revision;
+  pending=true;send.disabled=true;actions.replaceChildren();
+  input.value='';source.textContent='';status.textContent='Checking…';
+  bubble('user',question);
+  try{
+   const reply=await getReply(question,context(),request);
+   if(request!==revision)return;
+   history=[...history,{role:'user',content:question},{role:'assistant',content:reply.text.slice(0,500)}].slice(-6);
+   status.textContent='';bubble('assistant',reply.text,reply.language);
+   source.textContent=reply.modelConnected?'Beta · '+reply.remaining+' requests left today':
+    ({limit:'Daily AI limit reached · trip data mode',beta_only:'Trip data mode · AI is in private beta',
+      guest:'Trip data mode · sign in for beta AI',unconfigured:'Trip data mode · AI provider is not configured',
+      unavailable:'Trip data mode · AI temporarily unavailable'})[reply.reason]||'Trip data mode';
+   await propose(reply,request);
+  }catch{
+   if(request===revision)status.textContent='Could not check that request. Try again.';
+  }finally{
+   if(request===revision){pending=false;send.disabled=false;}
+  }
  };
- const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
- const talk=$('ask-talk'),languages=document.createElement('select');
- languages.setAttribute('aria-label','Voice input language');
- languages.append(new Option('فارسی','fa-IR'),new Option('English','en-CA'));
- talk.before(languages);
+
+ async function propose({action,query,language},request){
+  const farsi=language?.startsWith('fa');
+  if(action==='start_trip'||action==='add_stop'){
+   if(action==='add_stop'&&(!dest||watch===null||isDemo)){
+    status.textContent=farsi?'اول یک سفر فعال لازم است.':'Start a live trip before adding a stop.';return;
+   }
+   if(!query){
+    status.textContent=farsi?'نام یا آدرس مکان را بگو.':'Enter the place name or address.';return;
+   }
+   status.textContent=farsi?'در حال جست‌وجو…':'Finding places…';
+   const matches=await lookupOnlinePlaces(query);
+   if(request!==revision)return;
+   status.textContent=matches.length?(farsi?'یکی از مکان‌ها را تأیید کن.':'Confirm one of these places.'):
+    (farsi?'مکانی پیدا نشد. آدرس کامل را وارد کن.':'No match. Try the full address.');
+   const tripDestination=dest;
+   for(const place of matches.slice(0,5)){
+    const label=place.addressLabel||place.providerAddress||place.name;
+    const choice=action==='add_stop'?(farsi?'افزودن توقف':'Add stop'):(farsi?'شروع مسیر':'Start route');
+    actions.append(button(choice+' · '+label,()=>{
+     if(action==='add_stop'&&(dest!==tripDestination||watch===null)){
+      actions.replaceChildren();status.textContent='The trip changed. Ask again to add a stop.';return;
+     }
+     actions.replaceChildren();
+     if(action==='start_trip')setSearchedDestination(place,true);
+     else window.RahyarTripExtras?.add(place);
+     form.closest('dialog')?.close();
+    }));
+   }
+   return;
+  }
+  const labels={alternatives:['Find alternative routes','بررسی مسیرهای جایگزین'],night:['Turn on night map','فعال‌کردن نقشهٔ شب'],
+   '3d':['Turn on 3D map','نمایش نقشهٔ سه‌بعدی'],avoid_tolls:['Confirm avoiding tolls','تأیید دوری از عوارضی'],
+   allow_tolls:['Confirm allowing tolls','تأیید مجاز بودن عوارضی']};
+  if(!Object.hasOwn(labels,action))return;
+  actions.append(button(labels[action][farsi?1:0],async()=>{
+   actions.replaceChildren();
+   if(action==='night'&&!navigationNight)$('map-night').click();
+   if(action==='3d'&&!navigationPitch)$('map-dimension').click();
+   if(action==='avoid_tolls'||action==='allow_tolls'){
+    const toggle=$('avoid-toll-roads');
+    if(toggle&&toggle.checked!==(action==='avoid_tolls'))toggle.click();
+    form.closest('dialog')?.close();
+   }
+   if(action!=='alternatives')return;
+   if(watch===null||isDemo||!navigator.onLine||!lastPos||!activeNavigationRoute){
+    status.textContent='Start a live trip and connect to the internet to look for alternatives.';return;
+   }
+   status.textContent='Checking alternative routes…';
+   try{
+    const search=window.RahyarLocalCorridors;
+    await search.discover({force:true,manual:true});
+    if(request!==revision)return;
+    if(search.diagnostics.state==='ready'&&search.diagnostics.totalOptions>1){
+     form.closest('dialog')?.close();window.RahyarRouteOptions?.fit({nearby:true});
+    }else status.textContent='No new alternative is available.';
+   }catch{if(request===revision)status.textContent='Could not check alternatives.';}
+  }));
+ }
  let recognition=null,timeout=null,finalText='';
  function finish(){
   clearTimeout(timeout);recognition=null;
-  talk.textContent='Start microphone';talk.setAttribute('aria-pressed','false');
+  talk.textContent='Mic';talk.setAttribute('aria-pressed','false');
  }
  function cancel(){
   const active=recognition;finish();
@@ -59,12 +195,12 @@
  }
  window.RahyarStopMicrophone=cancel;
  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
- talk.textContent='Start microphone';
- if(!Speech){talk.disabled=true;$('ask-answer').textContent='Voice input is unavailable in this browser. You can type in Persian or English.';}
+ talk.textContent='Mic';
+ if(!Speech){talk.disabled=true;status.textContent='Voice input is unavailable in this browser. You can type.';}
  else talk.onclick=()=>{
   if(recognition){try{recognition.stop();}catch{cancel();}return;}
   const session=new Speech();recognition=session;finalText='';
-  session.lang=languages.value;session.continuous=false;session.interimResults=true;
+  session.lang=languages.value.trim()||navigator.language;session.continuous=false;session.interimResults=true;
   session.onresult=event=>{
    if(recognition!==session)return;
    let interim='';
@@ -77,18 +213,18 @@
   };
   session.onerror=event=>{
    if(recognition!==session)return;
-   finish();$('ask-answer').textContent=event.error==='no-speech'?'No speech detected. Try again or type your question.':'Voice input unavailable. Check microphone permission or type instead.';
+   finish();status.textContent=event.error==='no-speech'?'No speech detected. Try again or type your question.':'Voice input unavailable. Check microphone permission or type instead.';
   };
   session.onend=()=>{
    if(recognition!==session)return;
    finish();
    if(finalText.trim())$('ask-form').requestSubmit();
-   else $('ask-answer').textContent='No speech detected. Try again or type your question.';
+   else status.textContent='No speech detected. Try again or type your question.';
   };
   try{
-   session.start();talk.textContent='Stop microphone';talk.setAttribute('aria-pressed','true');
-   $('ask-answer').textContent='Listening…';
-   timeout=setTimeout(()=>{cancel();$('ask-answer').textContent='Microphone timed out. Try again or type your question.';},20000);
-  }catch{cancel();$('ask-answer').textContent='Could not start voice input.';}
+   session.start();talk.textContent='Stop';talk.setAttribute('aria-pressed','true');
+   status.textContent='Listening…';
+   timeout=setTimeout(()=>{cancel();status.textContent='Microphone timed out. Try again or type your question.';},20000);
+  }catch{cancel();status.textContent='Could not start voice input.';}
  };
 })();
