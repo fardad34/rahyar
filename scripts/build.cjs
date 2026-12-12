@@ -9,6 +9,8 @@ const {readdirSync,statSync,writeFileSync,readFileSync}=require('node:fs');
 const {join}=require('node:path');
 function files(dir){return readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(join(dir,e.name)):[join(dir,e.name)]);}
 const {mkdirSync,copyFileSync,cpSync}=require('node:fs');
+copyFileSync('node_modules/hls.js/dist/hls.min.js','dist/vendor/hls.min.js');
+copyFileSync('node_modules/hls.js/LICENSE','dist/vendor/hls-LICENSE');
 mkdirSync('dist/vendor/leaflet',{recursive:true});
 for(const file of ['leaflet.js','leaflet.css'])copyFileSync('node_modules/leaflet/dist/'+file,'dist/vendor/leaflet/'+file);
 cpSync('node_modules/leaflet/dist/images','dist/vendor/leaflet/images',{recursive:true});

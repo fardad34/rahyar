@@ -713,6 +713,7 @@ function startFreeDrive(){
   },()=>{}, {enableHighAccuracy:true,maximumAge:0,timeout:20000});
 }
 function endTrip(arrived=false){
+  window.RahyarTripExtras?.closePreview();
   window.RahyarTripExtras?.clearStops();
   window.RahyarLocalCorridors?.reset();activeNavigationRoute=null;
   const journal=window.RahyarJournal?.finish(arrived).catch(()=>{});
@@ -752,7 +753,7 @@ function resetWatchListFilters(){
     const filter=$(id);if(filter)filter.checked=id==='show-cities';
   }
 }
-function start(){
+function start(previewPlace){
   window.RahyarTripExtras?.closePreview();
   if(!dest){message('Choose a city or street address before starting the trip.',true);$('query').focus();return}
   const vehicle=$('route-vehicle').value;
@@ -825,6 +826,7 @@ function start(){
   $('route-label').textContent="Your location \u2192 "+dest.name;
   message('');
   attachGpsWatch();
+  if(watch!==null&&previewPlace?.coord)window.RahyarTripExtras?.preview(previewPlace,true);
   updateRouteGuidance()}
 $('retry-route').onclick=()=>{if(lastPos&&!isDemo&&!routeBusy)calculate(lastPos,session)};
 for(const id of ['route-choice','focus-route-choice'])$(id).onchange=()=>chooseRoute(Number($(id).value));
@@ -863,7 +865,7 @@ function selectDestination(city,startNow=true){
   isDemo=false;
   if(startNow||!previewDestinationOnMap(city))drawMapPin(city.coord);
   try{localStorage.setItem('rahyar.lastDestination',JSON.stringify(city))}catch{}
-  if(startNow||active){window.rahyarCloseDestinationSearch?.();start();return}
+  if(startNow||active){window.rahyarCloseDestinationSearch?.();start(city);return}
   if(wasDemo||coords.length){tripDeparture=null;
     stopWatch();
     resetRoadContext();

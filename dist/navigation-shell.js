@@ -13,16 +13,19 @@
   const shell=node('div','nav-shell');shell.id='nav-shell';document.body.append(shell);
   function syncViewport(){
    const view=window.visualViewport;
-   const width=view?.width||document.documentElement.clientWidth;
-   const height=view?.height||window.innerHeight;
-   if(width>0&&height>0){
-    shell.style.setProperty('--nav-viewport-width',Math.floor(width)+'px');
-    shell.style.setProperty('--nav-viewport-height',Math.floor(height)+'px');
-   }
+   const layoutHeight=document.documentElement.clientHeight;
+   const height=view?.height||layoutHeight;
+   const editing=document.activeElement?.id==='query'&&!$('nav-search-panel')?.hidden;
+   const keyboard=editing&&(!view||view.scale<=1.05)&&layoutHeight-height>100;
+   shell.classList.toggle('nav-search-keyboard',keyboard);
+   if(keyboard)shell.style.setProperty('--nav-keyboard-bottom',Math.max(0,layoutHeight-height-(view?.offsetTop||0))+'px');
   }
-  syncViewport();
   window.visualViewport?.addEventListener('resize',syncViewport);
+  window.visualViewport?.addEventListener('scroll',syncViewport);
   window.addEventListener('resize',syncViewport);
+  window.addEventListener('orientationchange',()=>requestAnimationFrame(()=>{navigationMap?.resize();map?.invalidateSize({pan:false});}));
+  document.addEventListener('focusin',syncViewport);
+  document.addEventListener('focusout',()=>requestAnimationFrame(syncViewport));
 
   const mapStage=node('div','nav-map-stage');mapStage.id='nav-map-stage';const mapPanel=document.querySelector('.map-panel');mapStage.append(mapPanel);shell.append(mapStage);
   const header=node('header','nav-header','<a class="nav-brand" href="#" aria-label="RAHYAR map"><svg viewBox="0 0 44 38" aria-hidden="true"><path d="M5 32 15 6l16-3-9 27z" fill="#58bafa"/><path d="m25 5 13 3 2 23-13-4 7-13z" fill="#2184ce"/></svg><span><strong>RAHYAR</strong></span></a>');shell.append(header);
@@ -47,7 +50,7 @@
    if(watch!==null&&lastPos)refreshTollRoute();
   };
 
-  const toggleSearch=show=>{searchPanel.hidden=!show;searchToggle.setAttribute('aria-expanded',String(show));if(show){$('query').focus();sheet.setState('collapsed');}};
+  const toggleSearch=show=>{searchPanel.hidden=!show;if(!show&&searchPanel.contains(document.activeElement))document.activeElement.blur();syncViewport();searchToggle.setAttribute('aria-expanded',String(show));if(show){$('query').focus();sheet.setState('collapsed');}};
   const searchToggle=button('search','Search destinations',()=>toggleSearch(searchPanel.hidden));searchToggle.id='nav-search-toggle';
   searchToggle.setAttribute('aria-expanded','false');
 

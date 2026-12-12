@@ -25,3 +25,6 @@ dist/road-test.html
 /dist/vendor/rahyar-trip-pdf.js
 
 /dist/vendor/seelane-beta.js
+
+/dist/vendor/hls.min.js
+/dist/vendor/hls-LICENSE

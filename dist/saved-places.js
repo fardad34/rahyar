@@ -59,6 +59,7 @@ function showSavedAddress(view, item = null, place = null) {
   addressMatches = new Map();
   $('save-address-submit').disabled = false;
   $('save-place-matches').replaceChildren();
+  $('save-place-matches').hidden=true;
   $('save-place-status').textContent = '';
   const detail = view === 'detail';
   const form = view === 'form';
@@ -135,7 +136,21 @@ function initSavedPlaces() {
   };
 
   const address = $('save-place-address');
-  address.oninput = () => {placeToSave = addressMatches.get(address.value.trim()) || null;};
+  const matches=$('save-place-matches');
+  address.oninput = () => {
+    placeToSave=null;
+    matches.hidden=true;
+    addressMatches.clear();
+    $('save-place-status').textContent='';
+  };
+  matches.onchange=()=>{
+    placeToSave=addressMatches.get(matches.value)||null;
+    if(placeToSave){
+      address.value=savedAddressLabel(placeToSave);
+      matches.hidden=true;
+      $('save-place-status').textContent='Matching address selected. Tap Save address.';
+    }
+  };
   $('save-place-form').onsubmit = async event => {
     event.preventDefault();
     const label = $('saved-place-name').value.trim();
@@ -158,15 +173,20 @@ function initSavedPlaces() {
         const candidates = await lookupOnlinePlaces(query, suggestionLocation(), true);
         if (revision !== savedAddressSearch || !dialog.open || $('save-place-form').hidden) return;
         if (query !== address.value.trim()) {status.textContent = '';return;}
-        addressMatches = new Map(candidates.filter(candidate => !candidate.postalMismatch &&
-          !candidate.matchNote?.includes('not confirmed')).map(candidate => [savedAddressLabel(candidate), candidate]));
+        addressMatches = new Map(candidates.filter(candidate => !candidate.matchNote?.includes('not confirmed')).map(candidate => [savedAddressLabel(candidate), candidate]));
         place = [...addressMatches].find(([text]) => searchKey(text) === searchKey(query))?.[1];
-        if (!place && addressMatches.size === 1) place = addressMatches.values().next().value;
+        if (!place && addressMatches.size === 1) {
+          const candidate=addressMatches.values().next().value;
+          if(!candidate.postalMismatch)place=candidate;
+        }
         if (!place) {
-          $('save-place-matches').replaceChildren(...[...addressMatches.keys()].map(text => new Option(text,text)));
-          status.textContent = addressMatches.size ? 'Choose a matching address or enter the full street address and postal code.' :
+          matches.replaceChildren(new Option('Select the matching address',''),...[...addressMatches.keys()].map(text=>new Option(text,text)));
+          matches.hidden=!addressMatches.size;
+          status.textContent = addressMatches.size ? [...addressMatches.values()].some(candidate=>candidate.postalMismatch)
+            ?'The map lists a different postal code. Review the match before saving.'
+            :'Choose a matching address or enter the full street address and postal code.' :
             'Address not found. Check the street address and postal code.';
-          address.focus();
+          (matches.hidden?address:matches).focus();
           return;
         }
       } catch {

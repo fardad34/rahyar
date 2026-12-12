@@ -83,7 +83,7 @@ function initTruckProfileControls() {
       $('truck-profile').open = false;
       closeAppDialog($('app-settings'));
     }
-    if (startAfterSave) start();
+    if (startAfterSave) start(dest);
     else if (dest === null) $('query')?.focus();
   };
   $('truck-profile').addEventListener('input', () => { $('truck-save-status').textContent = ''; });

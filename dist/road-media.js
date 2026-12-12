@@ -358,25 +358,113 @@
       return /^[a-zA-Z0-9_-]{11}$/.test(id||'')?id:null;
     }catch{return null;}
   }
+  let hlsLibrary;
+  function loadHlsLibrary(){
+    if(window.Hls)return Promise.resolve(window.Hls);
+    if(!hlsLibrary)hlsLibrary=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='vendor/hls.min.js?v=1.6.15';
+      script.onload=()=>window.Hls?resolve(window.Hls):reject(new Error('HLS unavailable'));
+      script.onerror=()=>reject(new Error('HLS unavailable'));
+      document.head.append(script);
+    }).catch(error=>{hlsLibrary=null;throw error;});
+    return hlsLibrary;
+  }
+  function directVideoUrl(value){
+    try{
+      const url=new URL(value);
+      if(url.protocol==='https:'&&!url.username&&!url.password)return url;
+    }catch{}
+    return null;
+  }
+  function directVideo(url,panel,feedback,request){
+    const video=html('video');
+    video.controls=true;
+    video.playsInline=true;
+    video.preload='metadata';
+    const note=html('p');note.setAttribute('role','status');note.className='media-video-note';
+    const error=text=>{if(request===youtubeRequest){feedback.textContent=text;note.textContent=text;}};
+    video.onerror=()=>error('Could not play this link. Use a direct video URL and a codec supported by this device.');
+    panel.cleanupVideo=()=>{
+      panel.hls?.destroy();
+      video.pause();video.removeAttribute('src');video.load();
+    };
+    const play=()=>video.play().catch(()=>{});
+    if(/\.m3u8$/i.test(url.pathname)&&!video.canPlayType('application/vnd.apple.mpegurl')){
+      loadHlsLibrary().then(Hls=>{
+        if(request!==youtubeRequest)return;
+        if(!Hls.isSupported())throw new Error('HLS unavailable');
+        const hls=panel.hls=new Hls();
+        hls.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal){hls.destroy();panel.hls=null;error('This HLS stream could not be loaded. Check the link and the source’s access settings.');}});
+        hls.on(Hls.Events.MANIFEST_PARSED,play);
+        hls.loadSource(url.href);hls.attachMedia(video);
+      }).catch(()=>error('HLS playback is unavailable on this browser.'));
+    }else{
+      video.src=url.href;
+      video.addEventListener('canplay',play,{once:true});
+    }
+    panel.append(video,note);
+  }
   let youtubePlayer, youtubeWatch, youtubeTimer, youtubePoll, youtubeRequest=0;
   let youtubePosition;
   function stopYoutube(){
     youtubeRequest++;
     if(youtubePlayer)window.removeEventListener('resize',youtubePlayer.reposition);
+    youtubePlayer?.cleanupVideo?.();
     youtubePlayer?.remove();youtubePlayer=null;
     if(youtubeWatch!==undefined){navigator.geolocation.clearWatch(youtubeWatch);youtubeWatch=undefined;}
     clearTimeout(youtubeTimer);
     if(youtubePoll!==undefined){clearInterval(youtubePoll);youtubePoll=undefined;}
   }
-  function draggablePlayer(panel,handle){
+  function draggablePlayer(panel,handle,resize){
     const place=(x,y)=>{
       const host=panel.parentElement.getBoundingClientRect(),box=panel.getBoundingClientRect();
-      youtubePosition=[Math.max(0,Math.min(host.width-box.width,x)),Math.max(0,Math.min(host.height-box.height,y))];
+      const left=Math.max(0,Math.min(host.width-box.width,x));
+      const sheet=byId('nav-trip-sheet')?.getBoundingClientRect();
+      let bottom=host.height-box.height;
+      if(sheet&&left+host.left<sheet.right&&left+host.left+box.width>sheet.left){
+        bottom=Math.min(bottom,sheet.top-host.top-handle.offsetHeight);
+      }
+      let top=Math.max(0,Math.min(bottom,y));
+      const credits=panel.parentElement.querySelector('.nav-map-credits > summary')?.getBoundingClientRect();
+      const barBottom=top+host.top+handle.parentElement.offsetHeight;
+      if(credits?.width&&left+host.left<credits.right&&left+host.left+box.width>credits.left&&
+        top+host.top<credits.bottom&&barBottom>credits.top){
+        top=Math.max(0,credits.top-host.top-handle.parentElement.offsetHeight-2);
+      }
+      youtubePosition=[left,top];
       Object.assign(panel.style,{left:youtubePosition[0]+'px',top:youtubePosition[1]+'px',right:'auto',bottom:'auto'});
     };
-    panel.reposition=()=>{if(youtubePosition)place(...youtubePosition);};
+    const setWidth=width=>{
+      const host=panel.parentElement,bar=handle.parentElement;
+      const max=Math.min(host.clientWidth,(host.clientHeight-bar.offsetHeight-8)*16/9,640);
+      panel.style.width=Math.max(0,Math.min(max,Math.max(200,width)))+'px';
+    };
+    panel.reposition=()=>{
+      const old=panel.getBoundingClientRect(),host=panel.parentElement.getBoundingClientRect();
+      setWidth(old.width);
+      place(...(youtubePosition||[old.left-host.left,old.top-host.top]));
+    };
     window.addEventListener('resize',panel.reposition);
     panel.reposition();
+    let sizing;
+    const size=width=>{setWidth(width);place(...youtubePosition);};
+    resize.onpointerdown=event=>{
+      if(event.button!==0)return;
+      sizing={id:event.pointerId,x:event.clientX,y:event.clientY,width:panel.offsetWidth};
+      resize.setPointerCapture(event.pointerId);
+    };
+    resize.onpointermove=event=>{
+      if(sizing?.id!==event.pointerId)return;
+      const dx=event.clientX-sizing.x,dy=(event.clientY-sizing.y)*16/9;
+      size(sizing.width+(Math.abs(dx)>=Math.abs(dy)?dx:dy));
+    };
+    resize.onlostpointercapture=()=>{sizing=null;};
+    resize.onkeydown=event=>{
+      if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
+      event.preventDefault();
+      size(panel.offsetWidth+(['ArrowRight','ArrowDown'].includes(event.key)?20:-20));
+    };
     let drag;
     handle.onpointerdown=event=>{
       if(event.button!==0)return;
@@ -394,40 +482,47 @@
       place(panelRect.left-host.left+moves[event.key][0],panelRect.top-host.top+moves[event.key][1]);
     };
   }
-  function openYoutube(id,feedback){
+  function openYoutube(id,feedback,url){
     stopYoutube();
     const request=youtubeRequest;
     const geo=navigator.geolocation;
     const show=text=>{feedback.textContent=text;};
-    if(!geo){show('YouTube requires location access to verify the vehicle is stopped.');return;}
+    if(!geo){show('Video requires location access to verify the vehicle is stopped.');return;}
     const reject=text=>{if(request===youtubeRequest){stopYoutube();show(text);}};
     show('Checking that the vehicle is stopped…');
     youtubeTimer=setTimeout(()=>reject('Could not verify that the vehicle is stopped. Check location access and try again.'),18000);
     let newestFix=0;
     const accept=({coords,timestamp})=>{
       if(request!==youtubeRequest||!Number.isFinite(timestamp)||timestamp<=newestFix||Date.now()-timestamp>5000)return;
-      if(Number.isFinite(coords.speed)&&coords.speed>=0.8){reject('YouTube playback is available while stopped.');return;}
+      if(Number.isFinite(coords.speed)&&coords.speed>=0.8){reject('Video playback is available while stopped.');return;}
       if(!Number.isFinite(coords.speed)||coords.speed<0||!Number.isFinite(coords.accuracy)||coords.accuracy>50)return;
       newestFix=timestamp;
       clearTimeout(youtubeTimer);
-      youtubeTimer=setTimeout(()=>reject('YouTube paused because GPS could no longer verify that the vehicle was stopped.'),20000);
+      youtubeTimer=setTimeout(()=>reject('Video paused because GPS could no longer verify that the vehicle was stopped.'),20000);
       if(youtubePlayer)return;
       pausePlayback();
-      const panel=html('section',null,'nav-youtube-mini');panel.setAttribute('aria-label','Parked YouTube player');
+      const panel=html('section',null,'nav-youtube-mini');panel.setAttribute('aria-label',url?'Parked video player':'Parked YouTube player');
       const bar=html('div',null,'nav-youtube-mini-bar');
-      const handle=control('⠿',()=>{});handle.classList.add('nav-youtube-drag');handle.setAttribute('aria-label','Move YouTube player');
-      const close=control('×',stopYoutube);close.setAttribute('aria-label','Close YouTube player');
-      const external=html('a','Open in YouTube');external.href='https://www.youtube.com/watch?v='+id;
+      const handle=control('⠿',()=>{});handle.classList.add('nav-youtube-drag');handle.setAttribute('aria-label',url?'Move video player':'Move YouTube player');
+      const close=control('×',stopYoutube);close.setAttribute('aria-label',url?'Close video player':'Close YouTube player');
+      const external=html('a',url?'Open source':'Open in YouTube');external.href=url?.href||'https://www.youtube.com/watch?v='+id;
       external.target='_blank';external.rel='noopener noreferrer';
       bar.append(handle,external,close);
-      const frame=html('iframe');frame.title='YouTube player';frame.allow='autoplay; encrypted-media';
-      frame.referrerPolicy='strict-origin-when-cross-origin';
-      frame.src='https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&playsinline=1';
-      panel.append(bar,frame);(byId('nav-shell')||document.body).append(panel);youtubePlayer=panel;
-      draggablePlayer(panel,handle);
+      const resize=control('↘',()=>{});resize.classList.add('nav-video-resize');resize.setAttribute('aria-label','Resize video player');
+      panel.append(bar);
+      if(url)directVideo(url,panel,feedback,request);
+      else{
+        const frame=html('iframe');frame.title='YouTube player';frame.allow='autoplay; encrypted-media';
+        frame.referrerPolicy='strict-origin-when-cross-origin';
+        frame.src='https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&playsinline=1';
+        panel.append(frame);
+      }
+      panel.append(resize);
+      (byId('nav-shell')||document.body).append(panel);youtubePlayer=panel;
+      draggablePlayer(panel,handle,resize);
       show('');byId('nav-media-dialog')?.close();
     };
-    const onError=error=>{if(error.code===1)reject('Allow location access to play YouTube while stopped.');};
+    const onError=error=>{if(error.code===1)reject('Allow location access to play video while stopped.');};
     const options={enableHighAccuracy:true,maximumAge:0,timeout:7500};
     youtubeWatch=geo.watchPosition(accept,onError,options);
     let checking=false;
@@ -444,12 +539,13 @@
     const grid=html('div',null,'media-youtube-grid');
     const feedback=html('p');feedback.setAttribute('role','status');feedback.className='media-youtube-feedback';
     for(let i=0;i<3;i++){
-      const field=html('input');field.type='url';field.placeholder='Paste link';field.value=youtubeLinks[i]||'';field.setAttribute('aria-label','YouTube link '+(i+1));
+      const field=html('input');field.type='url';field.placeholder=i===2?'YouTube or direct video link':'Paste link';field.value=youtubeLinks[i]||'';field.setAttribute('aria-label',i===2?'Video link 3':'YouTube link '+(i+1));
       field.onchange=()=>{youtubeLinks[i]=field.value;try{localStorage.setItem('rahyar.youtubeLinks.v1',JSON.stringify(youtubeLinks));}catch{}};
       const play=control('▶',()=>{
-        const id=videoId(field.value);if(!id){feedback.textContent='Enter a valid YouTube video link.';return;}
-        openYoutube(id,feedback);
-      });play.setAttribute('aria-label','Play YouTube link '+(i+1));
+        const id=videoId(field.value),url=!id&&i===2?directVideoUrl(field.value):null;
+        if(!id&&!url){feedback.textContent=i===2?'Enter a YouTube link or a direct HTTPS video URL.':'Enter a valid YouTube video link.';return;}
+        openYoutube(id,feedback,url);
+      });play.setAttribute('aria-label',i===2?'Play video link 3':'Play YouTube link '+(i+1));
       const cell=html('div');cell.append(field,play);grid.append(cell);
     }
     const section=mediaHeading('YouTube links',grid);section.append(feedback);return section;

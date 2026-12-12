@@ -123,7 +123,7 @@ function refreshFocusSummary(loadForecasts=false){
     if(loadForecasts&&!isDemo)ensureWeather(ref.city)}
 }
 function followCockpitPosition(c,resetZoom=false){
-  if(!c||!document.body.classList.contains('driving'))return;
+  if(!c||!document.body.classList.contains('driving')||window.RahyarTripExtras?.confirming())return;
   if(cockpitMapFollow)updateCockpitBearing();
   followNavigationPosition(c,resetZoom);
   if(map&&cockpitMapFollow&&!$('map').hidden){

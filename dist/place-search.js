@@ -16,8 +16,8 @@ function parsePhotonPlaces(data,query){
   const numbered=/^\s*\d+\b/.test(query);
   return (data.features||[]).filter(f=>supportsCountry(f.properties?.countrycode?.toUpperCase())&&f.geometry?.coordinates?.every(Number.isFinite)).map(f=>{
     const p=f.properties,street=p.street||(/street/.test(p.type||'')?p.name:''),name=[p.housenumber,street].filter(Boolean).join(' ')||p.name||p.city||p.postcode;
-    const label=[name,p.city,p.state,p.postcode,p.country].filter(Boolean).filter((v,i,a)=>!i||v!==a[i-1]).join(', ');
-    return {name,en:name,addressLabel:looksLikeAddress(query)?label:null,coord:f.geometry.coordinates,country:p.countrycode.toUpperCase(),providerAddress:label,locality:p.city||p.town||p.village||'',regionLabel:p.state||'',isAddress:!!street,matchNote:numbered&&!p.housenumber?'Street only — house number not confirmed':''};
+    const label=[name,p.city||p.town||p.village,p.state,p.postcode,p.country].filter(Boolean).filter((v,i,a)=>!i||v!==a[i-1]).join(', ');
+    return {name,en:name,addressLabel:looksLikeAddress(query)?label:null,coord:f.geometry.coordinates,country:p.countrycode.toUpperCase(),providerAddress:label,locality:p.city||p.town||p.village||'',regionLabel:p.state||'',isAddress:!!street,postalMismatch:!!(canadianPostal(query)&&canadianPostal(label)&&canadianPostal(query)!==canadianPostal(label)),matchNote:numbered&&(!p.housenumber||String(p.housenumber).toLowerCase()!==query.match(/^\s*(\d+[a-z]?)/i)?.[1].toLowerCase())?'Street only — house number not confirmed':''};
   });
 }
 function localFacilityMatches(query,facilities) {
@@ -31,10 +31,10 @@ function tomtomPlacesKey(){
  const settings=window.RahyarRoutingSettings;
  return settings?.getProvider()==='tomtom'?settings.getTomTomKey():'';
 }
-async function lookupTomTomPlaces(query,key,near){
+async function lookupTomTomPlaces(query,key,near,options={}){
  const params=new URLSearchParams({key,limit:'10',countrySet:Object.keys(supportedGeocodingCountries).join(',')});
  if(near){params.set('lon',near[0]);params.set('lat',near[1]);}
- const response=await getJSON('https://api.tomtom.com/search/2/search/'+encodeURIComponent(query)+'.json?'+params,{},12000);
+ const response=await getJSON('https://api.tomtom.com/search/2/search/'+encodeURIComponent(query)+'.json?'+params,options,6500);
  return (response.results||[]).flatMap(({address,position,poi,type})=>{
   if(!address||!Number.isFinite(position?.lon)||!Number.isFinite(position?.lat))return [];
   const isAddress=type==='Point Address'||type==='Address Range',name=poi?.name||
@@ -42,6 +42,7 @@ async function lookupTomTomPlaces(query,key,near){
   if(!name)return [];
   return [{name,en:name,coord:[position.lon,position.lat],country:address.countryCode,locality:address.municipality,
    regionLabel:address.countrySubdivision,addressLabel:address.freeformAddress,isAddress,
+   postalMismatch:!!(canadianPostal(query)&&canadianPostal(address.freeformAddress)&&canadianPostal(query)!==canadianPostal(address.freeformAddress)),
    matchNote:looksLikeAddress(query)&&!isAddress&&!poi?'Street only — house number not confirmed':''}];
  });
 }
@@ -54,6 +55,7 @@ async function searchPlaces(){
     return;
   }
   clearTimeout(placeSuggestionTimer);
+  placeSuggestionController?.abort();
   const q=$('query').value.trim(),id=++requestId;if(searchKey(q).length<2){$('search-status').textContent='Enter a city, street address or postal code.';return}
   if(placeSearchMode==='watch'&&looksLikeAddress(q)){$('search-status').textContent='Enter a city name for the watchlist.';return}
   $('search').disabled=true;$('results').replaceChildren();$('search-status').textContent='Searching places…';
@@ -69,7 +71,7 @@ async function searchPlaces(){
       if(facilities.length){showCityResults(facilities);
         $('search-status').textContent=facilities.length+' inventory matches. Verify travel direction and signed entrance; operating status is separate.';
         return;}}
-    const matches=await lookupOnlinePlaces(q);
+    const matches=await lookupOnlinePlaces(q,suggestionLocation(),placeSearchMode!=='watch');
     if(id!==requestId)return;
     showCityResults(matches);
     $('search-status').textContent=matches.length?'Check the address before selecting.':'No matching place found. Check the address or try a nearby street. Online search may be unavailable.';
@@ -78,29 +80,31 @@ async function searchPlaces(){
   }finally{if(id===requestId)$('search').disabled=false}
 }
 
-async function lookupOnlinePlaces(q,near,suggestions=false){
-    const tomtom=tomtomPlacesKey();if(tomtom)return lookupTomTomPlaces(q,tomtom,near);
+async function lookupOnlinePlaces(q,near,suggestions=false,signal){
+    const options=signal?{signal}:{};
+    const tomtom=tomtomPlacesKey();if(tomtom)return lookupTomTomPlaces(q,tomtom,near,options);
     let matches=[];
-    if(suggestions||looksLikeAddress(q))try{const params=new URLSearchParams({SingleLine:q,f:'json',sourceCountry:Object.values(supportedGeocodingCountries).join(','),maxLocations:'6',outFields:'Match_addr,Addr_type,Country,City,Region,Postal,AddNum,PlaceName,Place_addr',forStorage:'false'});
+    if(suggestions||looksLikeAddress(q))try{const params=new URLSearchParams({SingleLine:q,f:'json',sourceCountry:Object.values(supportedGeocodingCountries).join(','),maxLocations:'12',outFields:'Match_addr,Addr_type,Country,City,Region,Postal,AddNum,PlaceName,Place_addr',forStorage:'false'});
       if(near)params.set('location',near.join(','));
-      matches=parseAddressCandidates(await getJSON('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?'+params,{},12000),q)}catch{}
-    if(!matches.length)try{
+      matches=parseAddressCandidates(await getJSON('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?'+params,options,5500),q)}catch{}
+    if(!matches.length&&!signal?.aborted)try{
       const params=new URLSearchParams({q,limit:'12',lang:'en'});
       if(near){params.set('lon',near[0]);params.set('lat',near[1]);}
       for(const code of Object.keys(supportedGeocodingCountries))params.append('countrycode',code);
-      matches=parsePhotonPlaces(await getJSON('https://photon.komoot.io/api/?'+params,{},10000),q);
+      matches=parsePhotonPlaces(await getJSON('https://photon.komoot.io/api/?'+params,options,5500),q);
     }catch{}
     return matches;
 }
 
 let placeSuggestionTimer;
-let placeSuggestionFlight=null;
+let placeSuggestionController;
 function suggestionLocation(){
   return lastPos&&gpsTime&&Date.now()-gpsTime<300000?lastPos:null;
 }
 function schedulePlaceSuggestions(event){
   if(event.isComposing)return;
   clearTimeout(placeSuggestionTimer);
+  placeSuggestionController?.abort();
   const input=$('query'),query=input.value.trim(),revision=++requestId,mode=placeSearchMode;
   $('search').disabled=false;
   $('results').replaceChildren();
@@ -109,16 +113,20 @@ function schedulePlaceSuggestions(event){
   const near=suggestionLocation();
   placeSuggestionTimer=setTimeout(async()=>{
     if(revision!==requestId)return;
-    if(placeSuggestionFlight){placeSuggestionFlight.finally(()=>{if(revision===requestId)schedulePlaceSuggestions({});});return;}
-    const matches=placeSuggestionFlight=lookupOnlinePlaces(query,near,mode!=='watch').catch(()=>[]);
-    const places=await matches;
-    placeSuggestionFlight=null;
+    const controller=typeof AbortController==='function'?new AbortController():null;
+    placeSuggestionController=controller;
+    const places=await lookupOnlinePlaces(query,near,mode!=='watch',controller?.signal).catch(()=>[]);
+    if(placeSuggestionController===controller)placeSuggestionController=null;
     if(revision!==requestId||query!==input.value.trim()||mode!==placeSearchMode||$('nav-search-panel')?.hidden)return;
     const valid=places.filter(place=>typeof place.name==='string'&&place.name&&(mode!=='watch'||(!place.isAddress&&!place.addressLabel))&&!place.postalMismatch&&!place.matchNote?.includes('not confirmed'));
-    const exact=place=>Number(searchKey(place.name||'')===searchKey(query));
-    valid.sort((a,b)=>exact(b)-exact(a)||(near?hav(near,a.coord)-hav(near,b.coord):0));
+    const phrase=searchKey(query);
+    const relevance=place=>{
+      const name=searchKey(place.name);
+      return name===phrase?3:name.startsWith(phrase)?2:name.includes(phrase)?1:0;
+    };
+    valid.sort((a,b)=>relevance(b)-relevance(a)||(near?hav(near,a.coord)-hav(near,b.coord):0));
     if(!valid.length)return;
     showCityResults(valid.slice(0,6),true);
     $('search-status').textContent='Suggested places';
-  },350);
+  },230);
 }

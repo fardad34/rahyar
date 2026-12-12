@@ -3,7 +3,7 @@
  const stopKey='rahyar.tripStops.v1';
  const stops=[];
  try{const saved=JSON.parse(sessionStorage.getItem(stopKey)||'[]');if(Array.isArray(saved))stops.push(...saved.filter(stop=>stop.coord?.length===2&&stop.coord.every(Number.isFinite)).slice(0,14));}catch{}
- let satellite,timer,returnView,dragIndex,projectedFrame,markerHost;
+ let satellite,timer,returnView,confirmedPreview=false,dragIndex,projectedFrame,markerHost;
  const make=(tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;return el;};
  const controls=make('div'), list=make('ol');
  controls.className='trip-stop-controls';
@@ -34,6 +34,12 @@
  controls.append(addButton);document.querySelector('.searchrow')?.after(controls);list.className='nav-confirmed-stops';$('results').after(list);repaint();
  function closePreview(restore=false){
   clearTimeout(timer);satellite?.remove();satellite=null;
+  const confirmed=confirmedPreview;confirmedPreview=false;
+  if(confirmed){
+   mainMapBrowsing=false;
+   if(restore&&lastPos){if(document.body.classList.contains('driving'))followCockpitPosition(lastPos,true);
+    else {map?.setView([lastPos[1],lastPos[0]],15,{animate:false});followNavigationPosition(lastPos,true);}}
+  }
   if(restore&&returnView&&watch===null){
    const location=lastPos;
    if(navigationMap&&returnView.navigation)navigationMap.jumpTo({...returnView.navigation,...(location?{center:location}:{})});
@@ -49,8 +55,14 @@
    leaflet:map?{center:map.getCenter(),zoom:map.getZoom()}:null,
   };
  }
- function preview(place){
-  if(watch!==null||!place?.coord)return;
+ function preview(place,confirmed=false){
+  if((watch!==null&&!confirmed)||!place?.coord)return;
+  if(confirmed){
+   confirmedPreview=true;mainMapBrowsing=true;
+   drawMapPin(place.coord);
+   map?.setView([place.coord[1],place.coord[0]],15,{animate:false});
+   navigationMap?.jumpTo({center:place.coord,zoom:15,bearing:0,pitch:navigationPitch?60:0,padding:{top:0,bottom:0,left:0,right:0}});
+  }
   if(!$('nav-shell'))return;
   satellite?.remove();satellite=make('aside');satellite.className='destination-satellite-preview';
   const [lon,lat]=place.coord;
@@ -60,14 +72,14 @@
   image.src='https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?'+
    new URLSearchParams({bbox:extent,bboxSR:'4326',imageSR:'4326',size:'400,230',format:'jpg',f:'image'});
   const pin=make('span','📍');pin.className='destination-satellite-pin';pin.setAttribute('aria-hidden','true');
-  satellite.append(image,pin,make('small','Imagery © Esri'),make('strong',place.addressLabel||place.name));
+  satellite.append(image,pin,make('small','Imagery © Esri'),make('strong',place.providerAddress||place.addressLabel||place.name));
   const turn=$('nav-turn');
-  if(turn&&!turn.hidden)turn.append(satellite);
+  if(turn&&!turn.hidden&&!confirmed)turn.append(satellite);
   else {$('nav-shell')?.append(satellite);satellite.classList.add('destination-satellite-standalone');}
   schedulePreview();
  }
  function schedulePreview(){clearTimeout(timer);timer=setTimeout(()=>closePreview(true),7000);}
- document.addEventListener('pointerdown',()=>{if(satellite)schedulePreview();},{passive:true});
+ document.addEventListener('pointerdown',()=>{if(satellite&&!confirmedPreview)schedulePreview();},{passive:true});
  const cityMarkers=new Map();
  let bumpMarker,bumps=[],bumpKey,justSaved;
  function loadBumps(){
@@ -212,7 +224,7 @@
   if(bumpMarker)apart(bumpMarker.marker,22);
  }
  setInterval(update,1000);
- window.RahyarTripExtras={via,remember,preview,closePreview,update,saveBump,apart,clearStops(){clearTimeout(recalculate.timer);stops.length=0;repaint();},passed(remaining){stops.splice(0,Math.max(0,stops.length-remaining));repaint();},
+ window.RahyarTripExtras={via,remember,preview,closePreview,confirming:()=>confirmedPreview,update,saveBump,apart,clearStops(){clearTimeout(recalculate.timer);stops.length=0;repaint();},passed(remaining){stops.splice(0,Math.max(0,stops.length-remaining));repaint();},
   add(place){
    if(stops.length>=limit){message('This routing provider supports up to 14 intermediate stops.',true);return;}
    if(stops.some(stop=>hav(stop.coord,place.coord)<15))return;

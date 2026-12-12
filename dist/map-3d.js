@@ -117,7 +117,7 @@ function followNavigationPosition(coord,reset=false){
   if(!coord)return;navigationLastPosition=coord;
   if(!navigationMarker&&navigationReady)createNavigationMarker(coord);
   if(navigationMarker)navigationMarker.setLngLat(coord).setRotation((gpsTravelHeading??mapDisplayHeading??0)-(document.body.classList.contains('driving')?navigationBearing():0));
-  if(!navigationMap||!navigationReady)return;
+  if(!navigationMap||!navigationReady||window.RahyarTripExtras?.confirming())return;
   const focused=document.body.classList.contains('driving');
   if(focused?!cockpitMapFollow:mainMapBrowsing)return;
   const mapHeight=navigationMap.getContainer().clientHeight;
@@ -128,7 +128,7 @@ function followNavigationPosition(coord,reset=false){
   else navigationMap.easeTo({...camera,duration:350,easing:t=>t});
 }
 function fitNavigationRoute(){
-  if(!navigationReady||coords.length<2)return;
+  if(!navigationReady||coords.length<2||window.RahyarTripExtras?.confirming())return;
   syncNavigationData();
   const bounds=new maplibregl.LngLatBounds(coords[0],coords[0]);
   coords.forEach(c=>bounds.extend(c));
