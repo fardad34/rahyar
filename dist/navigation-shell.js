@@ -11,6 +11,19 @@
   if(ready||!document.querySelector('.vehicle-cards')||!$('prepare-offline'))return;ready=true;observer.disconnect();
   document.body.classList.add('navigation-redesign');for(const dialog of document.querySelectorAll('dialog'))document.body.append(dialog);
   const shell=node('div','nav-shell');shell.id='nav-shell';document.body.append(shell);
+  function syncViewport(){
+   const view=window.visualViewport;
+   const width=view?.width||document.documentElement.clientWidth;
+   const height=view?.height||window.innerHeight;
+   if(width>0&&height>0){
+    shell.style.setProperty('--nav-viewport-width',Math.floor(width)+'px');
+    shell.style.setProperty('--nav-viewport-height',Math.floor(height)+'px');
+   }
+  }
+  syncViewport();
+  window.visualViewport?.addEventListener('resize',syncViewport);
+  window.addEventListener('resize',syncViewport);
+
   const mapStage=node('div','nav-map-stage');mapStage.id='nav-map-stage';const mapPanel=document.querySelector('.map-panel');mapStage.append(mapPanel);shell.append(mapStage);
   const header=node('header','nav-header','<a class="nav-brand" href="#" aria-label="RAHYAR map"><svg viewBox="0 0 44 38" aria-hidden="true"><path d="M5 32 15 6l16-3-9 27z" fill="#58bafa"/><path d="m25 5 13 3 2 23-13-4 7-13z" fill="#2184ce"/></svg><span><strong>RAHYAR</strong></span></a>');shell.append(header);
   const tools=node('nav','nav-header-tools');tools.setAttribute('aria-label','App controls');header.append(tools);

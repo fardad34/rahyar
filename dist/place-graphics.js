@@ -83,12 +83,12 @@
   const coord=pointOnRoute(at),heading=bearingBetween(pointOnRoute(at-22),pointOnRoute(at+22));
   if(!coord||!Number.isFinite(heading))return coord;
   const right=(heading+side*90)*Math.PI/180;
-  let shoulderOffset=34;
+  let shoulderOffset=21;
   const east=Math.sin(right)/(111320*Math.max(.1,Math.cos(coord[1]*Math.PI/180))),north=Math.cos(right)/111320;
   if(navigationReady&&navigationMap?.project){
    const a=navigationMap.project(coord),b=navigationMap.project([coord[0]+east*shoulderOffset,coord[1]+north*shoulderOffset]);
    const pixelGap=Math.hypot(b.x-a.x,b.y-a.y);
-   if(pixelGap>1&&pixelGap<32)shoulderOffset=Math.min(170,shoulderOffset*32/pixelGap);
+   if(pixelGap>1&&pixelGap<22)shoulderOffset=Math.min(65,shoulderOffset*22/pixelGap);
   }
   return [coord[0]+east*shoulderOffset,coord[1]+north*shoulderOffset];
  }
@@ -238,7 +238,7 @@
   if(watch!==null&&coords.length>1)for(const marker of figures.values()){
    const figure=marker.getElement?.();if(!figure)continue;
    const isPerson=figure.matches('.seelane-place-figure')||figure.querySelector('.seelane-place-figure');
-   window.RahyarTripExtras?.apart(marker,isPerson?38:12,0,isPerson?occupied:[]);
+   window.RahyarTripExtras?.apart(marker,isPerson?36:12,0,isPerson?occupied:[]);
    if(isPerson&&figure.style.visibility!=='hidden')occupied.push(figure.getBoundingClientRect());
   }
   const obstacles=[...figures.values()].map(marker=>marker.getElement?.()).filter(node=>node?.classList?.contains('seelane-place-figure')||node?.querySelector?.('.seelane-place-figure')).map(node=>node.getBoundingClientRect());

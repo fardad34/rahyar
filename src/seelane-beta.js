@@ -13,7 +13,7 @@ async function initialize(){
   $('beta-email').value=data.session.user.email||'';
   try{localStorage.removeItem('seelane.betaEmailRedirect');}catch{}
   message('Signed in. Enter your invitation code, then activate.');
-  await manage('list',{},true);
+  await Promise.all([manage('list',{},true),manageDiagnostics()]);
  }
 }
 async function manage(action,params={},quiet=false){
@@ -38,6 +38,22 @@ async function manage(action,params={},quiet=false){
   list.append(item);
  }
 }
+async function manageDiagnostics(invite_id){
+ const {data,error}=await client.rpc('rahyar_manage_trip_diagnostics',invite_id?{action:'revoke',invite_id}:{action:'list'});
+ if(error){if(invite_id)message(error.message);return;}
+ $('beta-diagnostics').hidden=false;
+ const list=$('beta-diagnostics-list');list.replaceChildren();
+ for(const row of data){
+  const item=document.createElement('li');
+  item.textContent='…'+row.label+' · '+(row.revoked?'revoked':row.used?'activated':'available')+' ';
+  if(!row.revoked){
+   const revoke=document.createElement('button');revoke.textContent='Revoke';
+   revoke.onclick=()=>manageDiagnostics(row.id).catch(error=>message(error.message));
+   item.append(revoke);
+  }
+  list.append(item);
+ }
+}
 $('beta-issue').onclick=()=>manage('issue',{amount:Number($('beta-count').value)}).catch(error=>message(error.message));
 $('beta-form').onsubmit=async event=>{
  event.preventDefault();
@@ -53,6 +69,14 @@ $('beta-form').onsubmit=async event=>{
   const {data}=await client.auth.getSession();
   if(!data.session||data.session.user.email?.toLowerCase()!==$('beta-email').value.trim().toLowerCase()){
    message('Send a sign-in link first and open it in this browser.');return;
+  }
+  const code=$('beta-code').value.trim();
+  if(/^[0-9a-f]{32}$/i.test(code)){
+   const state=await fetch(access,{cache:'no-store'}).then(response=>response.json());
+   if(state.enabled===false){
+    const enrollment=await client.rpc('rahyar_enroll_trip_diagnostics',{code});
+    if(enrollment.data===true){$('beta-code').value='';location.replace('/');return;}
+   }
   }
   const response=await fetch(access,{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({code:$('beta-code').value})});
   const output=await response.json();

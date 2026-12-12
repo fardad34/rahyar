@@ -26,22 +26,34 @@
  async function role(){const c=client(),u=window.RahyarCloud?.user;if(!c||!u)return false;const r=await c.rpc('rahyar_claim_admin');admin=r.data===true;return admin;}
  async function sync(){
   if(syncing||!navigator.onLine||!window.RahyarCloud?.user)return;syncing=true;
-  try{const rows=await transaction('readonly',table=>table.index('pending').getAll(1));for(const t of rows.filter(t=>t.status!=='active'&&t.dirtyCloud&&t.ownerId===window.RahyarCloud.user.id&&!deletingTrips.has(t.id))){
-   const {error}=await client().from('rahyar_trip_journals').upsert({id:t.id,user_id:window.RahyarCloud.user.id,started_at:t.startedAt,ended_at:t.endedAt,status:t.status,debug_consent:t.debugConsent===true,data:M.shareSnapshot(t)});
-   if(error){status('Server sync pending: '+error.message);break;}t.dirtyCloud=false;await store(t);status('Report synchronized privately. Only opted-in diagnostics are visible to the administrator.');
+  const c=client(),userId=window.RahyarCloud.user.id;
+  try{
+   const enrollment=await c.rpc('rahyar_automatic_trip_diagnostics');
+   if(enrollment.error||window.RahyarCloud?.user?.id!==userId)return;
+   const automatic=enrollment.data===true;
+   const rows=await transaction('readonly',table=>table.index('pending').getAll(1));
+   for(const t of rows.filter(t=>t.status!=='active'&&t.dirtyCloud&&t.ownerId===userId&&!deletingTrips.has(t.id))){
+   if(window.RahyarCloud?.user?.id!==userId)return;
+   const {error}=await c.from('rahyar_trip_journals').upsert({id:t.id,user_id:userId,started_at:t.startedAt,ended_at:t.endedAt,status:t.status,debug_consent:automatic||t.debugConsent===true,data:M.shareSnapshot(t),updated_at:new Date().toISOString()});
+   if(error){status('Server sync pending: '+error.message);break;}t.dirtyCloud=false;await store(t);status(automatic?'Test trip report sent automatically to the private debug inbox.':'Report synchronized privately.');
   }}finally{syncing=false;}
  }
  async function pull(offset=0,limit=25,from='',to=''){
-  const u=window.RahyarCloud?.user;if(!u||!navigator.onLine)return 0;let query=client().from('rahyar_trip_journals').select('data,debug_consent').eq('user_id',u.id).order('started_at',{ascending:false}).range(offset,offset+limit-1);if(from)query=query.gte('started_at',new Date(from+'T00:00:00').toISOString());if(to)query=query.lte('started_at',new Date(to+'T23:59:59').toISOString());const {data,error}=await query;if(error){status('Cloud history unavailable; showing device records.');return 0;}for(const row of data){if(M.validReport(row.data)&&row.data.id!==active?.id)await store({...row.data,ownerId:u.id,dirtyCloud:false,debugConsent:row.debug_consent});}return data.length;
+  const u=window.RahyarCloud?.user;if(!u||!navigator.onLine)return 0;let query=client().from('rahyar_trip_journals').select('data,debug_consent').eq('user_id',u.id).order('started_at',{ascending:false}).range(offset,offset+limit-1);if(from)query=query.gte('started_at',new Date(from+'T00:00:00').toISOString());if(to)query=query.lte('started_at',new Date(to+'T23:59:59').toISOString());const {data,error}=await query;if(error){status('Cloud history unavailable; showing device records.');return 0;}const unsynced=new Set((await transaction('readonly',table=>table.index('pending').getAll(1))).map(trip=>trip.id));if(window.RahyarCloud?.user?.id!==u.id)return 0;for(const row of data){if(M.validReport(row.data)&&row.data.id!==active?.id&&!unsynced.has(row.data.id))await store({...row.data,ownerId:u.id,dirtyCloud:false,debugConsent:row.debug_consent});}return data.length;
  }
  async function exportable(){if(window.RahyarCloud?.user){let offset=0;while(await pull(offset,100)===100)offset+=100;}return visibleTrips();}
  async function begin(origin,token=session){
   await restorePromise;if(token!==session)return;if(active&&window.RahyarCloud?.user?.id&&active.ownerId!==window.RahyarCloud.user.id)await finish(false);if(active?.status==='active'&&active.destination.coord.join(',')!==dest.coord.join(','))await finish(false);if(token!==session||active?.status==='active')return;
   const departure=tripDeparture?.place?.coord&&M.validPoint(tripDeparture.place.coord)?tripDeparture.place.coord:origin;const departureDate=new Date(tripDeparture?.time||Date.now());const startedAt=Number.isFinite(departureDate.getTime())?departureDate.toISOString():new Date().toISOString();const partialStart=M.meters(departure,origin)>300||Date.now()-new Date(startedAt).getTime()>60000;
-  active={version:1,partialStart,appCommit:build,ownerId:window.RahyarCloud?.user?.id||null,id:id(),startedAt,endedAt:null,status:'active',origin:{coord:[...departure],label:'GPS '+departure[1].toFixed(5)+', '+departure[0].toFixed(5)+' · address unavailable'},destination:structuredClone(dest),vehicle:activeRouteVehicle,profile:structuredClone(activeTruckProfile),planned:[],plannedMeters:0,actualMeters:0,trace:[],routeChanges:[],debugConsent:localStorage.getItem(M.consentKey(window.RahyarCloud?.user?.id))==='true',dirtyCloud:true};dirty=true;await checkpoint();if(pendingRoute){routeSelected(pendingRoute);pendingRoute=null;}else if(coords.length>1){routeSelected({geometry:{coordinates:coords},distance:routeLength,duration:typeof timeAtDistance==='function'?timeAtDistance(routeLength):0},'restored active route');}
+  active={version:1,device:navigator.userAgent,screenSize:[innerWidth,innerHeight],partialStart,appCommit:build,ownerId:window.RahyarCloud?.user?.id||null,id:id(),startedAt,endedAt:null,status:'active',origin:{coord:[...departure],label:'GPS '+departure[1].toFixed(5)+', '+departure[0].toFixed(5)+' · address unavailable'},destination:structuredClone(dest),vehicle:activeRouteVehicle,profile:structuredClone(activeTruckProfile),planned:[],plannedMeters:0,actualMeters:0,trace:[],routeChanges:[],debugConsent:localStorage.getItem(M.consentKey(window.RahyarCloud?.user?.id))==='true',dirtyCloud:true};dirty=true;await checkpoint();if(pendingRoute){routeSelected(pendingRoute);pendingRoute=null;}else if(coords.length>1){routeSelected({geometry:{coordinates:coords},distance:routeLength,duration:typeof timeAtDistance==='function'?timeAtDistance(routeLength):0},'restored active route');}
   const trip=active;findMapPinAddress(departure).then(address=>{if(address){trip.origin.label=address.label;dirty=true;checkpoint();}}).catch(()=>{});
  }
- function routeSelected(route,reason='provider'){if(!active||active.status!=='active'){pendingRoute=route;return;}const line=route.geometry?.coordinates;if(!line?.length)return;if(!active.planned.length){active.planned=structuredClone(line);active.plannedMeters=route.distance;}active.latestPlanned=structuredClone(line);active.routeChanges.push({at:new Date().toISOString(),reason,distance:route.distance,duration:route.duration,avoidedRoads:window.RahyarMapPlaces?.avoids?.(activeRouteVehicle)||[]});active.dirtyCloud=true;dirty=true;checkpoint();}
+ function routeSelected(route,reason='provider'){if(!active||active.status!=='active'){pendingRoute=route;return;}const line=route.geometry?.coordinates;if(!line?.length)return;if(!active.planned.length){active.planned=structuredClone(line);active.plannedMeters=route.distance;}active.latestPlanned=structuredClone(line);if(pendingChoices){active.routeOptions=pendingChoices;pendingChoices=null;}active.routeChanges.push({at:new Date().toISOString(),reason,distance:route.distance,duration:route.duration,avoidedRoads:window.RahyarMapPlaces?.avoids?.(activeRouteVehicle)||[]});active.dirtyCloud=true;dirty=true;checkpoint();}
+ let pendingChoices;
+ function routeOptions(routes,index,heading){
+  pendingChoices={heading:Number.isFinite(heading)?heading:null,avoidTolls:typeof avoidTollHighways==='function'&&avoidTollHighways(),selected:index,options:routes.map(route=>({provider:route.provider,distance:route.distance,duration:route.duration,preferred:route.preferred===true,road:route.highwayName||null}))};
+  if(active?.status==='active'){active.routeOptions=pendingChoices;pendingChoices=null;dirty=true;}
+ }
  function record(position){if(!active||active.status!=='active')return;const fix={coord:[position.coords.longitude,position.coords.latitude],time:position.timestamp||Date.now(),accuracy:position.coords.accuracy};if(M.appendFix(active,fix)){dirty=true;active.dirtyCloud=true;}}
  async function finish(completed){if(!active)return;const finishingTrip=active;active.status=completed?'completed':'cancelled';active.endedAt=new Date().toISOString();active.dirtyCloud=true;dirty=true;await checkpoint();if(active===finishingTrip)active=null;pendingRoute=null;localStorage.removeItem(key);void sync().catch(()=>{});}
  function routeSVG(trip){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 680 300');svg.setAttribute('role','img');svg.setAttribute('aria-label','Suggested purple route and recorded orange GPS track; schematic map without a basemap');const paths=[{line:trip.planned,color:'#8e44df'},...trip.trace.reduce((groups,p)=>{if(p.gap||!groups.length)groups.push({line:[],color:'#e67e22'});groups.at(-1).line.push(p.coord);return groups;},[])],points=paths.flatMap(p=>p.line||[]).filter(M.validPoint);if(!points.length)return svg;const bounds=points.reduce((b,p)=>[Math.min(b[0],p[0]),Math.max(b[1],p[0]),Math.min(b[2],p[1]),Math.max(b[3],p[1])],[180,-180,90,-90]);const [minX,maxX,minY,maxY]=bounds;for(const {line,color}of paths){const poly=document.createElementNS(svg.namespaceURI,'polyline');poly.setAttribute('points',(line||[]).filter(M.validPoint).map(p=>(20+(p[0]-minX)/Math.max(.00001,maxX-minX)*640).toFixed(1)+','+(280-(p[1]-minY)/Math.max(.00001,maxY-minY)*260).toFixed(1)).join(' '));poly.setAttribute('fill','none');poly.setAttribute('stroke',color);poly.setAttribute('stroke-width','4');svg.append(poly);}return svg;}
@@ -227,15 +239,40 @@
   });b.className='route-map-label';const marker=new maplibregl.Marker({element:b,offset:[0,-75]}).setLngLat(origin).addTo(navigationMap);
  }
  async function preferredPoints({origin,destination,vehicle,profile}){
-  const trip=(await visibleTrips()).find(t=>M.reusable(t,origin,destination,vehicle,profile));
-  if(!trip)return null;
-  const points=[];
-  for(const fraction of [.2,.4,.6,.8]){
-   const coord=trip.trace[Math.floor((trip.trace.length-1)*fraction)].coord;
-   if(hav(coord,origin)>1500&&hav(coord,destination)>1500&&points.every(point=>hav(point,coord)>2000))points.push(coord);
+  const local=await visibleTrips();
+  if(window.RahyarCloud?.user&&navigator.onLine){
+   await Promise.race([pull(0,50).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,450))]);
   }
+  const candidates=(await visibleTrips()).filter(t=>M.reusable(t,origin,destination,vehicle,profile));
+  const sample=trip=>[.2,.4,.6,.8].map(f=>trip.trace[Math.floor((trip.trace.length-1)*f)].coord);
+  const groups=[];
+  for(const trip of candidates.length?candidates:local.filter(t=>M.reusable(t,origin,destination,vehicle,profile))){
+   const points=sample(trip),group=groups.find(g=>points.every((point,i)=>hav(point,g.points[i])<1600));
+   if(group)group.count++;
+   else groups.push({points,count:1});
+  }
+  const group=groups.sort((a,b)=>b.count-a.count)[0];
+  if(!group)return null;
+  const points=[];
+  for(const coord of group.points)if(hav(coord,origin)>1500&&hav(coord,destination)>1500&&points.every(point=>hav(point,coord)>2000))points.push(coord);
   return points.length?{points}:null;
  }
- window.RahyarJournal={preferredPoints,begin,routeSelected,record,finish,checkpoint,show:()=>show().catch(e=>status(e.message)),shared,all,role,offer,get active(){return active;}};
+ async function cohortChoice(query,routes){
+  if(!window.RahyarCloud?.user||routes.length<2||!navigator.onLine)return null;
+  const sample=({geometry})=>{
+   const line=geometry.coordinates,lengths=[0];
+   for(let i=1;i<line.length;i++)lengths.push(lengths.at(-1)+hav(line[i-1],line[i]));
+   return [.15,.29,.43,.57,.71,.85].map(f=>{
+    const at=f*lengths.at(-1),i=lengths.findIndex(d=>d>=at);
+    if(i<=0)return line[0];
+    const ratio=(at-lengths[i-1])/Math.max(1,lengths[i]-lengths[i-1]);
+    return line[i-1].map((x,j)=>x+(line[i][j]-x)*ratio);
+   });
+  };
+  const response=await client().rpc('rahyar_cohort_route_choice',{...query,options:routes.slice(0,6).map(sample)});
+  return !response.error&&Number.isInteger(response.data)&&routes[response.data]?response.data:null;
+ }
+
+ window.RahyarJournal={preferredPoints,cohortChoice,begin,routeSelected,routeOptions,record,finish,checkpoint,show:()=>show().catch(e=>status(e.message)),shared,all,role,offer,get active(){return active;}};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

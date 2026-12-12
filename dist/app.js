@@ -499,9 +499,19 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
     if(!routes.length&&!remembered?.length)throw Error('No route returned');
     if(routes.length>1)routes.splice(1,routes.length-1,...distinctVehicleAlternatives(routes[0],routes.slice(1),5));
     if(remembered?.length){const preferred=window.RahyarRouteMemory.throughRoute(remembered[0]);
+      preferred.preferenceReason='Previously driven or selected route';
       const available=routes.filter(r=>window.RahyarRouteMemory.different(r,preferred)||window.RahyarRouteMemory.different(preferred,r));
       routes.splice(0,routes.length,preferred,...distinctVehicleAlternatives(preferred,available,5));}
-    const index=remembered?.length?0:via||selectedAlternative?preferredRouteIndex(routes):preferredBypassIndex(routes);
+    let index=remembered?.length?0:via||selectedAlternative?preferredRouteIndex(routes):preferredBypassIndex(routes);
+    if(eligibleForPreference&&!remembered?.length&&routes.length>1&&window.RahyarJournal?.cohortChoice){
+      const ranked=await Promise.race([window.RahyarJournal.cohortChoice(tripQuery,routes).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),850))]);
+      if(token!==session)return;
+      if(typeof avoidTollHighways==='function'&&tollPreference!==avoidTollHighways()){tollRouteRefresh=true;return;}
+      if(ranked!==null&&routes[ranked].duration<=routes[index].duration*1.2&&!window.RahyarRouteOptions?.blocked?.(routes[ranked])){
+        index=ranked;routes[index].preferred=true;routes[index].preferenceReason='Frequently driven by similar vehicles';
+      }
+    }
+    window.RahyarJournal?.routeOptions(routes,index,heading);
     displayRouteChoices(routes,index);
     pendingVia=routes[index].highwayVia||routes[index].cityVia||via;
     activateRoute(routes[index],pendingVia,c,token);

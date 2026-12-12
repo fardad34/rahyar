@@ -108,7 +108,9 @@
   const view=navigationReady&&navigationMap&&!watchlistPlace?navigationMap.getContainer():map?.getContainer();
   if(!view)return;
   const root=view.getBoundingClientRect();
-  const previous=Number(node.dataset.roadOffset||0),r=node.getBoundingClientRect();
+  const previous=Number(node.dataset.roadOffset||0);
+  const graphic=node.querySelector('.map-figure-body')||node;
+  const r=graphic.getBoundingClientRect();
   const previousY=Number(node.dataset.roadOffsetY||0);
   const box={x:r.left-root.left-previous,y:r.top-root.top-previousY+vertical,w:r.width,h:r.height};
   if(box.x+box.w < -154 || box.x > root.width+154 || box.y+box.h < 0 || box.y>root.height)return;

@@ -720,3 +720,14 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 @media(max-width:600px){
  #nav-media-dialog .media-station-tiles .media-visual-tile{flex-basis:clamp(134px,43vw,178px)}
 }
+
+@media(max-width:700px){
+ html:has(body.navigation-redesign),body.navigation-redesign{max-width:100%;overflow-x:clip}
+ #nav-shell{box-sizing:border-box;width:var(--nav-viewport-width,100%);height:var(--nav-viewport-height,100%);max-width:100%;min-width:0;right:auto;bottom:auto}
+ #nav-shell .nav-header{min-width:0;max-width:calc(100% - 20px)}
+ #nav-shell .nav-header-tools{min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+ #nav-shell .nav-header-tools>button.nav-icon{flex-shrink:0}
+ #nav-shell .nav-speeds{right:max(8px,env(safe-area-inset-right));max-width:62px}
+ #nav-shell .nav-trip-sheet{left:0;right:0;width:100%;max-width:100%;min-width:0}
+ #nav-shell .nav-trip-sheet [id="nav-sheet-body"]{min-width:0;overflow-x:hidden}
+}

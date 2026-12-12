@@ -8,6 +8,7 @@ form{display:grid;gap:12px}label{display:grid;gap:5px}input,button{font:inherit;
 </style><script defer src="/vendor/seelane-beta.js"></script></head>
 <body><main><img src="/seelane-mark.png" alt=""><h1>RAHYAR private beta</h1>
 <form id="beta-form"><label>Email<input id="beta-email" required type="email" autocomplete="email"></label>
+<p>Trips on the diagnostic tester account are sent automatically to the private debugging inbox, including precise locations and travel history.</p>
 <label>Invitation code<input id="beta-code" autocomplete="off" autocapitalize="none"></label>
 <button name="action" value="activate" type="submit">Activate and open map</button>
 <button name="action" value="email" type="submit">Send sign-in link</button></form>
@@ -16,4 +17,5 @@ form{display:grid;gap:12px}label{display:grid;gap:5px}input,button{font:inherit;
 <section id="beta-management" hidden><h2>Tester invitations</h2>
 <label>How many codes?<input id="beta-count" type="number" min="1" max="100" value="10"></label><button id="beta-issue" type="button">Issue and download codes</button>
 <ul id="beta-list"></ul></section>
+<section id="beta-diagnostics" hidden><h2>Diagnostic tester invitations</h2><ul id="beta-diagnostics-list"></ul></section>
 </main></body></html>
