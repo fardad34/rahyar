@@ -32,18 +32,6 @@
  }
  addButton.onclick=()=>{setPlaceSearchMode('stop');$('query').focus({preventScroll:true});};
  controls.append(addButton);document.querySelector('.searchrow')?.after(controls);list.className='nav-confirmed-stops';$('results').after(list);repaint();
- const query=$('query');let suggestTimer;
- query.addEventListener('input',()=>{
-  clearTimeout(suggestTimer);
-  const value=query.value.trim(),id=++requestId,mode=placeSearchMode;
-  $('search').disabled=false;$('results').replaceChildren();
-  if(value.length<4||mapPinLookupPending||pendingMapPin)return;
-  suggestTimer=setTimeout(async()=>{
-   try{const matches=await lookupOnlinePlaces(value);
-    if(id===requestId&&mode===placeSearchMode&&query.value.trim()===value)showCityResults(matches.slice(0,6));
-   }catch{}
-  },425);
- });
  function closePreview(restore=false){
   clearTimeout(timer);satellite?.remove();satellite=null;
   if(restore&&returnView&&watch===null){

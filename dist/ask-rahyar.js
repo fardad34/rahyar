@@ -20,6 +20,7 @@
  const form=$('ask-form'),input=$('ask-input'),status=$('ask-answer'),source=$('ask-source'),actions=$('ask-actions');
  const thread=panel.querySelector('.ask-thread'),send=form.querySelector('[type=submit]');
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ const appleSpeech=/Apple/.test(navigator.vendor)||/iPhone|iPad|iPod/.test(navigator.userAgent);
  const talk=$('ask-talk'),languages=$('ask-language');
  let languageChosen=false;
  languages.value=document.documentElement.lang==='fa'?'fa-IR':navigator.language||'en-CA';
@@ -86,6 +87,16 @@
    text:farsi?'مقصد و شهر عبوری را انتخاب کن تا مسیر از بزرگراه درخواستی محاسبه شود.':'Choose the destination and any requested town to calculate via the selected highway.'};
  }
 
+ function destinationReply(question){
+  const normalized=question.trim().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/\u200c/g,' ');
+  const match=normalized.match(/^(?:من\s+)?(?:می\s*خوام|می\s*خواهم)\s+(?:برم|بروم|بریم)\s+به\s+([^،,!؟?]+)(?:[،,].*)?$/)
+   ||normalized.match(/^(?:لطفا[ً]?\s+)?به\s+(.+?)\s+(?:برو|بریم|مسیریابی کن|مسیر بده)[؟?!]?$/);
+  if(!match)return null;
+  const destination=match[1].trim();
+  const query=/^(?:وینیپ(?:[گک]|یک)|وینیپیگ)$/.test(destination)?'Winnipeg, Manitoba':destination;
+  return {language:'fa-IR',action:'start_trip',query,text:'مقصد را تأیید کن تا مسیر از موقعیت فعلی شروع شود.'};
+ }
+
  function localReply(question,facts){
   const farsi=/[\u0600-\u06ff]/.test(question);
   const trip=question.match(/^(?:start (?:a )?(?:trip|route) to|navigate to|drive to|take me to)\s+(.+)$/i)
@@ -101,8 +112,8 @@
  async function getReply(question,facts,request){
   const savedReply=window.RahyarSavedAddressesReply?.(question);
   if(savedReply)return savedReply;
-  const corridor=corridorReply(question);
-  if(corridor)return corridor;
+  const route=corridorReply(question)||destinationReply(question);
+  if(route)return route;
   const owner=account;
   try{
    const client=window.RahyarCloud?.client();
@@ -238,6 +249,12 @@
  }
  let recognition=null,timeout=null,permissionRequest=null,permissionGranted=false;
  const idleMessage='No speech detected. Try again or type your question.';
+ const dictation=button('Use keyboard dictation',()=>{
+  input.focus();
+  status.textContent='Tap the microphone on your keyboard, speak, then tap Send.';
+ });
+ dictation.hidden=true;
+ status.after(dictation);
  const permissionHelp='Microphone access is blocked. In Safari, open the page menu → Website Settings → Microphone → Allow. Then tap Mic again.';
  function finish(){
   clearTimeout(timeout);recognition=null;permissionRequest=null;
@@ -270,8 +287,11 @@
   session.onerror=({error})=>{
    if(recognition!==session)return;
    cancel();
+   if(appleSpeech&&error!=='no-speech')dictation.hidden=false;
    if(error==='not-allowed'||error==='service-not-allowed'){
-    status.textContent=permissionGranted?
+    status.textContent=appleSpeech?
+      (session.lang.startsWith('fa')?'تشخیص گفتار در مرورگر شروع نشد. از میکروفن صفحه‌کلید استفاده کن یا دسترسی گفتار را در تنظیمات بررسی کن.':'Browser speech recognition did not start. Try keyboard dictation or check your Safari and device speech settings.'):
+      permissionGranted?
       'Microphone permission was granted, but speech recognition did not start. Tap Mic again or check that Dictation is enabled in your device settings.':permissionHelp;
    }else if(error==='no-speech')status.textContent=idleMessage;
    else if(error==='language-not-supported')status.textContent='Speech recognition does not support this language on this device.';
@@ -286,18 +306,20 @@
    }else status.textContent=idleMessage;
   };
   talk.textContent='Stop';talk.setAttribute('aria-pressed','true');
+  dictation.hidden=true;
   status.textContent='Starting speech recognition…';
   session.onaudiostart=()=>{if(recognition===session)status.textContent='Listening…';};
   timeout=setTimeout(()=>{cancel();status.textContent='Microphone timed out. Try again or type your question.';},20000);
   session.start();
  }
 
- if(!Speech){talk.disabled=true;status.textContent='Voice input is unavailable in this browser. You can type.';}
+ if(!Speech){talk.disabled=true;dictation.hidden=!appleSpeech;status.textContent='Voice input is unavailable in this browser. You can type.';}
  else talk.onclick=async()=>{
   if(recognition){try{recognition.stop();}catch{cancel();}return;}
   if(pending||permissionRequest)return;
   try{
-   if(!permissionGranted&&navigator.mediaDevices?.getUserMedia){
+   // Safari must start its speech service directly in the tap that triggers its own prompt.
+   if(!appleSpeech&&!permissionGranted&&navigator.mediaDevices?.getUserMedia){
     const request={};permissionRequest=request;
     talk.disabled=true;status.textContent='Allow microphone access when your browser asks.';
     let stream;
@@ -318,6 +340,7 @@
    listen();
   }catch{
    cancel();
+   dictation.hidden=!appleSpeech;
    status.textContent='Could not start speech recognition. Tap Mic again or type your question.';
   }
  };

@@ -785,3 +785,10 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .media-youtube-feedback:empty {display:none}
 .navigation-redesign #nav-shell #nav-ask-rahyar {display:inline-flex!important}
 #save-place-dialog select {width:100%}
+#save-place-list{display:grid;gap:6px;max-height:170px;overflow:auto}
+#save-place-list button{text-align:start}
+#save-place-list small{display:block;margin-top:4px}
+#save-place-dialog .save-shortcuts{border:0;margin:8px 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+#save-place-dialog .save-shortcuts button[aria-pressed=true]{border-color:#79d7c0;color:#aeeedc}
+#save-place-dialog svg{width:1.15em;height:1.15em;margin-inline-end:.35em;vertical-align:middle}
+#save-place-dialog #save-use-selected[hidden]{display:none}

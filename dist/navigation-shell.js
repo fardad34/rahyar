@@ -29,7 +29,12 @@
   const tools=node('nav','nav-header-tools');tools.setAttribute('aria-label','App controls');header.append(tools);
   const searchPanel=node('section','nav-search-panel');searchPanel.id='nav-search-panel';searchPanel.setAttribute('aria-label','Plan your trip');searchPanel.append(document.querySelector('.controls'));shell.append(searchPanel);
   const quick=node('div','nav-shortcuts');for(const [key,label]of [['home','Home'],['work','Work']]){
-   const b=button(key,label,()=>{const place=savedPlaces.find(p=>p.shortcut===key)||savedPlaces.find(p=>p.shortcut===undefined&&p.label.toLowerCase()===key);if(place){if(watch!==null&&!confirm('Change the destination and recalculate your active route?'))return;setSearchedDestination(place.place,false);toggleSearch(true);}else{openSavePlace(dest);$('save-place-shortcut').value=key;}});b.append(document.createTextNode(label));quick.append(b);
+   const b=button(key,label,()=>{
+    const item=savedShortcut(key);
+    if(!item){$('search-status').textContent='Set '+label+' in Saved addresses first.';return;}
+    setPlaceSearchMode('destination');
+    setSearchedDestination(item.place,true);
+   });b.append(document.createTextNode(label));quick.append(b);
   }searchPanel.querySelector('.searchrow').after(quick);
   const tollLabel=node('label','nav-avoid-tolls');
   tollLabel.innerHTML='<input type="checkbox" id="avoid-toll-roads"> Avoid toll highways';
@@ -354,12 +359,16 @@
     };
     row.append(result,edit);return row;
    }));
+   if(!savedList.childElementCount)savedList.append(node('p','small',term?'No matching saved addresses.':'No saved addresses yet.'));
   }
   savedSearch.oninput=drawSavedAddresses;
   document.addEventListener('rahyar:saved-addresses',()=>{if(!savedPanel.hidden)drawSavedAddresses();});
   const savedToggle=node('button','secondary','Saved addresses');savedToggle.type='button';
   savedToggle.onclick=()=>{savedPanel.hidden=!savedPanel.hidden;if(!savedPanel.hidden){drawSavedAddresses();savedSearch.focus();}};
   const history=document.querySelector('.destination-history');
+  const manageAddresses=node('button','secondary','Manage saved addresses');manageAddresses.type='button';
+  manageAddresses.onclick=()=>openSavePlace(null);
+  savedPanel.append(manageAddresses);
   history.after(savedToggle,savedPanel);
   savedToggle.classList.add('nav-saved-address-toggle');
   const searchRow=searchPanel.querySelector('.searchrow');

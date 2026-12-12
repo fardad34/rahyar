@@ -957,7 +957,7 @@ function setPlaceSearchMode(mode) {
   if (isStop || isWatch) field.focus();
 }
 
-function showCityResults(matches) {
+function showCityResults(matches,suggestions=false) {
   const mode = placeSearchMode;
   const results = $('results');
   results.replaceChildren();
@@ -966,8 +966,8 @@ function showCityResults(matches) {
     if (mode === 'watch' && (city.isAddress || city.addressLabel)) continue;
     const button = document.createElement('button');
     button.type = 'button';
-    const address = city.postalMismatch ? city.providerAddress : city.addressLabel;
-    button.textContent = (address || [city.name, city.regionLabel || (['CA','US'].includes(city.country) ? city.region : ''), country].filter(Boolean).join(', ')) +
+    const address = city.postalMismatch ? city.providerAddress : suggestions ? city.providerAddress||city.addressLabel : city.addressLabel;
+    button.textContent = ((suggestions&&address&&!address.toLowerCase().includes(city.name.toLowerCase())?city.name+' · '+address:address) || [city.name, city.regionLabel || (['CA','US'].includes(city.country) ? city.region : ''), country].filter(Boolean).join(', ')) +
       (city.mapPin ? ' · Navigate to pin' : city.postalMismatch ? ' · Postal code differs' : city.matchNote ? ' · ' + city.matchNote : '');
     button.onclick = () => {
       setPlaceSearchMode('destination');
@@ -979,7 +979,7 @@ function showCityResults(matches) {
     };
     if (mode !== 'watch') {
       const name=document.createElement('span');name.className='nav-result-address';name.textContent=button.textContent;
-      const confirm=document.createElement('span');confirm.className='nav-confirm-address';confirm.textContent='Confirm';
+      const confirm=document.createElement('span');confirm.className='nav-confirm-address';confirm.textContent=suggestions?(mode==='stop'?'Add':'Go'):'Confirm';
       button.classList.add('nav-address-result');button.replaceChildren(name,confirm);
     }
     if (mode !== 'destination') {
@@ -1290,6 +1290,8 @@ initSiteNotice(() => {
   initMap();
   initNavigationMap();
   initMapPin();
+  $('query').addEventListener('input',schedulePlaceSuggestions);
+  $('query').addEventListener('compositionend',schedulePlaceSuggestions);
   initSavedPlaces();
   initNavigationAlerts();
   initRoadMapMarkers();
