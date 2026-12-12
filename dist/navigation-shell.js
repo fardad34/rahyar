@@ -246,10 +246,15 @@
   },true);
   const clock=node('button','nav-map-clock');
   clock.type='button';clock.id='nav-map-clock';
+  const userAgent=navigator.userAgent;
+  const phone=/iPhone|iPod|Android.*Mobile|Windows Phone/i.test(userAgent);
+  const tablet=/iPad|Android(?!.*Mobile)/i.test(userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(phone)clock.hidden=true;
+  else if(!tablet)clock.classList.add('nav-clock-viewport-dependent');
   let clockStyle=0;
   try{const saved=Number(localStorage.getItem('rahyar.clockStyle'));if(Number.isInteger(saved)&&saved>=0&&saved<5)clockStyle=saved;}catch{}
   function updateClock(){
-   if(clock.classList.contains('nav-controls-idle'))return;
+   if(clock.hidden||clock.classList.contains('nav-controls-idle'))return;
    const zone=window.RahyarMapTimeZone?.(lastPos);
    const now=new Date(),options={hour:'numeric',minute:'2-digit'};
    if(clockStyle===2)options.second='2-digit';

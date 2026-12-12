@@ -1,7 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
 import model from './report-model.cjs';
-import assistant from './assistant-data.cjs';
-window.RahyarAnswerFromTrip=assistant.answer;
 const {stationKey,stationStatus,activeReports,pruneQueue,relevantReport}=model;
 const $=id=>document.getElementById(id);
 const state={client:null,user:null,reports:[],queue:[],channel:null,flushing:false,started:false,layer:null,rejections:new Map()};

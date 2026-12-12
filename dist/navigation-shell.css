@@ -389,7 +389,7 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .night-map .nav-map-clock[data-style="3"]{color:#ffb975}.night-map .nav-map-clock[data-style="4"]{color:#edc4ff}
 @media(max-width:780px){
  .nav-map-clock{top:max(55px,calc(env(safe-area-inset-top) + 38px));min-height:30px}
- #nav-shell:has(.nav-map-clock:not(.nav-controls-idle)) .nav-turn{top:max(88px,calc(env(safe-area-inset-top) + 70px))}
+ #nav-shell:has(.nav-map-clock:not([hidden],.nav-controls-idle)) .nav-turn{top:max(88px,calc(env(safe-area-inset-top) + 70px))}
 }
 #rahyar-profile:not([hidden]){display:grid;gap:10px;margin:12px 0}
 #rahyar-profile label{display:grid;gap:4px}
@@ -741,4 +741,8 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .nav-youtube-mini iframe{display:block;border:0;width:100%;height:200px}
 @media(max-height:510px){
  #nav-shell .nav-youtube-mini{bottom:max(10px,env(safe-area-inset-bottom));right:max(64px,env(safe-area-inset-right))}
+}
+
+@media(max-width:599px), (pointer:fine), (orientation:landscape) and (max-height:480px) and (pointer:coarse){
+ #nav-shell .nav-clock-viewport-dependent{display:none!important}
 }
