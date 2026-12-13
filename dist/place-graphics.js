@@ -153,8 +153,8 @@
  }
  function bindStopFigure(node,stop){
   node.tabIndex=0;node.setAttribute('role','button');node.classList.add('editable-map-figure');
-  let timer,origin;
-  function cancel(){clearTimeout(timer);origin=null;}
+  let timer,origin,editHeld=false;
+  function cancel(){clearTimeout(timer);origin=null;editHeld=false;}
   function open(){
    const dialog=document.createElement('dialog');dialog.className='nav-feature-dialog';
    const close=document.createElement('button');close.type='button';close.textContent='Close';close.onclick=()=>dialog.close();
@@ -162,28 +162,38 @@
    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
    document.body.append(dialog);dialog.showModal();
   }
-  node.onclick=event=>{event.stopPropagation();if(!node.closest('dialog')&&!document.querySelector('dialog[open]'))open();};
+  node.onclick=event=>{event.stopPropagation();if(!stop.editing&&!node.closest('dialog')&&!document.querySelector('dialog[open]'))open();};
   node.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}};
-  node.onpointerdown=event=>{event.stopPropagation();origin=[event.clientX,event.clientY];timer=setTimeout(()=>{cancel();if(node.isConnected)open();},3000);};
+  node.onpointerdown=event=>{
+   if(!event.isPrimary||event.button!==0)return;
+   event.stopPropagation();cancel();origin=[event.clientX,event.clientY];
+   timer=setTimeout(()=>{if(stop.editing)editHeld=true;else{cancel();if(node.isConnected)open();}},3000);
+  };
   node.onpointermove=event=>{if(origin&&Math.hypot(event.clientX-origin[0],event.clientY-origin[1])>10)cancel();};
-  node.onpointerup=node.onpointercancel=node.onpointerleave=cancel;
+  node.onpointerup=()=>{
+   const ready=editHeld;cancel();
+   if(ready)setTimeout(()=>{if(node.isConnected&&!document.querySelector('dialog[open]'))open();},0);
+  };
+  node.onpointercancel=node.onpointerleave=cancel;
   node.oncontextmenu=event=>event.preventDefault();
  }
  function update(){
   const live=map&&watch!==null&&!isDemo&&!guidanceOffRoute&&gpsTime&&Date.now()-gpsTime<=15000;
   updateBrands(live);
   const visible=new Set(),prefs=figurePreferences().values;
+  const editingStops=window.RahyarSharedPlaces?.editableTruckStops?.()??null;
   function show(coord,kind,label,stop){
    if(!coord)return;
    const person=!['city','exit','brake','speed'].includes(kind);
    const key=[kind,label,...coord.map(value=>value.toFixed(4))].join(':');
    if(person&&!stop&&prefs[key]?.hidden)return;
    const display=person&&!stop&&prefs[key]?.coord||coord;
-   const id=[session,routeRevision,kind,stop?.id,...display,navigationReady&&!watchlistPlace].join(':');
+   const id=[stop?.editing?'edit':[session,routeRevision],kind,stop?.id,...display,navigationReady&&!watchlistPlace].join(':');
    visible.add(id);
    const actions=stop||(person?{actions:close=>personalFigureActions(label,key,close)}:null);
    if(!figures.has(id))figures.set(id,place(display,kind,label,actions));
   }
+  if(map&&editingStops)for(const stop of editingStops)show(stop.coord,'small-stop','Edit reported truck stop',stop);
   if(live){
    const brake=typeof nextBrakeCheck==='function'&&activeRouteVehicle==='truck'?nextBrakeCheck(2000):null;
    if(brake)show(roadsidePoint(brake.at),'brake','BRAKE CHECK');
@@ -208,7 +218,7 @@
     if(kind==='diesel'||kind==='fuel')show(roadsidePoint(facility.at,-1),'fuel',facility.name);
     if(['inspection','scale','truck','rest'].includes(kind))show(facility.coord,kind,facility.name);
    }
-   for(const stop of window.RahyarSharedPlaces?.reportedTruckStops?.()||[]){
+   for(const stop of editingStops?[]:window.RahyarSharedPlaces?.reportedTruckStops?.()||[]){
     const {coord,direction}=stop;
     if(hav(lastPos,coord)>3250)continue;
     const point=project(coord);

@@ -71,5 +71,5 @@
   draw();
  }
  function list(){const d=document.createElement('dialog');d.className='nav-feature-dialog';d.append(text('h2','Saved addresses & map labels'));const close=text('button','Close');close.onclick=()=>d.close();d.append(close);for(const p of [...savedPlaces.map(x=>({...x.place,name:x.label})),...marks]){const b=text('button',p.name||p.addressLabel);b.className='map-mark-action';b.onclick=()=>{d.close();navigate(p);};d.append(b);}if(!d.children.length)d.append(text('p','No saved places.'));document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal();}
- window.RahyarMapPlaces={start,list,draw,pick(callback){mode={onPick:callback};},avoids:vehicle=>avoidRows.filter(p=>Date.now()<p.expires&&(p.reason!=='truck'||vehicle==='truck'))};const timer=setInterval(()=>{bind();if(bound)clearInterval(timer);},500);
+ window.RahyarMapPlaces={start,list,draw,pick(callback){const pick={onPick:callback};mode=pick;return ()=>{if(mode===pick)mode=null;};},avoids:vehicle=>avoidRows.filter(p=>Date.now()<p.expires&&(p.reason!=='truck'||vehicle==='truck'))};const timer=setInterval(()=>{bind();if(bound)clearInterval(timer);},500);
 })();

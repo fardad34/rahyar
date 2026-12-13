@@ -112,6 +112,7 @@
   const audioOpen=()=>{enabled.checked=spokenAlerts;sound.value=navigationAlertSound;alertVolume.value=navigationAlertVolume;audioDialog.showModal();};$('standalone-map-settings').hidden=true;
   menuItem('route','Trip reports & sharing',()=>window.RahyarJournal?.show());
   menuItem('pin','Saved addresses & labels',()=>openSavePlace(null));
+  $('road-media').hidden=true;
   const extraDialog=featureDialog('nav-extra-dialog','Road alerts & carrier reviews',$('tools-menu'));
   const turn=node('section','nav-turn');
   const routeSummary=node('section','nav-inline-road-summary');routeSummary.id='nav-route-summary';routeSummary.hidden=true;routeSummary.setAttribute('aria-label','Main roads to destination');
@@ -176,6 +177,12 @@
   const rail=node('nav','nav-map-controls');rail.setAttribute('aria-label','Map controls');const layersDialog=featureDialog('nav-layers-dialog','Map appearance');
   for(const id of ['map-theme-setting','map-satellite','map-traffic','map-dimension'])layersDialog.append($(id));const dataStatus=node('p','nav-road-data-status','Road data: waiting for mapped signals, junctions, cameras and kilometre markers. Coverage is incomplete.');dataStatus.id='nav-road-data-status';layersDialog.append(dataStatus);const audioMap=button('voice','Voice & alert sound',audioOpen);audioMap.append(document.createTextNode('Voice & alert sound'));layersDialog.append(audioMap);layersDialog.append(node('p','nav-truck-data-note','Verified truck-permitted road highlighting is unavailable: the current map data cannot confirm all vehicle restrictions. The green route uses truck costing, not a legal-access certification.'));
   for(const id of ['traffic-legend','route-type','map-status','map-render-status'])layersDialog.append($(id));
+  const reportedStopsLabel=node('label','nav-display-field');
+  const reportedStops=node('input');
+  reportedStops.type='checkbox';reportedStops.id='edit-reported-truck-stops';
+  reportedStopsLabel.append(reportedStops,document.createTextNode(' Show my reported truck stops for editing'));
+  reportedStops.onchange=()=>window.RahyarSharedPlaces?.setStopEditing(reportedStops.checked);
+  layersDialog.append(reportedStopsLabel);
   const elevationControl=node('button','secondary','Elevation ahead');elevationControl.type='button';
   elevationControl.onclick=()=>{layersDialog.close();window.SeeLaneElevation?.open();};layersDialog.append(elevationControl);
   menuItem('settings','Settings & languages',()=>openAppDialog($('app-settings')));
