@@ -350,17 +350,17 @@
     form.append(html('h2','New playlist'));
     const name=html('input');
     name.placeholder='Playlist name';name.setAttribute('aria-label','Playlist name');name.required=true;
-    const tracks=html('input');
-    tracks.type='file';tracks.hidden=true;
+    const tracks=html('input');tracks.type='file';
     setupTrackPicker(tracks);
-    const folder=html('input');folder.type='file';folder.hidden=true;folder.multiple=true;
-    const chooseTracks=control(appleMobile?'Choose songs from Files':'Choose songs',()=>tracks.click());
-    const chooseFolder=control('Choose folder',()=>folder.click());
-    chooseFolder.hidden=appleMobile||!('webkitdirectory' in folder);
-    if(!chooseFolder.hidden)folder.setAttribute('webkitdirectory','');
+    const folder=html('input');folder.type='file';folder.multiple=true;
+    const tracksLabel=html('label','Choose tracks '),folderLabel=html('label','Choose folder ');
+    tracksLabel.append(tracks);
+    folderLabel.append(folder);
+    folderLabel.hidden=!('webkitdirectory' in folder);
+    if(!folderLabel.hidden)folder.setAttribute('webkitdirectory','');
     const selected=new Map();
     const feedback=html('p');feedback.setAttribute('role','status');
-    const save=html('button','Save','primary');save.type='submit';save.disabled=true;
+    const save=html('button','Save','primary');save.type='submit';
     function addSelection(input){
       const files=Array.from(input.files||[]);
       const audioFiles=files.filter(isAudioFile);
@@ -368,7 +368,6 @@
         const key=JSON.stringify([file.webkitRelativePath||file.name,file.size,file.lastModified]);
         selected.set(key,file);
       }
-      save.disabled=!selected.size;
       if(files.length){
         feedback.textContent=audioFiles.length
           ?selected.size+' '+(selected.size===1?'song selected.':'songs selected.')
@@ -378,7 +377,7 @@
     }
     tracks.onchange=()=>addSelection(tracks);
     folder.onchange=()=>addSelection(folder);
-    form.append(name,tracks,folder,chooseTracks,chooseFolder,feedback,save,control('Cancel',()=>dialog.close()));
+    form.append(name,tracksLabel,folderLabel,save,control('Cancel',()=>dialog.close()),feedback);
     dialog.append(form);
     form.onsubmit=event=>{
       event.preventDefault();
@@ -676,7 +675,7 @@
   byId('media-files').onchange=importAudio;
   const folderPicker=byId('media-folder');
   if(folderPicker){
-    if(!appleMobile&&'webkitdirectory' in folderPicker)folderPicker.onchange=importAudio;
+    if('webkitdirectory' in folderPicker)folderPicker.onchange=importAudio;
     else folderPicker.closest?.('label')?.setAttribute('hidden','');
   }
   byId('media-stream-form').onsubmit = event => {
