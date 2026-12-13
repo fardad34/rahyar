@@ -2,7 +2,7 @@
 const ROOT = new URL(self.registration.scope),
   ORIGIN = ROOT.origin;
 const PREFIX = 'rahyar-sw-v1-',
-  REV = '20261212-video-play';
+  REV = '20261213-playlist-files';
 const CACHES = {
   shell: PREFIX + 'shell-' + REV,
   data: PREFIX + 'data-' + REV,

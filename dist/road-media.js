@@ -334,19 +334,57 @@
       localStorage.setItem('rahyar.customRadio.v1',JSON.stringify(next));customRadio.splice(0,customRadio.length,...next);
     });
   }
+  const audioExtensions='.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.aiff,.aif,.wma,.m4b';
+  const isAudioFile=file=>file.type.startsWith('audio/')||
+    audioExtensions.split(',').some(extension=>file.name.toLowerCase().endsWith(extension));
+  const appleMobile=/iPad|iPhone|iPod/.test(window.navigator?.userAgent||'')||
+    (window.navigator?.platform==='MacIntel'&&window.navigator.maxTouchPoints>1);
+  function setupTrackPicker(input){
+    input.multiple=true;
+    // Files on iOS can expose an audio file as a generic document.
+    if(appleMobile)input.removeAttribute('accept');
+    else input.accept='audio/*,'+audioExtensions;
+  }
   function createPlaylist(){
     const dialog=html('dialog',null,'nav-feature-dialog'),form=html('form');
-    form.append(html('h2','New playlist'));const name=html('input');name.placeholder='Playlist name';name.required=true;
-    const tracks=html('input');tracks.type='file';tracks.accept='audio/*';tracks.multiple=true;
-    const folder=tracks.cloneNode();folder.setAttribute('webkitdirectory','');
-    const tracksLabel=html('label','Choose tracks '),folderLabel=html('label','Choose folder ');tracksLabel.append(tracks);folderLabel.append(folder);folderLabel.hidden=!('webkitdirectory' in folder);
-    const feedback=html('p'),save=html('button','Save','primary');save.type='submit';
-    form.append(name,tracksLabel,folderLabel,save,control('Cancel',()=>dialog.close()),feedback);dialog.append(form);
+    form.append(html('h2','New playlist'));
+    const name=html('input');
+    name.placeholder='Playlist name';name.setAttribute('aria-label','Playlist name');name.required=true;
+    const tracks=html('input');
+    tracks.type='file';tracks.hidden=true;
+    setupTrackPicker(tracks);
+    const folder=html('input');folder.type='file';folder.hidden=true;folder.multiple=true;
+    const chooseTracks=control(appleMobile?'Choose songs from Files':'Choose songs',()=>tracks.click());
+    const chooseFolder=control('Choose folder',()=>folder.click());
+    chooseFolder.hidden=appleMobile||!('webkitdirectory' in folder);
+    if(!chooseFolder.hidden)folder.setAttribute('webkitdirectory','');
+    const selected=new Map();
+    const feedback=html('p');feedback.setAttribute('role','status');
+    const save=html('button','Save','primary');save.type='submit';save.disabled=true;
+    function addSelection(input){
+      const files=Array.from(input.files||[]);
+      const audioFiles=files.filter(isAudioFile);
+      for(const file of audioFiles){
+        const key=JSON.stringify([file.webkitRelativePath||file.name,file.size,file.lastModified]);
+        selected.set(key,file);
+      }
+      save.disabled=!selected.size;
+      if(files.length){
+        feedback.textContent=audioFiles.length
+          ?selected.size+' '+(selected.size===1?'song selected.':'songs selected.')
+          :'No audio files selected. Choose songs such as MP3, M4A, WAV or FLAC.';
+      }
+      input.value='';
+    }
+    tracks.onchange=()=>addSelection(tracks);
+    folder.onchange=()=>addSelection(folder);
+    form.append(name,tracks,folder,chooseTracks,chooseFolder,feedback,save,control('Cancel',()=>dialog.close()));
+    dialog.append(form);
     form.onsubmit=event=>{
       event.preventDefault();
-      const files=[...tracks.files,...folder.files].filter(file=>file.type.startsWith('audio/')||/\.(mp3|m4a|aac|wav|flac|ogg|opus|aiff|m4b)$/i.test(file.name));
-      if(!name.value.trim()||!files.length){feedback.textContent='Enter a name and choose audio files.';return;}
-      selectedId=crypto.randomUUID();playlists.push({id:selectedId,name:name.value.trim(),entries:files.map(file=>({id:crypto.randomUUID(),name:file.name,file}))});
+      if(!name.value.trim()||!selected.size){feedback.textContent='Enter a name and choose audio files.';return;}
+      selectedId=crypto.randomUUID();
+      playlists.push({id:selectedId,name:name.value.trim(),entries:[...selected.values()].map(file=>({id:crypto.randomUUID(),name:file.name,file}))});
       dialog.close();updateLibrary();
     };
     document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
@@ -621,7 +659,7 @@
   };
   function importAudio(event){
     const input=event.currentTarget;
-    const files=Array.from(input.files).filter(file=>file.type.startsWith('audio/')||/\.(mp3|m4a|aac|wav|flac|ogg|opus|aiff|aif|wma|m4b)$/i.test(file.name));
+    const files=Array.from(input.files).filter(isAudioFile);
     if(files.length){
       const isFolder=input.id==='media-folder';
       if(isFolder){
@@ -634,10 +672,11 @@
     }else byId('media-save-status').textContent='No audio files were found in the selection.';
     input.value='';
   }
+  setupTrackPicker(byId('media-files'));
   byId('media-files').onchange=importAudio;
   const folderPicker=byId('media-folder');
   if(folderPicker){
-    if('webkitdirectory' in folderPicker)folderPicker.onchange=importAudio;
+    if(!appleMobile&&'webkitdirectory' in folderPicker)folderPicker.onchange=importAudio;
     else folderPicker.closest?.('label')?.setAttribute('hidden','');
   }
   byId('media-stream-form').onsubmit = event => {
