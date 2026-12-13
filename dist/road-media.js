@@ -344,7 +344,9 @@
       if(origin&&Math.hypot(event.clientX-origin[0],event.clientY-origin[1])>10)cancel();
     });
     for(const event of ['pointerup','pointercancel','pointerleave','lostpointercapture'])card.addEventListener(event,cancel);
-    card.addEventListener('click',event=>{
+    actions.addEventListener('pointerdown',()=>{held=false;});
+    actions.addEventListener('keydown',()=>{held=false;});
+    wrapper.addEventListener('click',event=>{
       if(held){event.preventDefault();event.stopImmediatePropagation();held=false;}
     },true);
     card.addEventListener('contextmenu',event=>{event.preventDefault();if(event.pointerType!=='touch'&&!origin)reveal();});
