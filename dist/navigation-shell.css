@@ -877,3 +877,14 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
  width:100%;margin-bottom:14px;color:inherit;background:#16222f;
  border:1px solid var(--address-line);border-radius:11px;min-height:44px;
 }
+
+.media-managed-tile {position:relative;flex:0 0 min(30vw,148px);min-width:0}
+.media-managed-tile > .media-visual-tile {width:100%;min-width:0;max-width:none;-webkit-touch-callout:none;user-select:none}
+#nav-media-dialog .media-station-tiles .media-managed-tile {flex-basis:clamp(132px,14vw,176px)}
+@media(max-width:600px){
+ #nav-media-dialog .media-station-tiles .media-managed-tile {flex-basis:clamp(134px,43vw,178px)}
+}
+.media-tile-actions {position:absolute;inset:3px 3px auto;display:flex;justify-content:flex-end;gap:3px;z-index:1}
+.media-tile-actions[hidden] {display:none!important}
+.media-tile-actions button {min-height:44px;min-width:44px;padding:4px 6px;font-size:12px;background:#142536;color:white}
+#settings-display-app > button.secondary {margin:4px}

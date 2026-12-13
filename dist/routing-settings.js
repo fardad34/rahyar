@@ -122,6 +122,10 @@ function validateRoutingEndpoint(value) {
       }
     };
     section.append(summary, providerLabel, providerStatus, label, save, reset, note, status);
+    for(const id of ['routing-traffic-controls','traffic-map-status','routing-location-controls']){
+      const control=document.getElementById(id);
+      if(control)section.append(control);
+    }
     host.append(section);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

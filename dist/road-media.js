@@ -249,6 +249,7 @@
   const safeUrl=value=>{try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null;}catch{return null;}};
   const readList=key=>{try{const list=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(list)?list:[];}catch{return [];}};
   const customRadio=readList('rahyar.customRadio.v1'),podcasts=readList('rahyar.podcasts.v1');
+  const hiddenStations=new Set(readList('rahyar.hiddenStations.v1'));
   const youtubeLinks=readList('rahyar.youtubeLinks.v1').slice(0,3);
   const mediaHeading=(name,body)=>{const section=html('section',null,'media-dashboard-section');section.append(html('h3',name),body);return section;};
   let player,artwork,trackTitle,time,clock,previous,play,next,artworkUrl,artworkFile;
@@ -319,6 +320,72 @@
     if(src){const img=html('img');img.src=src;img.alt='';img.onerror=()=>img.remove();hero.append(img);}
     b.append(hero,html('span',name));return b;
   }
+  function managedTile(card,name,remove,edit){
+    const wrapper=html('div',null,'media-managed-tile');
+    const actions=html('div',null,'media-tile-actions');actions.hidden=true;
+    const deletion=control('×',remove);deletion.setAttribute('aria-label','Remove '+name);
+    if(edit)actions.append(control('Edit playlist',edit));
+    actions.append(deletion);
+    wrapper.append(card,actions);
+    let timer,origin,held=false;
+    const cancel=()=>{clearTimeout(timer);origin=null;};
+    const reveal=()=>{
+      const rail=wrapper.parentElement;
+      rail?.querySelectorAll('.media-tile-actions').forEach(other=>{other.hidden=other!==actions;});
+      actions.hidden=false;
+      held=true;
+    };
+    card.addEventListener('pointerdown',event=>{
+      if(event.button!==0||!event.isPrimary)return;
+      cancel();held=false;origin=[event.clientX,event.clientY];
+      timer=setTimeout(reveal,3000);
+    });
+    card.addEventListener('pointermove',event=>{
+      if(origin&&Math.hypot(event.clientX-origin[0],event.clientY-origin[1])>10)cancel();
+    });
+    for(const event of ['pointerup','pointercancel','pointerleave','lostpointercapture'])card.addEventListener(event,cancel);
+    card.addEventListener('click',event=>{
+      if(held){event.preventDefault();event.stopImmediatePropagation();held=false;}
+    },true);
+    card.addEventListener('contextmenu',event=>{event.preventDefault();if(event.pointerType!=='touch'&&!origin)reveal();});
+    card.addEventListener('keydown',event=>{
+      if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){event.preventDefault();reveal();actions.firstElementChild.focus();}
+    });
+    return wrapper;
+  }
+
+  function deletePlaylist(list){
+    if(!playlists.includes(list))return;
+    if(selectedMedia?.list===list)clearMedia();
+    playlists=playlists.filter(item=>item!==list);
+    if(!playlists.length)playlists.push({id:'music',name:'Music',entries:[]});
+    if(selectedId===list.id)selectedId=playlists[0].id;
+    updateLibrary();
+  }
+  function deleteStation(entry){
+    try{
+      if(stations.includes(entry)){
+        const next=[...hiddenStations,entry.id];
+        localStorage.setItem('rahyar.hiddenStations.v1',JSON.stringify(next));
+        hiddenStations.add(entry.id);
+      }else{
+        const next=customRadio.filter(item=>item!==entry);
+        localStorage.setItem('rahyar.customRadio.v1',JSON.stringify(next));
+        customRadio.splice(0,customRadio.length,...next);
+      }
+    }catch{status('Could not save the radio change.');return;}
+    if(selectedMedia?.entry===entry)clearMedia();
+    renderLibrary();
+  }
+  function deletePodcast(item){
+    const next=podcasts.filter(entry=>entry!==item);
+    try{localStorage.setItem('rahyar.podcasts.v1',JSON.stringify(next));}
+    catch{status('Could not save the podcast change.');return;}
+    podcasts.splice(0,podcasts.length,...next);
+    if(selectedMedia?.entry.id?.startsWith(item.url+'#'))clearMedia();
+    renderLibrary();
+  }
+
   function formDialog(title,fields,onSubmit){
     const dialog=html('dialog',null,'nav-feature-dialog');const form=html('form');form.append(html('h2',title));
     const inputs=fields.map(([label,type,required])=>{const input=html('input');input.type=type;input.required=required;input.placeholder=label;input.setAttribute('aria-label',label);form.append(input);return input;});
@@ -345,11 +412,11 @@
     if(appleMobile)input.removeAttribute('accept');
     else input.accept='audio/*,'+audioExtensions;
   }
-  function createPlaylist(){
+  function createPlaylist(list){
     const dialog=html('dialog',null,'nav-feature-dialog'),form=html('form');
-    form.append(html('h2','New playlist'));
+    form.append(html('h2',list?'Edit playlist':'New playlist'));
     const name=html('input');
-    name.placeholder='Playlist name';name.setAttribute('aria-label','Playlist name');name.required=true;
+    name.placeholder='Playlist name';name.setAttribute('aria-label','Playlist name');name.required=true;name.value=list?.name||'';
     const tracks=html('input');tracks.type='file';
     setupTrackPicker(tracks);
     const folder=html('input');folder.type='file';folder.multiple=true;
@@ -358,16 +425,27 @@
     folderLabel.append(folder);
     folderLabel.hidden=!('webkitdirectory' in folder);
     if(!folderLabel.hidden)folder.setAttribute('webkitdirectory','');
-    const selected=new Map();
+    const fileKey=file=>JSON.stringify([file.webkitRelativePath||file.name,file.size,file.lastModified]);
+    const selected=new Map((list?.entries||[]).map(entry=>[entry.file?fileKey(entry.file):entry.id,entry]));
+    const entries=html('ul',null,'media-entries');
     const feedback=html('p');feedback.setAttribute('role','status');
     const save=html('button','Save','primary');save.type='submit';
+    function renderTracks(){
+      entries.replaceChildren(...[...selected].map(([key,entry])=>{
+        const row=html('li');row.append(html('span',entry.name));
+        const remove=control('×',()=>{selected.delete(key);renderTracks();});
+        remove.setAttribute('aria-label','Remove '+entry.name);row.append(remove);return row;
+      }));
+      feedback.textContent=selected.size+' '+(selected.size===1?'song selected.':'songs selected.');
+    }
     function addSelection(input){
       const files=Array.from(input.files||[]);
       const audioFiles=files.filter(isAudioFile);
       for(const file of audioFiles){
-        const key=JSON.stringify([file.webkitRelativePath||file.name,file.size,file.lastModified]);
-        selected.set(key,file);
+        const key=fileKey(file);
+        if(!selected.has(key))selected.set(key,{id:crypto.randomUUID(),name:file.name,file});
       }
+      if(list&&audioFiles.length)renderTracks();
       if(files.length){
         feedback.textContent=audioFiles.length
           ?selected.size+' '+(selected.size===1?'song selected.':'songs selected.')
@@ -377,13 +455,22 @@
     }
     tracks.onchange=()=>addSelection(tracks);
     folder.onchange=()=>addSelection(folder);
-    form.append(name,tracksLabel,folderLabel,save,control('Cancel',()=>dialog.close()),feedback);
+    form.append(name,tracksLabel,folderLabel);
+    if(list){form.append(entries);renderTracks();}
+    form.append(save,control('Cancel',()=>dialog.close()),feedback);
     dialog.append(form);
     form.onsubmit=event=>{
       event.preventDefault();
-      if(!name.value.trim()||!selected.size){feedback.textContent='Enter a name and choose audio files.';return;}
-      selectedId=crypto.randomUUID();
-      playlists.push({id:selectedId,name:name.value.trim(),entries:[...selected.values()].map(file=>({id:crypto.randomUUID(),name:file.name,file}))});
+      if(!name.value.trim()||(!list&&!selected.size)){feedback.textContent='Enter a name and choose audio files.';return;}
+      const tracks=[...selected.values()];
+      if(list){
+        if(selectedMedia?.list===list&&!tracks.includes(selectedMedia.entry))clearMedia();
+        list.name=name.value.trim();list.entries=tracks;list.userManaged=true;
+        selectedId=list.id;
+      }else{
+        selectedId=crypto.randomUUID();
+        playlists.push({id:selectedId,name:name.value.trim(),entries:tracks});
+      }
       dialog.close();updateLibrary();
     };
     document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
@@ -584,7 +671,7 @@
   }
   function podcastSection(){
     const rail=html('div',null,'media-tiles');
-    for(const item of podcasts)rail.append(tile(item.name,'Podcast',()=>openPodcast(item),item.logo));
+    for(const item of podcasts)rail.append(managedTile(tile(item.name,'Podcast',()=>openPodcast(item),item.logo),item.name,()=>deletePodcast(item)));
     rail.append(tile('Add podcast','＋',()=>formDialog('Add podcast',[['Podcast RSS URL','url',true]],async ([url])=>{
       url=safeUrl(url);if(!url)throw Error('Enter an HTTPS RSS URL.');
       const feed=await loadPodcast(url);
@@ -599,14 +686,22 @@
     initDashboardPlayer();
     const stationsRail=html('div',null,'media-tiles media-station-tiles');
     for(const [i,entry] of [...stations,...customRadio].entries()){
+      if(hiddenStations.has(entry.id))continue;
       const card=tile(entry.name,stationTitles[i]||entry.name,()=>selectMedia(radio,entry),entry.logo);
       card.style.setProperty('--station-color',stationColors[i]||'#203858');
-      stationsRail.append(card);
+      stationsRail.append(managedTile(card,entry.name,()=>deleteStation(entry)));
     }
     stationsRail.append(tile('Add station','＋',addStation));
     const tracksRail=html('div',null,'media-tiles');
-    for(const list of playlists.filter(p=>p.entries.length))tracksRail.append(tile(list.name,'♫',()=>selectedMedia?.list===list?togglePlayback():selectMedia(list,list.entries[0])));
-    tracksRail.append(tile('New playlist','＋',createPlaylist));
+    for(const list of playlists.filter(p=>p.id!=='music'||p.entries.length||p.userManaged)){
+      const card=tile(list.name,'♫',()=>{
+        if(selectedMedia?.list===list)togglePlayback();
+        else if(list.entries.length)selectMedia(list,list.entries[0]);
+        else createPlaylist(list);
+      });
+      tracksRail.append(managedTile(card,list.name,()=>deletePlaylist(list),()=>createPlaylist(list)));
+    }
+    tracksRail.append(tile('New playlist','＋',()=>createPlaylist()));
     const tracks=html('div');tracks.append(player,tracksRail);
     dashboard.replaceChildren(mediaHeading('Radio',stationsRail),mediaHeading('Music on this device',tracks),youtubeSection(),podcastSection());
   }

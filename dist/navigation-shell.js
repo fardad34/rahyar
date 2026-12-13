@@ -88,7 +88,7 @@
   const askDialog=featureDialog('nav-ask-dialog','Ask Rahyar',$('ask-form').closest('details'));
   askDialog.addEventListener('close',()=>window.RahyarStopMicrophone?.());
   const offlineDialog=featureDialog('nav-offline-dialog','Offline preparation',$('prepare-offline').closest('details'));
-  const mediaDialog=featureDialog('nav-media-dialog','Radio & media',$('dashboard-media').querySelector('.media-playback'));const mediaOpen=()=>mediaDialog.showModal();const mediaSettings=featureDialog('nav-media-settings','Media settings',$('road-media'));
+  const mediaDialog=featureDialog('nav-media-dialog','Radio & media',$('dashboard-media').querySelector('.media-playback'));const mediaOpen=()=>mediaDialog.showModal();
   const askOpen=()=>{askDialog.showModal();askDialog.querySelector('details').open=true;};
   const askButton=button('spark','Ask Rahyar',askOpen);askButton.id='nav-ask-rahyar';askButton.classList.add('nav-ask-button');askButton.append(node('span','nav-ask-label','Ask Rahyar'));const radioButton=button('radio','Radio & media',mediaOpen);radioButton.id='nav-radio';radioButton.innerHTML='<img src="navigation-icons/radio-3d.svg?v=orange" alt="">';const playback=$('dashboard-media-toggle');playback.classList.add('nav-icon','nav-playback');const trackControls=[$('media-previous-track'),$('media-next-track'),$('media-repeat-track')];for(const control of trackControls)control?.classList.add('nav-icon','nav-track-control');tools.append(radioButton,...[trackControls[0],playback,trackControls[1],trackControls[2]].filter(Boolean),askButton,Object.assign(button('menu','More controls',()=>menuDialog.showModal()),{id:'nav-more-controls'}));
   const accountMenu=menuItem('user','Account · Signed out',cloudOpen);
@@ -109,7 +109,7 @@
   const soundLabel=document.createElement('label');soundLabel.textContent='Warning sound ';const sound=document.createElement('select');sound.id='alert-sound';for(const [value,label]of [['chime','Clear chime'],['bell','Bell'],['pulse','Pulse']])sound.append(new Option(label,value));sound.value=navigationAlertSound;sound.onchange=()=>setNavigationAlertSound(sound.value);soundLabel.append(sound);
   const alertLabel=document.createElement('label');alertLabel.textContent='Warning volume ';const alertVolume=document.createElement('input');alertVolume.id='alert-volume';alertVolume.type='range';alertVolume.min='0';alertVolume.max='1';alertVolume.step='.05';alertVolume.value=navigationAlertVolume;alertVolume.oninput=()=>setNavigationAlertVolume(alertVolume.value);alertLabel.append(alertVolume);
   const testAlert=button('voice','Test warning sound',()=>unlockNavigationAudio().then(ready=>{if(ready){speedAlertBeep(2,true);$('voice-status').textContent=navigationAlertVolume>0?'Warning sound requested. Confirm audibility and check device/Bluetooth volume.':'Warning volume is muted.';}else $('voice-status').textContent='Audio is blocked or unavailable. Tap Test warning sound again and check Safari audio output.';}));testAlert.id='test-alert';testAlert.append(document.createTextNode('Test warning sound'));audioDialog.append(soundLabel,alertLabel,testAlert);const audioHelp=document.createElement('p');audioHelp.textContent='Use Test Voice to request speech in your browser. If sound is blocked, tap it again. App volume cannot exceed the device volume; check iPad volume and Bluetooth output.';audioDialog.append(audioHelp);
-  const audioOpen=()=>{enabled.checked=spokenAlerts;sound.value=navigationAlertSound;alertVolume.value=navigationAlertVolume;audioDialog.showModal();};const audioSettings=button('voice','Voice & alert sound',audioOpen);audioSettings.append(document.createTextNode('Voice & alert sound'));$('app-settings').append(audioSettings);
+  const audioOpen=()=>{enabled.checked=spokenAlerts;sound.value=navigationAlertSound;alertVolume.value=navigationAlertVolume;audioDialog.showModal();};$('standalone-map-settings').hidden=true;
   menuItem('route','Trip reports & sharing',()=>window.RahyarJournal?.show());
   menuItem('pin','Saved addresses & labels',()=>openSavePlace(null));
   const extraDialog=featureDialog('nav-extra-dialog','Road alerts & carrier reviews',$('tools-menu'));
@@ -180,12 +180,12 @@
   elevationControl.onclick=()=>{layersDialog.close();window.SeeLaneElevation?.open();};layersDialog.append(elevationControl);
   menuItem('settings','Settings & languages',()=>openAppDialog($('app-settings')));
   for(const [label,action] of [
+   ['Voice & alert sound',audioOpen],
    ['Offline route & storage',()=>{offlineDialog.showModal();offlineDialog.querySelector('details').open=true;}],
-   ['Media settings',()=>{mediaSettings.showModal();$('road-media').open=true;}],
    ['Beta invitations',()=>window.open('/beta.html','_blank','noopener')]
   ]){
    const setting=node('button','secondary',label);setting.type='button';setting.onclick=()=>{closeAppDialog($('app-settings'));action();};
-   $('app-settings').append(setting);
+   $('settings-display-app').append(setting);
   }
   menuItem('report','Official alerts & carrier reviews',()=>{extraDialog.showModal();$('tools-menu').open=true;});
   menuItem('route','Update app',()=>window.rahyarUpgradeApp?.());
