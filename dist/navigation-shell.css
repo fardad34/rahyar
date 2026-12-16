@@ -993,9 +993,28 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 #nav-shell .nav-search-panel .nav-shortcuts {flex-wrap:wrap}
 #nav-shell #query {font-size:16px!important}
 #nav-shell .nav-right-controls.nav-controls-idle {visibility:hidden;pointer-events:none}
-/* The iPad rail stays vertical when a trackpad changes the primary pointer or Split View narrows the window. */
+/* Center the tablet rail on the same axis as the speed signs. */
+#nav-shell.nav-tablet {
+ --nav-speed-right:26px;
+ --nav-speed-width:74px;
+}
+#nav-shell.nav-tablet .nav-speeds {
+ right:var(--nav-speed-right);
+ width:var(--nav-speed-width);
+}
+@media(max-width:700px) {
+ #nav-shell.nav-tablet {
+  --nav-speed-right:max(8px,env(safe-area-inset-right));
+  --nav-speed-width:62px;
+ }
+}
+@media(max-width:600px) {
+ #nav-shell.nav-tablet {--nav-speed-width:59px}
+}
 #nav-shell.nav-tablet .nav-right-controls {
- right:max(108px,calc(env(safe-area-inset-right) + 98px));
+ right:calc(var(--nav-speed-right) + var(--nav-speed-width) / 2);
+ transform:translateX(50%);
+ padding-right:0;
  bottom:max(24px,env(safe-area-inset-bottom));
  display:flex!important;
  flex-direction:column;
@@ -1016,9 +1035,8 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .nav-overview-bridge-warning {position:absolute;z-index:8;left:12px;top:30%;max-width:min(320px,65%);padding:8px;background:var(--nav-surface);border-radius:8px;pointer-events:none}
 .route-overview-leaflet-label > button {width:max-content;transform:translate(-50%,-100%)}
 @media(max-height:580px) {
- #nav-shell.nav-tablet .nav-speeds {right:max(26px,env(safe-area-inset-right))}
+ #nav-shell.nav-tablet {--nav-speed-right:max(26px,env(safe-area-inset-right))}
  #nav-shell.nav-tablet .nav-right-controls {
-  right:max(138px,calc(env(safe-area-inset-right) + 128px));
   bottom:max(12px,env(safe-area-inset-bottom));
   gap:2px;
  }
