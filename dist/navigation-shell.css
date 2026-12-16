@@ -926,3 +926,55 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 @media (prefers-reduced-motion:reduce) {
  .rahyar-figure-anchor > *, .seelane-figure-marker > * {transition:none}
 }
+
+
+#nav-shell .nav-right-controls {
+ top:auto!important;
+ bottom:calc(116px + env(safe-area-inset-bottom,0px));
+ right:max(10px,env(safe-area-inset-right));
+ max-height:none;
+ max-width:none;
+ overflow:visible;
+ z-index:7;
+}
+#nav-shell .nav-right-controls > .nav-icon:not([hidden]) {
+ display:inline-flex!important;
+ width:42px;min-width:42px;height:42px;min-height:42px;
+}
+#nav-shell #nav-map-orientation svg {width:35px;height:35px;max-width:none}
+@media(max-height:550px) {
+ #nav-shell .nav-right-controls {
+  display:grid!important;
+  grid-template-columns:repeat(2,42px);
+  bottom:max(12px,env(safe-area-inset-bottom));
+  gap:4px;
+ }
+}
+#nav-shell .nav-quick-truck-stops {
+ position:absolute;
+ z-index:7;
+ right:max(70px,calc(env(safe-area-inset-right) + 62px));
+ bottom:calc(var(--quick-stop-bottom,120px) + 48px);
+ display:flex;
+ gap:5px;
+ direction:ltr;
+}
+#nav-shell .nav-quick-truck-stops.nav-controls-idle {visibility:hidden;pointer-events:none}
+#nav-shell .nav-quick-truck-stops .nav-icon {width:48px;height:48px;padding:5px;background:#152331f5}
+#nav-shell .nav-quick-truck-stops .nav-icon svg {width:29px;height:29px}
+#nav-shell .nav-quick-truck-stops .truck-pair {display:flex}
+#nav-shell .nav-quick-truck-stops .truck-pair svg {width:18px}
+@media(max-height:550px) {
+ #nav-shell .nav-quick-truck-stops {right:max(110px,calc(env(safe-area-inset-right) + 100px))}
+}
+.route-map-label {font-size:16px;font-weight:750;line-height:1.25}
+
+.saved-address-share-bar {display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+#save-place-list .saved-address-share-row {display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center}
+.saved-address-share-row input,.saved-address-import-row input {justify-self:center;width:22px;height:22px;min-height:0;accent-color:#9be5cd}
+.saved-address-import-row {display:grid;grid-template-columns:36px 1fr;align-items:center;min-height:46px}
+
+@media (max-width:600px) and (min-height:551px) and (max-height:650px) {
+ #nav-shell .nav-right-controls {display:grid!important;grid-template-columns:repeat(2,42px);gap:4px}
+ #nav-shell .nav-quick-truck-stops {right:106px}
+}

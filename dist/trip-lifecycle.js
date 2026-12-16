@@ -50,10 +50,33 @@
   window.close();
   location.replace('about:blank');
  };
+ function pendingUpgrade(destination){
+  try{
+   const saved=JSON.parse(sessionStorage.getItem(upgradeKey)||'null');
+   const nonce=new URL(location.href).searchParams.get('app-update');
+   const sameUpdate=saved?.owner?String(saved.at)===nonce:Math.abs(Number(nonce)-saved?.at)<500;
+   if(!saved?.active||!nonce||!sameUpdate||Date.now()-saved.at>180000||Date.now()<saved.at||
+      saved.destination!==destination?.join(',')||Number(localStorage.getItem(endedKey)||0)>saved.at)return null;
+   if(window.rahyarMapFirst&&(!window.RahyarCloud?.user||saved.owner&&saved.owner!==window.RahyarCloud.user.id))return null;
+   return saved;
+  }catch{return null;}
+ }
+ window.rahyarPendingTripUpgrade=pendingUpgrade;
  window.rahyarRestoreUpgradeSession=()=>{
-  let resume=false;
-  try{const saved=JSON.parse(sessionStorage.getItem(upgradeKey)||'null');resume=intent&&(!saved||(Date.now()-saved.at<120000&&saved.destination===dest?.coord?.join(',')));sessionStorage.removeItem(upgradeKey);}catch{}
-  if(resume){attachLiveWatch();if(typeof refreshRoadContext==='function')refreshRoadContext(session,routeRevision);if(typeof discoverCities==='function')discoverCities(session,routeRevision);if(typeof scanFacilities==='function')scanFacilities(session,routeRevision);message('Updated. Your active route is retained; reconnecting GPS.');}
+  const saved=pendingUpgrade(dest?.coord);
+  if(!saved&&window.rahyarMapFirst)return;
+  if(!saved&&!intent)return;
+  try{sessionStorage.removeItem(upgradeKey);}catch{}
+  if(saved){const url=new URL(location.href);url.searchParams.delete('app-update');history.replaceState(history.state,'',url.href);}
+  intent=true;
+  if(saved?.driving)enterCockpit();
+  attachLiveWatch();
+  $('trip-actions').hidden=false;
+  $('mode').textContent='Live trip';
+  if(typeof refreshRoadContext==='function')refreshRoadContext(session,routeRevision);
+  if(typeof discoverCities==='function')discoverCities(session,routeRevision);
+  if(typeof scanFacilities==='function')scanFacilities(session,routeRevision);
+  message('Trip restored. Reconnecting GPS…');
  };
  if(coords.length>1)window.rahyarRestoreUpgradeSession();
  if(typeof startFreeDrive==='function'&&!intent&&ended()){
@@ -68,11 +91,16 @@
    // Verify that reload will return the app, not a login page or a network error.
    const response=await fetch('/index.html?update-check='+Date.now(),{cache:'no-store',credentials:'same-origin'});
    const html=await response.text();if(!response.ok||!html.includes('navigation-shell.js'))throw Error('Update is unavailable or the hosting login has expired. Your current trip is still open.');
-   await window.rahyarCheckpointTrip?.();
+   if(intent&&watch!==null&&!coords.length)throw Error('The route is still loading. Update after the route is ready.');
+   await window.rahyarCheckpointTrip?.(intent&&watch!==null);
    const registrations=await navigator.serviceWorker?.getRegistrations?.()||[];
    await Promise.all(registrations.map(r=>r.update().catch(()=>{})));
-   try{sessionStorage.setItem(upgradeKey,JSON.stringify({at:Date.now(),destination:dest?.coord?.join(','),active:intent}));}catch{}
-   const url=new URL(location.href);url.searchParams.set('app-update',String(Date.now()));location.replace(url.href);
+   const nonce=Date.now();
+   sessionStorage.setItem(upgradeKey,JSON.stringify({
+    at:nonce,destination:dest?.coord?.join(','),active:intent&&watch!==null,
+    owner:window.RahyarCloud?.user?.id,driving:document.body?.classList.contains('driving')||false
+   }));
+   const url=new URL(location.href);url.searchParams.set('app-update',String(nonce));location.replace(url.href);
   }catch(error){message(error.message,true);refreshing=false;}
  };
 })();

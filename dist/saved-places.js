@@ -48,8 +48,9 @@ function refreshSavedPlaces() {
     button.querySelector('strong').textContent = item.label;
     button.querySelector('small').textContent = savedAddressLabel(item.place);
     button.onclick = () => showSavedAddress('detail', item);
-    return button;
+    return RahyarAddressSharing.row(item,button);
   }));
+  RahyarAddressSharing.refreshActions();
   $('saved-address-empty').hidden = Boolean(items.length);
 }
 
@@ -93,9 +94,11 @@ function openSavePlace(place, item = null) {
 }
 
 function initSavedPlaces() {
+  RahyarAddressSharing.setup();
   let addressOwner=window.RahyarCloud?.user?.id;
   RahyarAddressSync.init(items=>{
     const account=window.RahyarCloud?.user?.id;
+    RahyarAddressSharing.account(account);
     if(account!==addressOwner){
       addressOwner=account;
       if($('save-place-dialog').open)showSavedAddress('list');

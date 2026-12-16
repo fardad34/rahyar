@@ -351,7 +351,8 @@
   if(stopEditing)void setStopEditing(true);
   draw();window.RahyarPlaceGraphics?.update();
  }
- window.RahyarSharedPlaces={reload,onRoute,setStopEditing,draw,
+ window.RahyarSharedPlaces={reload,onRoute,setStopEditing,draw,truckIcon,
+  quickReportStop(mode){if(window.RahyarCloud?.isAdmin&&['forward','return','both'].includes(mode))void reportPassingStop(mode);},
   figureActions(id){
    const row=rows.find(place=>place.id===id);
    if(!row)return null;

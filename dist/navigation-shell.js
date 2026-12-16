@@ -228,7 +228,7 @@
   roadPill.title='Mark a road bump at the current position';
   roadPill.onclick=()=>window.RahyarTripExtras?.saveBump();
   roadPill.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();roadPill.click();}};const roadSlot=node('div','nav-road-slot');roadSlot.id='nav-road-slot';roadSlot.append(roadPill);shell.append(roadSlot);
-  function layoutRoadSlot(){const sheet=$('nav-trip-sheet'),km=$('nav-km-marker');const box=sheet?.getBoundingClientRect();if(box)document.documentElement.style.setProperty('--station-sheet-edge',box.right+'px');const docked=box&&box.left<innerWidth*.25&&box.right<innerWidth*.75;const left=docked?box.right+12:12;const marker=km&&!km.hidden?km.getBoundingClientRect():null;const right=marker?Math.max(12,innerWidth-marker.left+12):96;roadSlot.hidden=(!docked&&sheet?.dataset.state!=='collapsed')||innerWidth-right-left<60;roadSlot.style.left=left+'px';roadSlot.style.right=right+'px';roadSlot.style.bottom=docked?'calc(16px + env(safe-area-inset-bottom,0px))':'calc(120px + env(safe-area-inset-bottom,0px))';}
+  function layoutRoadSlot(){const sheet=$('nav-trip-sheet'),km=$('nav-km-marker');const box=sheet?.getBoundingClientRect();if(box)document.documentElement.style.setProperty('--station-sheet-edge',box.right+'px');const docked=box&&box.left<innerWidth*.25&&box.right<innerWidth*.75;const left=docked?box.right+12:12;const marker=km&&!km.hidden?km.getBoundingClientRect():null;const right=marker?Math.max(12,innerWidth-marker.left+12):96;roadSlot.hidden=(!docked&&sheet?.dataset.state!=='collapsed')||innerWidth-right-left<60;roadSlot.style.left=left+'px';roadSlot.style.right=right+'px';roadSlot.style.bottom=docked?'calc(16px + env(safe-area-inset-bottom,0px))':'calc(120px + env(safe-area-inset-bottom,0px))';shell.style.setProperty('--quick-stop-bottom',roadSlot.style.bottom);}
   window.rahyarLayoutRoadSlot=layoutRoadSlot;window.addEventListener('resize',layoutRoadSlot);
   const speeds=node('aside','nav-speeds');speeds.setAttribute('aria-label','Speed information');const current=node('div','nav-current-speed','<span class="nav-speed-caption">LIMIT</span>');current.append($('hud-road-limit'));const upcoming=node('div','nav-upcoming-speed');upcoming.append($('hud-upcoming'));const actual=node('div','nav-actual-speed','<span class="nav-speed-caption">SPEED</span>');actual.append($('hud-car-speed'),$('hud-car-unit'));speeds.append(actual,current,upcoming);shell.append(speeds);
   const rail=node('nav','nav-map-controls');rail.setAttribute('aria-label','Map controls');const layersDialog=featureDialog('nav-layers-dialog','Map appearance');
@@ -273,6 +273,16 @@
   const fitRoute=button('fit','Fit Route',()=>{$('fit').click();});fitRoute.id='nav-fit-route';
   const orientation=button('compass','Toggle heading up or north up',()=>$('focus-orientation').click());
   orientation.id='nav-map-orientation';
+  orientation.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#102432" stroke="#c6d4de" stroke-width="1.5"/><g><path d="m16 3 5.5 13h-11z" fill="#ff505b"/><path d="m16 29 5.5-13h-11z" fill="#4bb8ff"/></g></svg>';
+  const compassNeedle=orientation.querySelector('g');
+  function syncCompass(){
+   const rotation=navigationReady&&!watchlistPlace?-(navigationMap?.getBearing()||0):(map?.getBearing?.()||0);
+   compassNeedle.setAttribute('transform','rotate('+rotation+' 16 16)');
+   orientation.setAttribute('aria-label','Toggle heading up or north up. North bearing on screen '+Math.round((rotation+360)%360)+' degrees.');
+  }
+  for(const event of ['rotate','move','style.load'])navigationMap?.on(event,syncCompass);
+  for(const event of ['rotate','move'])map?.on(event,syncCompass);
+  syncCompass();
   rail.append(button('layers','Map layers',()=>layersDialog.showModal()),button('locate','Recenter on vehicle',()=>{recoverGpsOnRecenter();recenterOnVehicle();}),nightToggle,orientation,fitRoute);
   const rightRail=node('nav','nav-right-controls');rightRail.setAttribute('aria-label','Navigation controls');rightRail.append(searchToggle,voiceControl);shell.append(rightRail);
   rightRail.append(...rail.children);rail.hidden=true;
@@ -343,7 +353,27 @@
    updateClock();
   };
   shell.append(clock);updateClock();setInterval(updateClock,1000);
-  const idleControls=[rightRail,header,roadSlot,clock];
+  const quickStops=node('div','nav-quick-truck-stops');
+  quickStops.id='nav-quick-truck-stops';
+  quickStops.setAttribute('role','group');
+  quickStops.setAttribute('aria-label','Record a small truck stop');
+  shell.append(quickStops);
+  for(const [mode,label] of [['both','Both sides'],['return','Opposite direction'],['forward','Your direction']]){
+   const control=button('truck',label,()=>window.RahyarSharedPlaces?.quickReportStop(mode));
+   control.dataset.direction=mode;
+   control.innerHTML=window.RahyarSharedPlaces?.truckIcon(mode==='both'?90:mode==='return'?180:0)||icon('truck');
+   quickStops.append(control);
+  }
+  function refreshQuickStops(){
+   quickStops.hidden=!window.RahyarCloud?.isAdmin;
+   if(!quickStops.hidden&&window.RahyarSharedPlaces?.truckIcon){
+    for(const control of quickStops.children)control.innerHTML=window.RahyarSharedPlaces.truckIcon(control.dataset.direction==='both'?90:control.dataset.direction==='return'?180:0);
+   }
+  }
+  window.addEventListener('rahyar:account-state',refreshQuickStops);
+  window.addEventListener('rahyar:account-role',refreshQuickStops);
+  refreshQuickStops();
+  const idleControls=[header,roadSlot,clock,quickStops];
   let railTimer;
   function revealControls(){
    const guest=window.rahyarMapFirst&&!window.RahyarCloud?.user;

@@ -22,3 +22,30 @@ test('a stalled watch reattaches without discarding the route or accepting callb
  assert.equal(calls.stops,0);
  assert.strictEqual(c.coords,route);
 });
+
+test('map-first resumes only an explicitly updated trip under the same account',()=>{
+ const {c,calls,storage}=setup();
+ const at=Date.now();
+ c.window.rahyarMapFirst=true;
+ c.window.RahyarCloud={user:{id:'driver'}};
+ storage.set('rahyar.upgradeResume',JSON.stringify({at,active:true,destination:'1,0',owner:'driver'}));
+ assert.equal(c.window.rahyarPendingTripUpgrade([1,0]),null);
+ c.location.href+='?app-update='+at;
+ c.window.RahyarCloud.user.id='other';
+ assert.equal(c.window.rahyarPendingTripUpgrade([1,0]),null);
+ c.window.RahyarCloud.user.id='driver';
+ c.history={replaceState(){}};
+ c.window.rahyarRestoreUpgradeSession();
+ assert.equal(c.watch,12);
+ assert.equal(calls.cleared.at(-1),5);
+ assert.equal(storage.has('rahyar.upgradeResume'),false);
+});
+
+test('route labels show minutes below an hour and hours above it',()=>{
+ const source=fs.readFileSync('dist/route-options-map.js','utf8');
+ const c={};vm.createContext(c);
+ vm.runInContext(source.slice(0,source.indexOf('(() => {')===-1?source.indexOf('(()=>{'):source.indexOf('(() => {')),c);
+ assert.equal(c.routeMapDuration(3599),'59 min');
+ assert.equal(c.routeMapDuration(3600),'1 h');
+ assert.equal(c.routeMapDuration(4500),'1 h 15 min');
+});
