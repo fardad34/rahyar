@@ -888,3 +888,32 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .media-tile-actions[hidden] {display:none!important}
 .media-tile-actions button {min-height:44px;min-width:44px;padding:4px 6px;font-size:12px;background:#142536;color:white}
 #settings-display-app > button.secondary {margin:4px}
+
+
+#nav-shell.nav-visual-viewport {
+ inset:auto;
+ top:var(--nav-viewport-top);
+ left:var(--nav-viewport-left);
+ width:var(--nav-viewport-width);
+ height:var(--nav-viewport-height);
+ max-width:none;
+}
+#nav-shell #nav-add-home {
+ flex:0 0 auto;
+ min-height:44px;
+ padding:5px 9px;
+ border:1px solid #ffffff40;
+ border-radius:12px;
+ background:#142333ed;
+ color:#f3f8ff;
+ font-family:inherit;
+ font-size:13px;
+ font-weight:600;
+ line-height:1.15;
+}
+#nav-install-dialog p {max-width:32ch;line-height:1.5}
+#nav-cloud-dialog :is(input:not([type=checkbox]),select,textarea) {font-size:16px}
+@media (max-width:600px) {
+ #nav-shell #nav-add-home {max-width:94px;white-space:normal}
+ #nav-shell .nav-trip-sheet {box-sizing:border-box;padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
+}

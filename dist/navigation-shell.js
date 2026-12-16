@@ -7,10 +7,18 @@
  const button=(name,label,action)=>{const b=node('button','nav-icon',icon(name));b.type='button';b.title=label;b.setAttribute('aria-label',label);b.onclick=event=>{event.stopPropagation();action(event);};return b;};
  window.RahyarIcon=icon;
  let ready=false;
+ let installPrompt;
+ const standalone=matchMedia('(display-mode: standalone), (display-mode: fullscreen)');
+ window.addEventListener('beforeinstallprompt',event=>{
+  event.preventDefault();
+  installPrompt=event;
+ });
  function setup(){
   if(ready||!document.querySelector('.vehicle-cards')||!$('prepare-offline'))return;ready=true;observer.disconnect();
   document.body.classList.add('navigation-redesign');for(const dialog of document.querySelectorAll('dialog'))document.body.append(dialog);
   const shell=node('div','nav-shell');shell.id='nav-shell';document.body.append(shell);
+  const touchViewport=matchMedia('(pointer: coarse)');
+  let viewportFrame=0;
   function syncViewport(){
    const view=window.visualViewport;
    const layoutHeight=document.documentElement.clientHeight;
@@ -19,13 +27,25 @@
    const keyboard=editing&&(!view||view.scale<=1.05)&&layoutHeight-height>100;
    shell.classList.toggle('nav-search-keyboard',keyboard);
    if(keyboard)shell.style.setProperty('--nav-keyboard-bottom',Math.max(0,layoutHeight-height-(view?.offsetTop||0))+'px');
+   const fit=touchViewport.matches&&view&&Math.abs(view.scale-1)<.02&&!keyboard;
+   shell.classList.toggle('nav-visual-viewport',!!fit);
+   if(fit){
+    shell.style.setProperty('--nav-viewport-width',Math.floor(view.width)+'px');
+    shell.style.setProperty('--nav-viewport-height',Math.floor(view.height)+'px');
+    shell.style.setProperty('--nav-viewport-left',Math.max(0,view.offsetLeft)+'px');
+    shell.style.setProperty('--nav-viewport-top',Math.max(0,view.offsetTop)+'px');
+   }
   }
-  window.visualViewport?.addEventListener('resize',syncViewport);
-  window.visualViewport?.addEventListener('scroll',syncViewport);
-  window.addEventListener('resize',syncViewport);
-  window.addEventListener('orientationchange',()=>requestAnimationFrame(()=>{navigationMap?.resize();map?.invalidateSize({pan:false});}));
-  document.addEventListener('focusin',syncViewport);
-  document.addEventListener('focusout',()=>requestAnimationFrame(syncViewport));
+  function queueViewportSync(){
+   cancelAnimationFrame(viewportFrame);
+   viewportFrame=requestAnimationFrame(syncViewport);
+  }
+  window.visualViewport?.addEventListener('resize',queueViewportSync);
+  window.visualViewport?.addEventListener('scroll',queueViewportSync);
+  for(const event of ['resize','orientationchange','pageshow','rahyar:account-state'])window.addEventListener(event,queueViewportSync);
+  document.addEventListener('focusin',queueViewportSync);
+  document.addEventListener('focusout',queueViewportSync);
+  queueViewportSync();
 
   const mapStage=node('div','nav-map-stage');mapStage.id='nav-map-stage';const mapPanel=document.querySelector('.map-panel');mapStage.append(mapPanel);shell.append(mapStage);
   const header=node('header','nav-header','<a class="nav-brand" href="#" aria-label="RAHYAR map"><svg viewBox="0 0 44 38" aria-hidden="true"><path d="M5 32 15 6l16-3-9 27z" fill="#58bafa"/><path d="m25 5 13 3 2 23-13-4 7-13z" fill="#2184ce"/></svg><span><strong>RAHYAR</strong></span></a>');shell.append(header);
@@ -56,6 +76,25 @@
 
   const vehicle=button('truck','Vehicle selection',()=>vehicleDialog.showModal());vehicle.id='nav-vehicle';header.append(vehicle);
   function featureDialog(id,title,content){const d=node('dialog','nav-feature-dialog','<div class="nav-dialog-heading"><h2>'+title+'</h2></div>');d.id=id;const close=button('close','Close '+title,()=>d.close());d.firstElementChild.append(close);if(content)d.append(content);document.body.append(d);return d;}
+  const installGuide=node('p','', 'On iPhone or iPad, open Rahyar in Safari. Tap Share, then Add to Home Screen, then Add.');
+  const installDialog=featureDialog('nav-install-dialog','Add to Home Screen',installGuide);
+  const installButton=node('button','nav-add-home','Add to Home Screen');
+  installButton.id='nav-add-home';installButton.type='button';
+  header.querySelector('.nav-brand').after(installButton);
+  const installed=()=>standalone.matches||navigator.standalone===true;
+  const refreshInstall=()=>{installButton.hidden=installed();};
+  standalone.addEventListener?.('change',refreshInstall);
+  window.addEventListener('appinstalled',()=>{installPrompt=undefined;installButton.hidden=true;});
+  refreshInstall();
+  installButton.onclick=async()=>{
+   if(installPrompt){
+    const prompt=installPrompt;installPrompt=undefined;
+    try{await prompt.prompt();return;}catch{}
+   }
+   const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+   if(!apple)installGuide.textContent='Open your browser menu and choose Install app or Add to Home Screen.';
+   installDialog.showModal();
+  };
   const cards=document.querySelector('.vehicle-cards');
   const vehicleDialog=featureDialog('nav-vehicle-dialog','Choose your vehicle',cards);
   const vehicleStatus=node('p','nav-vehicle-status');
@@ -101,11 +140,11 @@
     const locked=!signedIn;
     document.body.classList.toggle('rahyar-guest-map',locked);
     for(const item of menu.children)if(item!==accountMenu)item.inert=locked;
-    for(const control of header.querySelectorAll('button,a'))if(control.id!=='nav-more-controls')control.inert=locked;
+    for(const control of header.querySelectorAll('button,a'))if(!['nav-more-controls','nav-add-home'].includes(control.id))control.inert=locked;
     for(const region of shell.children)if(region!==header&&region!==menuDialog&&region!==cloudDialog)region.inert=locked;
     if(locked){
      for(const dialog of document.querySelectorAll('dialog[open]')){
-      if(!['nav-menu-dialog','nav-cloud-dialog','site-notice'].includes(dialog.id))dialog.close();
+      if(!['nav-menu-dialog','nav-cloud-dialog','site-notice','nav-install-dialog'].includes(dialog.id))dialog.close();
      }
      stopFreeDrive();
     }
@@ -116,7 +155,7 @@
   window.addEventListener('rahyar:account-state',refreshAccountMenu);
   queueMicrotask(refreshAccountMenu);
   if(window.rahyarMapFirst){
-   const allowed='#nav-more-controls,#nav-menu-dialog,#nav-cloud-dialog,#site-notice';
+   const allowed='#nav-more-controls,#nav-menu-dialog,#nav-cloud-dialog,#site-notice,#nav-add-home,#nav-install-dialog';
    for(const type of ['click','pointerdown','keydown','submit','contextmenu']){
     document.addEventListener(type,event=>{
      if(window.RahyarCloud?.user||event.target.closest?.(allowed)||type==='keydown'&&['Tab','Escape'].includes(event.key))return;
@@ -310,10 +349,15 @@
   const idleControls=[rightRail,header,roadSlot,clock];
   let railTimer;
   function revealControls(){
-   for(const element of idleControls){element.classList.remove('nav-controls-idle');element.removeAttribute('inert');}
+   const guest=window.rahyarMapFirst&&!window.RahyarCloud?.user;
+   for(const element of idleControls){
+    element.classList.remove('nav-controls-idle');
+    element.inert=guest&&element!==header;
+   }
    updateClock();clearTimeout(railTimer);
    railTimer=setTimeout(()=>{
     for(const element of idleControls){
+     if(element===header&&watch===null&&!coords.length)continue;
      if(element.contains(document.activeElement))document.activeElement.blur();
      element.classList.add('nav-controls-idle');element.setAttribute('inert','');
     }
@@ -359,10 +403,19 @@
   const content=node('div','nav-sheet-body');content.id='nav-sheet-body';trip.append(content);content.append($('focus-trip-summary'));
   const full=node('div','nav-full-details');full.append(document.querySelector('.focus-watch'));full.append(document.querySelector('.region-panel'));full.append($('route-choices'));full.append($('route-stops'));const legacySummary=$('trip-summary-title').closest('section')||$('trip-summary-title').closest('.panel');if(legacySummary)full.append(legacySummary);if(!full.querySelector('#total'))full.append($('total').closest('section')||$('total').closest('.panel'));
   const roadData=document.querySelector('.focus-extra');if(roadData)full.append(roadData);full.append($('trip-actions'));content.append(full);shell.append(trip);
-  const sheet={state:'collapsed',setState(state){this.state=state;trip.dataset.state=state;const h=innerHeight;const height=state==='collapsed'?112:state==='half'?Math.min(h*.5,h-(h<550?200:300)):Math.max(160,h-(h<550?220:300));trip.style.height=height+'px';shell.dataset.sheet=state;collapse.hidden=state==='collapsed';handle.setAttribute('aria-expanded',String(state!=='collapsed'));handle.setAttribute('aria-label',state==='full'?'Collapse trip details':'Expand trip details');document.documentElement.style.setProperty('--nav-sheet-height',height+'px');navigationMap?.resize();map?.invalidateSize({pan:false});if(lastPos&&document.body.classList.contains('driving'))followCockpitPosition(lastPos);layoutRoadSlot();}};window.RahyarSheet=sheet;sheet.setState('collapsed');layoutRoadSlot();if(window.ResizeObserver)new ResizeObserver(layoutRoadSlot).observe(trip);
+  const sheet={state:'collapsed',setState(state){this.state=state;trip.dataset.state=state;const h=shell.clientHeight||innerHeight;const height=state==='collapsed'?112:state==='half'?Math.min(h*.5,h-(h<550?200:300)):Math.max(160,h-(h<550?220:300));trip.style.height=height+'px';shell.dataset.sheet=state;collapse.hidden=state==='collapsed';handle.setAttribute('aria-expanded',String(state!=='collapsed'));handle.setAttribute('aria-label',state==='full'?'Collapse trip details':'Expand trip details');document.documentElement.style.setProperty('--nav-sheet-height',height+'px');navigationMap?.resize();map?.invalidateSize({pan:false});if(lastPos&&document.body.classList.contains('driving'))followCockpitPosition(lastPos);layoutRoadSlot();}};window.RahyarSheet=sheet;sheet.setState('collapsed');layoutRoadSlot();if(window.ResizeObserver){
+   const sheetObserver=new ResizeObserver(layoutRoadSlot);sheetObserver.observe(trip);
+   let viewportSize='';
+   const viewportObserver=new ResizeObserver(()=>{
+    const size=shell.clientWidth+'×'+shell.clientHeight;
+    if(size===viewportSize)return;
+    viewportSize=size;sheet.setState(sheet.state);
+   });
+   viewportObserver.observe(shell);
+  }
   window.rahyarShowDestinationPreview=()=>{toggleSearch(false);sheet.setState('collapsed');};
   const states=['collapsed','half','full'];handle.onclick=()=>sheet.setState(states[(states.indexOf(sheet.state)+1)%3]);handle.onkeydown=e=>{if(['ArrowUp','ArrowDown','Home','End'].includes(e.key)){e.preventDefault();sheet.setState(e.key==='Home'?'collapsed':e.key==='End'?'full':states[Math.max(0,Math.min(2,states.indexOf(sheet.state)+(e.key==='ArrowUp'?1:-1)))]);}};
-  let drag=null;handle.onpointerdown=e=>{drag={y:e.clientY,height:trip.getBoundingClientRect().height,moved:false};handle.setPointerCapture(e.pointerId);trip.classList.add('dragging');};handle.onpointermove=e=>{if(!drag)return;const dy=drag.y-e.clientY;if(Math.abs(dy)>5)drag.moved=true;trip.style.height=Math.max(112,Math.min(innerHeight-(innerHeight<550?220:300),drag.height+dy))+'px';};handle.onpointerup=e=>{if(!drag)return;const distance=drag.y-e.clientY,moved=drag.moved;drag=null;trip.classList.remove('dragging');if(moved){handle.onclick=null;sheet.setState(states[Math.max(0,Math.min(2,states.indexOf(sheet.state)+(distance>30?1:distance< -30?-1:0)))]);setTimeout(()=>handle.onclick=()=>sheet.setState(states[(states.indexOf(sheet.state)+1)%3]),0);}else sheet.setState(sheet.state);};summary.addEventListener('pointerdown',e=>{if(!e.target.closest('button'))handle.onpointerdown(e);});handle.onpointercancel=()=>{drag=null;trip.classList.remove('dragging');sheet.setState(sheet.state);};window.addEventListener('resize',()=>sheet.setState(sheet.state));
+  let drag=null;handle.onpointerdown=e=>{drag={y:e.clientY,height:trip.getBoundingClientRect().height,moved:false};handle.setPointerCapture(e.pointerId);trip.classList.add('dragging');};handle.onpointermove=e=>{if(!drag)return;const dy=drag.y-e.clientY;if(Math.abs(dy)>5)drag.moved=true;const h=shell.clientHeight||innerHeight;trip.style.height=Math.max(112,Math.min(h-(h<550?220:300),drag.height+dy))+'px';};handle.onpointerup=e=>{if(!drag)return;const distance=drag.y-e.clientY,moved=drag.moved;drag=null;trip.classList.remove('dragging');if(moved){handle.onclick=null;sheet.setState(states[Math.max(0,Math.min(2,states.indexOf(sheet.state)+(distance>30?1:distance< -30?-1:0)))]);setTimeout(()=>handle.onclick=()=>sheet.setState(states[(states.indexOf(sheet.state)+1)%3]),0);}else sheet.setState(sheet.state);};summary.addEventListener('pointerdown',e=>{if(!e.target.closest('button'))handle.onpointerdown(e);});handle.onpointercancel=()=>{drag=null;trip.classList.remove('dragging');sheet.setState(sheet.state);};window.addEventListener('resize',()=>sheet.setState(sheet.state));
   for(const b of document.querySelectorAll('.vehicle-card')){const label=b.dataset.vehicle==='truck'?'Semi-truck':'Car';b.setAttribute('aria-label',label);b.title=label;b.innerHTML='<img class="vehicle-graphic" src="navigation-icons/'+(b.dataset.vehicle==='truck'?'truck':'car')+'-side-3d.svg" alt="">';}
   const endControl=button('close','End Trip',()=>{if(coords.length||watch!==null){endTrip();sheet.setState('collapsed');}});endControl.textContent='End Trip';endControl.id='nav-end-trip';endControl.classList.add('nav-end-trip');quick.append(tollLabel,endControl);
   const savedToggle=node('button','secondary','Saved addresses');savedToggle.type='button';
