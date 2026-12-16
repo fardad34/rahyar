@@ -71,6 +71,9 @@ $('beta-form').onsubmit=async event=>{
   let {data}=await client.auth.getSession();
   if(password){
    const result=await client.auth.signInWithPassword({email,password});
+   if(result.error?.code==='invalid_credentials'){
+    message('Email or password is incorrect. Use the same Rahyar email as on your other device, or tap Send sign-in link.');return;
+   }
    if(result.error)throw result.error;
    data=result.data;
    $('beta-password').value='';
