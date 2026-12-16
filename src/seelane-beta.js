@@ -4,6 +4,9 @@ const $=id=>document.getElementById(id);
 const message=text=>{$('status').textContent=text;};
 let client;
 const access='/.netlify/functions/seelane-access';
+const callback=new URLSearchParams(location.hash.slice(1));
+const emailCallback=callback.has('access_token');
+const recoveryCallback=callback.get('type')==='recovery';
 async function initialize(){
  const config=await fetch('/.netlify/functions/config',{cache:'no-store'}).then(response=>response.json());
  if(!config.url||!config.publishableKey)throw Error('Sign-in service unavailable.');
@@ -11,9 +14,24 @@ async function initialize(){
  const {data}=await client.auth.getSession();
  if(data.session){
   $('beta-email').value=data.session.user.email||'';
-  try{localStorage.removeItem('seelane.betaEmailRedirect');}catch{}
-  message('Signed in. Open the map with your existing account.');
+  if(recoveryCallback){
+   $('beta-form').hidden=true;
+   $('beta-recovery').hidden=false;
+   message('Choose a new password for your Rahyar account.');
+   return;
+  }
+  let pending;
+  try{
+   pending=JSON.parse(localStorage.getItem('seelane.betaEmailRedirect')||'null');
+   localStorage.removeItem('seelane.betaEmailRedirect');
+  }catch{}
+  if(emailCallback||(pending?.expires>Date.now()&&pending.email.toLowerCase()===data.session.user.email?.toLowerCase())){
+   try{await openMap(data.session);return;}catch(error){message(error.message);}
+  }
+  if(!$('status').textContent)message('Signed in. Open the map with your existing account.');
   await Promise.all([manage('list',{},true),manageDiagnostics()]);
+ }else if(recoveryCallback||callback.has('error')){
+  message('This email link expired or has already been used. Request a new link.');
  }
 }
 async function manage(action,params={},quiet=false){
@@ -64,12 +82,12 @@ $('beta-form').onsubmit=async event=>{
    try{localStorage.setItem('seelane.betaEmailRedirect',JSON.stringify({email,expires:Date.now()+1800000}));}catch{}
    const {error}=await client.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin,shouldCreateUser:false}});
    if(error)throw error;
-   message('Open the sign-in link in the same browser and enter the invitation code there.');return;
+   message('Open the sign-in link from your email in this browser.');return;
   }
   const email=$('beta-email').value.trim();
   const password=$('beta-password').value;
   let {data}=await client.auth.getSession();
-  if(password){
+  if(password&&data.session?.user.email?.toLowerCase()!==email.toLowerCase()){
    const result=await client.auth.signInWithPassword({email,password});
    if(result.error?.code==='invalid_credentials'){
     message('Email or password is incorrect. Use the same Rahyar email as on your other device, or tap Send sign-in link.');return;
@@ -89,11 +107,30 @@ $('beta-form').onsubmit=async event=>{
     if(enrollment.data===true){$('beta-code').value='';location.replace('/');return;}
    }
   }
-  const response=await fetch(access,{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({code:$('beta-code').value})});
-  const output=await response.json();
-  if(!output.allowed)throw Error(output.error||'Activation unsuccessful.');
-  $('beta-code').value='';
-  location.replace('/');
+  await openMap(data.session,code);
  }catch(error){message(error.message);}
+};
+async function openMap(session,code=''){
+ const response=await fetch(access,{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({code})});
+ const output=await response.json();
+ if(!output.allowed)throw Error(output.error||'Activation unsuccessful.');
+ $('beta-code').value='';
+ location.replace('/');
+}
+$('beta-recovery').onsubmit=async event=>{
+ event.preventDefault();
+ const submit=event.submitter;
+ if(submit)submit.disabled=true;
+ try{
+  const {error}=await client.auth.updateUser({password:$('beta-new-password').value});
+  if(error)throw error;
+  $('beta-new-password').value='';
+  $('beta-recovery').hidden=true;
+  $('beta-form').hidden=false;
+  message('Password saved.');
+  const {data}=await client.auth.getSession();
+  if(data.session)await openMap(data.session);
+ }catch(error){message(error.message);}
+ finally{if(submit)submit.disabled=false;}
 };
 initialize().catch(error=>message(error.message));
