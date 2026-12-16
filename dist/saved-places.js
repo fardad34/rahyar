@@ -1,6 +1,5 @@
 'use strict';
 
-const savedPlacesKey = 'rahyar.savedPlaces';
 let savedPlaces = [];
 let placeToSave = null;
 let editingSavedPlace = null;
@@ -90,16 +89,21 @@ function showSavedAddress(view, item = null, place = null) {
 function openSavePlace(place, item = null) {
   showSavedAddress(place || item ? 'form' : 'list', item, place);
   openAppDialog($('save-place-dialog'));
+  void RahyarAddressSync.refresh();
 }
 
 function initSavedPlaces() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(savedPlacesKey));
-    if (Array.isArray(stored)) savedPlaces = stored.filter(item => typeof item?.label === 'string' &&
-      typeof item.place?.name === 'string' && Array.isArray(item.place.coord) &&
-      item.place.coord.length === 2 && item.place.coord.every(Number.isFinite));
-  } catch {}
-  refreshSavedPlaces();
+  let addressOwner=window.RahyarCloud?.user?.id;
+  RahyarAddressSync.init(items=>{
+    const account=window.RahyarCloud?.user?.id;
+    if(account!==addressOwner){
+      addressOwner=account;
+      if($('save-place-dialog').open)showSavedAddress('list');
+    }
+    savedPlaces=items;
+    refreshSavedPlaces();
+    document.dispatchEvent(new Event('rahyar:saved-addresses'));
+  });
   $('saved-places').onchange = () => {
     $('use-saved-place').disabled = !$('saved-places').value;
     $('remove-saved-place').disabled = !$('saved-places').value;
@@ -160,10 +164,8 @@ function initSavedPlaces() {
     const submit = $('save-address-submit');
     if (submit.disabled) return;
     if (!label || !query) {status.textContent = 'Enter a name and address.';return;}
-    const existing = editingSavedPlace;
-    if (savedPlaces.some(item => item !== existing && item.label.trim().toLowerCase() === label.toLowerCase())) {
-      status.textContent = 'An address with this name already exists.';return;
-    }
+    const edited=editingSavedPlace;
+    const existing=edited?.id?savedPlaces.find(item=>item.id===edited.id):edited;
     let place = placeToSave;
     if (!place) {
       const revision = ++savedAddressSearch;
@@ -199,12 +201,19 @@ function initSavedPlaces() {
         placeToSave = place;status.textContent = 'Address checked. Tap Save address.';return;
       }
     }
-    const entry = {label, place, phone};
-    const next = existing ? savedPlaces.map(item => item === existing ? entry : item) : [...savedPlaces, entry];
+    const current=existing?.id?savedPlaces.find(item=>item.id===existing.id):existing;
+    if(edited&&!current){status.textContent='This address was removed on another device.';return;}
+    const normalizedLabel = label.toLowerCase();
+    if (current?.label.trim().toLowerCase() !== normalizedLabel &&
+        savedPlaces.some(item => item !== current && item.label.trim().toLowerCase() === normalizedLabel)) {
+      status.textContent = 'An address with this name already exists.';return;
+    }
+    const entry = {...current,label,place,phone};
+    const next = current ? savedPlaces.map(item => item === current ? entry : item) : [...savedPlaces, entry];
     if (!writeSavedPlaces(next, status)) return;
     showSavedAddress('list');
     $('saved-list-tab').focus();
-    $('saved-places-status').textContent = 'Saved '+label+' on this device.';
+    $('saved-places-status').textContent = 'Saved '+label+'.';
   };
 }
 
@@ -213,10 +222,7 @@ function writeSavedPlaces(places, status) {
     !Array.isArray(place.coord) || place.coord.length !== 2 || !place.coord.every(Number.isFinite))) {
     status.textContent = 'Choose a valid address before saving.';return false;
   }
-  try {localStorage.setItem(savedPlacesKey, JSON.stringify(places));}
+  try {RahyarAddressSync.save(places);}
   catch {status.textContent = 'This device could not save the change.';return false;}
-  savedPlaces = places;
-  refreshSavedPlaces();
-  document.dispatchEvent(new Event('rahyar:saved-addresses'));
   return true;
 }
