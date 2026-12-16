@@ -75,7 +75,7 @@
   },true);
   vehicleDialog.addEventListener('close',()=>{try{localStorage.setItem('rahyar.vehiclePromptSeen','1');}catch{}});
   function promptVehicle(){
-   if(document.body.classList.contains('notice-required'))return;
+   if(document.body.classList.contains('notice-required')||(window.rahyarMapFirst&&!window.RahyarCloud?.user))return;
    firstVehicleObserver.disconnect();
    try{if(!localStorage.getItem('rahyar.vehiclePromptSeen')&&!localStorage.getItem('rahyar.selectedVehicle')&&watch===null)vehicleDialog.showModal();}catch{}
   }
@@ -84,7 +84,7 @@
   queueMicrotask(promptVehicle);
   const menu=node('div','nav-menu-list');const menuDialog=featureDialog('nav-menu-dialog','Your road, your way',menu);
   function menuItem(name,label,action){const b=node('button','nav-menu-item',icon(name)+'<span>'+label+'</span>');b.type='button';b.onclick=event=>{event.stopPropagation();menuDialog.close();action();};menu.append(b);return b;}
-  const cloudDialog=featureDialog('nav-cloud-dialog','Account',$('cloud-panel'));const cloudOpen=()=>{cloudDialog.showModal();$('cloud-panel').open=true;};$('open-account').onclick=cloudOpen;
+  const cloudDialog=featureDialog('nav-cloud-dialog','Account',$('cloud-panel'));const cloudOpen=()=>{const open=()=>{cloudDialog.showModal();$('cloud-panel').open=true;};if(window.rahyarAccountConsent)window.rahyarAccountConsent(open);else open();};$('open-account').onclick=cloudOpen;
   const askDialog=featureDialog('nav-ask-dialog','Ask Rahyar',$('ask-form').closest('details'));
   askDialog.addEventListener('close',()=>window.RahyarStopMicrophone?.());
   const offlineDialog=featureDialog('nav-offline-dialog','Offline preparation',$('prepare-offline').closest('details'));
@@ -97,11 +97,33 @@
   $('nav-more-controls').append(accountState);
   function refreshAccountMenu(){
    const signedIn=!!window.RahyarCloud?.user;
+   if(window.rahyarMapFirst){
+    const locked=!signedIn;
+    document.body.classList.toggle('rahyar-guest-map',locked);
+    for(const item of menu.children)if(item!==accountMenu)item.inert=locked;
+    for(const control of header.querySelectorAll('button,a'))if(control.id!=='nav-more-controls')control.inert=locked;
+    for(const region of shell.children)if(region!==header&&region!==menuDialog&&region!==cloudDialog)region.inert=locked;
+    if(locked){
+     for(const dialog of document.querySelectorAll('dialog[open]')){
+      if(!['nav-menu-dialog','nav-cloud-dialog','site-notice'].includes(dialog.id))dialog.close();
+     }
+     stopFreeDrive();
+    }
+   }
    accountMenu.querySelector('span').textContent=signedIn?'Account · Signed in':'Account · Signed out';
    $('nav-more-controls').title=signedIn?'Menu · Signed in':'Menu · Signed out';
   }
   window.addEventListener('rahyar:account-state',refreshAccountMenu);
-  refreshAccountMenu();
+  queueMicrotask(refreshAccountMenu);
+  if(window.rahyarMapFirst){
+   const allowed='#nav-more-controls,#nav-menu-dialog,#nav-cloud-dialog,#site-notice';
+   for(const type of ['click','pointerdown','keydown','submit','contextmenu']){
+    document.addEventListener(type,event=>{
+     if(window.RahyarCloud?.user||event.target.closest?.(allowed)||type==='keydown'&&['Tab','Escape'].includes(event.key))return;
+     event.preventDefault();event.stopImmediatePropagation();
+    },true);
+   }
+  }
   const audioDialog=featureDialog('nav-audio-dialog','Voice & alert sound');
   const enabled=document.createElement('input');enabled.type='checkbox';enabled.id='nav-voice-enabled';const enabledLabel=document.createElement('label');enabledLabel.append(enabled,document.createTextNode(' Voice guidance'));audioDialog.append(enabledLabel);enabled.onchange=()=>setNavigationVoiceEnabled(enabled.checked,true);
   for(const id of ['voice-language','voice-choice','voice-volume']){const control=$(id);audioDialog.append(control.closest('label'));}
@@ -191,7 +213,7 @@
    ['Offline route & storage',()=>{offlineDialog.showModal();offlineDialog.querySelector('details').open=true;}],
    ['Beta invitations',()=>window.open('/beta.html','_blank','noopener')]
   ]){
-   const setting=node('button','secondary',label);setting.type='button';setting.onclick=()=>{closeAppDialog($('app-settings'));action();};
+   const setting=node('button','secondary',label);setting.type='button';if(label==='Beta invitations'){setting.hidden=true;const refresh=()=>{setting.hidden=!window.RahyarCloud?.isAdmin;};window.addEventListener('rahyar:account-role',refresh);refresh();}setting.onclick=()=>{closeAppDialog($('app-settings'));action();};
    $('settings-display-app').append(setting);
   }
   menuItem('report','Official alerts & carrier reviews',()=>{extraDialog.showModal();$('tools-menu').open=true;});

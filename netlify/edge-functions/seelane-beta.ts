@@ -2,6 +2,7 @@ import type { Context } from "@netlify/edge-functions";
 
 export default async function handler(request: Request, context: Context) {
   const url = new URL(request.url);
+  if (['/','/index.html','/index'].includes(url.pathname)) return context.next();
   try {
     const check = await fetch(new URL('/.netlify/functions/seelane-access', url), {
       headers: {cookie: request.headers.get('cookie') || ''},

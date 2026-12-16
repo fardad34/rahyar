@@ -1,5 +1,6 @@
 'use strict';
 (() => {
+ if(window.rahyarMapFirst)return;
  if(!location.hostname.endsWith('.netlify.app'))return;
  let checking=false;
  async function check(){

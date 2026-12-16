@@ -2,11 +2,12 @@ import {createClient} from '@supabase/supabase-js';
 import model from './report-model.cjs';
 const {stationKey,stationStatus,activeReports,pruneQueue,relevantReport}=model;
 const $=id=>document.getElementById(id);
-const state={client:null,user:null,reports:[],queue:[],channel:null,flushing:false,started:false,layer:null,rejections:new Map()};
+const state={client:null,user:null,isAdmin:false,reports:[],queue:[],channel:null,flushing:false,started:false,layer:null,rejections:new Map()};
 const queueKey='rahyar.sharedReportQueue.v1';
 function message(text){$('cloud-status').textContent=text;}
 function saveQueue(){localStorage.setItem(queueKey,JSON.stringify(state.queue));}
 function notify(){document.dispatchEvent(new CustomEvent('rahyar:reports'));renderReports();}
+function setAdmin(value){state.isAdmin=value;window.dispatchEvent(new Event('rahyar:account-role'));}
 function sessionLabel(){
  const user=state.user,meta=user?.user_metadata||{};
  $('cloud-account').textContent=user?'Signed in · '+(user.email||'Account'):'Signed out';
@@ -33,7 +34,7 @@ async function fetchReports(){
  state.reports=data;message(data.length===500?'Showing 500 most recent reports in this area. Narrow the map for more.':'Shared reports connected · '+state.queue.length+' queued');notify();
 }
 async function connectReports(){
- try{
+ if(!window.rahyarMapFirst)try{
   const pending=JSON.parse(localStorage.getItem('seelane.betaEmailRedirect')||'null');
   if(state.user&&pending?.expires>Date.now()&&state.user.email?.toLowerCase()===pending.email.toLowerCase()){
    location.replace('/beta.html');return;
@@ -48,7 +49,7 @@ async function connectReports(){
    if(state.user?.id===user.id&&data?.phone&&!profilePhone.value)profilePhone.value=data.phone;
   }
   const {data:admin}=await state.client.rpc('rahyar_claim_admin');
-  if(state.user?.id===user.id)profile.querySelector('.profile-role').textContent=admin===true?'Administrator':'Driver account';
+  if(state.user?.id===user.id){setAdmin(admin===true);profile.querySelector('.profile-role').textContent=admin===true?'Administrator':'Driver account';}
  }
  document.dispatchEvent(new CustomEvent('rahyar:auth'));
  if(state.channel){await state.client.removeChannel(state.channel);state.channel=null;}
@@ -115,19 +116,46 @@ function renderReports(){
  }
  window.rahyarRenderReportMarkers?.(rows);
 }
+let sessionRevision=0;
+let sessionChanges=Promise.resolve();
+function queueSession(session){
+ sessionChanges=sessionChanges.catch(()=>{}).then(()=>applySession(session));
+ return sessionChanges;
+}
+async function applySession(session){
+ const revision=++sessionRevision;
+ const user=session?.user&&!session.user.is_anonymous?session.user:null;
+ if(window.rahyarMapFirst&&user&&state.user?.id!==user.id){
+  if(state.user){state.user=null;setAdmin(false);sessionLabel();}
+  try{
+   const response=await fetch('/.netlify/functions/seelane-access',{
+    method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:'{}'
+   });
+   const access=await response.json();
+   if(revision!==sessionRevision)return;
+   if(!response.ok||!access.allowed)throw Error(access.error||'Account access unavailable.');
+  }catch(error){
+   if(revision===sessionRevision)message(error.message);
+   return;
+  }
+ }
+ if(revision!==sessionRevision)return;
+ if(state.user?.id!==user?.id)setAdmin(false);
+ state.user=user;
+ sessionLabel();
+ await connectReports();
+}
 async function init(){
  if(state.started)return;state.started=true;
  try{
   state.queue=JSON.parse(localStorage.getItem(queueKey)||'[]');if(!Array.isArray(state.queue))state.queue=[];
   const response=await fetch('/api/config');if(!response.ok)throw Error('Backend configuration unavailable');const config=await response.json();
   state.client=createClient(config.url,config.publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
-  const {data}=await state.client.auth.getSession();state.user=data.session?.user||null;sessionLabel();
+  const {data}=await state.client.auth.getSession();
   state.client.auth.onAuthStateChange((event,session)=>{
-   state.user=session?.user||null;sessionLabel();
-   // Avoid calling another auth method while its internal lock is held.
-   setTimeout(()=>connectReports(),0);
+   if(event!=='INITIAL_SESSION')setTimeout(()=>queueSession(session).catch(()=>message('Account connection failed. Try signing in again.')),0);
   });
-  await connectReports();
+  await queueSession(data.session);
  }catch{message('Shared reports unavailable. Existing navigation remains usable.');}
 }
 const profile=document.createElement('form');
@@ -174,6 +202,10 @@ profile.onsubmit=async event=>{
  finally{button.disabled=false;}
 };
 const authForm=$('cloud-auth'),emailField=$('cloud-email'),passwordField=$('cloud-password');
+if(window.rahyarMapFirst){
+ const notice=$('cloud-status').previousElementSibling;
+ notice.textContent=notice.textContent.replace('navigation still works signed out.','sign in to use navigation and saved addresses.');
+}
 const passwordLabel=passwordField.closest('label');
 const authActions=document.createElement('div');authActions.id='cloud-auth-actions';
 const [signIn,signUp]=authForm.querySelectorAll('button[type="submit"]');
@@ -203,17 +235,17 @@ authForm.onsubmit=async event=>{
  const signup=action==='signup';
  const result=signup?await state.client.auth.signUp({email,password,options:{emailRedirectTo:redirect}}):await state.client.auth.signInWithPassword({email,password});
  if(!result.error)passwordField.value='';
- message(result.error?result.error.message:signup&&!result.data.session?'Confirm your email, then return to this RAHYAR tab and sign in with your password.':'Signed in.');
+ message(result.error?result.error.message:signup&&!result.data.session?'Confirm your email, then return to this RAHYAR tab and sign in with your password.':(window.rahyarMapFirst?'Opening your account…':'Signed in.'));
 };
 $('cloud-signout').onclick=async()=>{
  if(!state.client)return;
  const {error}=await state.client.auth.signOut();if(error){message('Sign out failed. Retry when connected.');return;}
- state.user=null;state.reports=[];profilePhoto.value='';sessionLabel();message('Signed out.');notify();
+ ++sessionRevision;state.user=null;setAdmin(false);state.reports=[];profilePhoto.value='';sessionLabel();message('Signed out.');notify();
 };
 $('shared-retry').onclick=async()=>{await flush();await fetchReports();};
 window.addEventListener('online',flush);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){fetchReports();flush();}});
 setInterval(()=>{if(state.user){fetchReports();flush();notify();}},30000);
-window.RahyarCloud={init,submit,refresh:fetchReports,stationKey,stationStatus:(station,heading)=>stationStatus(state.reports,stationKey(station),heading),get user(){return state.user;},get reports(){return currentReports();},get queueLength(){return state.queue.length;},client:()=>state.client};
+window.RahyarCloud={init,submit,refresh:fetchReports,stationKey,stationStatus:(station,heading)=>stationStatus(state.reports,stationKey(station),heading),get user(){return state.user;},get isAdmin(){return state.isAdmin;},get reports(){return currentReports();},get queueLength(){return state.queue.length;},client:()=>state.client};
 if(!document.body.classList.contains('notice-required'))init();
 else new MutationObserver((_,observer)=>{if(!document.body.classList.contains('notice-required')){observer.disconnect();init();}}).observe(document.body,{attributes:true,attributeFilter:['class']});

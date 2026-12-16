@@ -1,5 +1,7 @@
 'use strict';
 
+window.rahyarMapFirst = /^(?:deploy-preview-\d+--)?eclectic-arithmetic-148297\.netlify\.app$/.test(location.hostname);
+
 const siteNoticeVersion = '2026-11-21.1';
 const siteNoticeKey = 'rahyar.siteNotice';
 
@@ -12,6 +14,10 @@ function savedSiteNotice() {
 }
 
 function initSiteNotice(startApp) {
+  if(window.rahyarMapFirst&&new URLSearchParams(location.hash.slice(1)).get('type')==='recovery'){
+    location.replace('/beta.html'+location.hash);
+    return;
+  }
   const dialog = $('site-notice');
   const language = $('notice-language');
   const check = $('notice-agree');
@@ -22,6 +28,8 @@ function initSiteNotice(startApp) {
   let accepted = !!saved;
   let declined = false;
   let opener;
+  let afterConsent;
+  let started=false;
   language.value = saved?.language || (Object.hasOwn(siteNoticeText, browserLanguage) ? browserLanguage : 'en');
 
   function render() {
@@ -68,7 +76,7 @@ function initSiteNotice(startApp) {
 
   function enterApp() {
     document.body.classList.remove('notice-required');
-    startApp();
+    if(!started){started=true;startApp();}
   }
 
   language.onchange = render;
@@ -81,6 +89,8 @@ function initSiteNotice(startApp) {
     accepted = true;
     closeNotice();
     enterApp();
+    afterConsent?.();
+    afterConsent=undefined;
   };
   $('notice-decline').onclick = () => { declined = true; render(); $('notice-review').focus(); };
   $('notice-review').onclick = () => { declined = false; render(); language.focus(); };
@@ -92,11 +102,17 @@ function initSiteNotice(startApp) {
   };
   dialog.addEventListener('cancel', event => {
     event.preventDefault();
-    if (accepted) closeNotice();
+    if (accepted || window.rahyarMapFirst) closeNotice();
   });
   for (const button of document.querySelectorAll('[data-open-site-notice]')) {
     button.onclick = () => { opener = button; openNotice(); };
   }
-  if (accepted) enterApp();
+  if(window.rahyarMapFirst){
+    window.rahyarAccountConsent = next => {
+      if(accepted)next();
+      else {afterConsent=next;openNotice();}
+    };
+    enterApp();
+  } else if (accepted) enterApp();
   else openNotice();
 }

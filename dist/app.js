@@ -700,7 +700,7 @@ function stopFreeDrive(){
   freeDriveWatch=null;
 }
 function startFreeDrive(){
-  if(freeDriveWatch!==null||watch!==null||isDemo||!navigator.geolocation||
+  if((window.rahyarMapFirst&&!window.RahyarCloud?.user)||freeDriveWatch!==null||watch!==null||isDemo||!navigator.geolocation||
     document.body.classList.contains('notice-required'))return;
   freeDriveWatch=navigator.geolocation.watchPosition(p=>{
     if(freeDriveWatch===null||watch!==null||isDemo)return;
