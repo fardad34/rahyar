@@ -530,7 +530,9 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
     window.RahyarJournal?.routeOptions(routes,index,heading);
     displayRouteChoices(routes,index);
     pendingVia=routes[index].highwayVia||routes[index].cityVia||via;
+    const overview=!coords.length;
     activateRoute(routes[index],pendingVia,c,token);
+    if(overview&&watch!==null)window.RahyarTripExtras?.overview(routes,index,dest,token);
     window.RahyarLocalCorridors?.discover({force:true}).catch(()=>{});
   } catch(error) {
     if(token!==session)return;
@@ -825,7 +827,6 @@ function start(previewPlace){
   $('route-label').textContent="Your location \u2192 "+dest.name;
   message('');
   attachGpsWatch();
-  if(watch!==null&&previewPlace?.coord)window.RahyarTripExtras?.preview(previewPlace,true);
   updateRouteGuidance()}
 $('retry-route').onclick=()=>{if(lastPos&&!isDemo&&!routeBusy)calculate(lastPos,session)};
 for(const id of ['route-choice','focus-route-choice'])$(id).onchange=()=>chooseRoute(Number($(id).value));

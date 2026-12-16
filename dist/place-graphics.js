@@ -235,7 +235,7 @@ function bindRahyarMarkerHold(node,open){
     if(facility.osmType==='seelane'&&facility.name==='Truck stop reported from road')continue;
     const kind=isGovernmentFacility(facility)?'inspection':facility.kind;
     const shared=facility.osmType==='seelane'?window.RahyarSharedPlaces?.figureActions?.(facility.osmId):null;
-    if(kind==='diesel'||kind==='fuel')show(shared?facility.coord:roadsidePoint(facility.at,-1),'fuel',facility.name,shared,facility.at-progress,facility.osmId||facility.name);
+    if(kind==='diesel'||kind==='fuel')show(facility.coord,'fuel',facility.name,shared,facility.at-progress,facility.osmId||facility.name);
     if(['inspection','scale','truck','rest'].includes(kind))show(facility.coord,kind,facility.name,shared,facility.at-progress,facility.osmId||facility.name);
    }
    for(const stop of editingStops?[]:reportedStops){
@@ -268,14 +268,44 @@ function bindRahyarMarkerHold(node,open){
    }
    figures.get(id)?.remove();figures.delete(id);figureState.delete(id);
   }
-  alignBrandPins();
+  alignRoadside();alignBrandPins();
   if(navigationMap&&navigationMap!==collisionMap){collisionMap=navigationMap;collisionMap.on('move',scheduleAlignment);}
   if(map&&map!==collisionLeaflet){collisionLeaflet=map;map.on('move zoom',scheduleAlignment);}
  }
  let collisionMap=null,collisionLeaflet=null,alignmentFrame;
  function scheduleAlignment(){
   if(alignmentFrame)return;
-  alignmentFrame=requestAnimationFrame(()=>{alignmentFrame=null;alignBrandPins();});
+  alignmentFrame=requestAnimationFrame(()=>{alignmentFrame=null;alignRoadside();alignBrandPins();});
+ }
+ function alignRoadside(){
+  const useGL=navigationReady&&!watchlistPlace;
+  const view=useGL?navigationMap:map;
+  if(!view?.getContainer||coords.length<2)return;
+  const container=view.getContainer().getBoundingClientRect();
+  const pixel=coord=>useGL?view.project(coord):view.latLngToContainerPoint([coord[1],coord[0]]);
+  const gap=96/2.54+(Number(routeLineWidth)||6)/2+3;
+  for(const [id,state] of figureState){
+   if(state.stop?.editing||!['city','exit','brake','speed','small-stop','police'].includes(state.kind))continue;
+   const anchor=figures.get(id)?.getElement?.();
+   const art=anchor?.querySelector('.map-figure-body,.nav-posted-sign');
+   if(!anchor?.isConnected||!art)continue;
+   const match=project(state.coord),at=match.along;
+   const center=pixel(pointOnRoute(at));
+   const before=pixel(pointOnRoute(Math.max(0,at-24))),after=pixel(pointOnRoute(Math.min(routeLength,at+24)));
+   const dx=after.x-before.x,dy=after.y-before.y,length=Math.hypot(dx,dy);
+   if(length<.01)continue;
+   let nx=-dy/length,ny=dx/length;
+   const original=pixel(state.coord);
+   const side=(original.x-center.x)*nx+(original.y-center.y)*ny;
+   if(state.kind==='small-stop'?(Math.abs(side)>.5?side<0:nx<0):nx<0){nx=-nx;ny=-ny;}
+   const bounds=art.getBoundingClientRect();
+   const x=Number(anchor.dataset.roadOffset||0),y=Number(anchor.dataset.roadOffsetY||0);
+   const corners=[bounds.left,bounds.right].flatMap(left=>[bounds.top,bounds.bottom].map(top=>
+     (left-container.left-x-center.x)*nx+(top-container.top-y-center.y)*ny));
+   const shift=gap-Math.min(...corners);
+   anchor.dataset.roadOffset=String(nx*shift);anchor.dataset.roadOffsetY=String(ny*shift);
+   anchor.style.translate=(nx*shift)+'px '+(ny*shift)+'px';
+  }
  }
  function alignBrandPins(){
   const obstacles=[...figures.values()].map(marker=>marker.getElement?.()).filter(node=>node?.classList?.contains('seelane-place-figure')||node?.querySelector?.('.seelane-place-figure')).map(node=>(node.querySelector('.seelane-place-figure')||node).getBoundingClientRect());

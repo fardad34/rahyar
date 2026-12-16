@@ -33,6 +33,7 @@
  addButton.onclick=()=>{setPlaceSearchMode('stop');$('query').focus({preventScroll:true});};
  controls.append(addButton);document.querySelector('.searchrow')?.after(controls);list.className='nav-confirmed-stops';$('results').after(list);repaint();
  function closePreview(restore=false){
+  closeOverview();
   clearTimeout(timer);satellite?.remove();satellite=null;
   const confirmed=confirmedPreview;confirmedPreview=false;
   if(confirmed){
@@ -77,6 +78,45 @@
   if(turn&&!turn.hidden&&!confirmed)turn.append(satellite);
   else {$('nav-shell')?.append(satellite);satellite.classList.add('destination-satellite-standalone');}
   schedulePreview();
+ }
+ let overviewPanel,overviewTimer,selectOverview;
+ function closeOverview(){
+  clearTimeout(overviewTimer);overviewPanel?.remove();overviewPanel=null;selectOverview=null;
+ }
+ function overview(routes,index,place,token){
+  closeOverview();closePreview();
+  const shell=$('nav-shell');
+  if(!shell||!place?.coord)return;
+  confirmedPreview=true;mainMapBrowsing=true;
+  overviewPanel=make('section');overviewPanel.id='nav-route-overview';overviewPanel.setAttribute('role','region');
+  overviewPanel.setAttribute('aria-label','Full Route');
+  overviewPanel.append(make('strong','Full Route'));
+  const warnings=make('p');warnings.setAttribute('role','status');overviewPanel.append(warnings);
+  function showWarnings(route){
+   if(activeRouteVehicle==='truck')window.RahyarBridgeWarnings?.overview(route,warnings);
+   else warnings.hidden=true;
+  }
+  function finish(pick){
+   closeOverview();
+   if(token!==session||watch===null||dest!==place){closePreview();return;}
+   if(pick!==index)chooseRoute(pick);
+   preview(place,true);
+  }
+  selectOverview=finish;
+  routes.forEach((route,i)=>{
+   const button=make('button',routeOptionLabel(route,i));button.type='button';button.className='secondary';
+   if(i!==index&&window.RahyarRouteOptions?.blocked?.(route))button.disabled=true;
+   button.onclick=()=>finish(i);
+   overviewPanel.append(button);
+  });
+  shell.append(overviewPanel);
+  showWarnings(routes[index]);
+  window.RahyarRouteOptions?.fit();
+  if(!navigationReady&&map){
+   const coordinates=routes[index].geometry.coordinates.map(([lon,lat])=>[lat,lon]);
+   map.fitBounds(coordinates,{padding:[48,48],animate:false});
+  }
+  overviewTimer=setTimeout(()=>finish(index),5000);
  }
  function schedulePreview(){clearTimeout(timer);timer=setTimeout(()=>closePreview(true),7000);}
  document.addEventListener('pointerdown',()=>{if(satellite&&!confirmedPreview)schedulePreview();},{passive:true});
@@ -224,7 +264,7 @@
   if(bumpMarker)apart(bumpMarker.marker,22);
  }
  setInterval(update,1000);
- window.RahyarTripExtras={via,remember,preview,closePreview,confirming:()=>confirmedPreview,update,saveBump,apart,clearStops(){clearTimeout(recalculate.timer);stops.length=0;repaint();},passed(remaining){stops.splice(0,Math.max(0,stops.length-remaining));repaint();},
+ window.RahyarTripExtras={via,remember,preview,overview,selectOverview(index){if(!selectOverview)return false;selectOverview(index);return true;},closePreview,confirming:()=>confirmedPreview,update,saveBump,apart,clearStops(){clearTimeout(recalculate.timer);stops.length=0;repaint();},passed(remaining){stops.splice(0,Math.max(0,stops.length-remaining));repaint();},
   add(place){
    if(stops.length>=limit){message('This routing provider supports up to 14 intermediate stops.',true);return;}
    if(stops.some(stop=>hav(stop.coord,place.coord)<15))return;

@@ -28,7 +28,7 @@
    const keyboard=editing&&(!view||view.scale<=1.05)&&layoutHeight-height>100;
    shell.classList.toggle('nav-search-keyboard',keyboard);
    if(keyboard)shell.style.setProperty('--nav-keyboard-bottom',Math.max(0,layoutHeight-height-(view?.offsetTop||0))+'px');
-   const fit=touchViewport.matches&&view&&Math.abs(view.scale-1)<.02&&!keyboard;
+   const fit=touchViewport.matches&&view;
    shell.classList.toggle('nav-visual-viewport',!!fit);
    if(fit){
     shell.style.setProperty('--nav-viewport-width',Math.floor(view.width)+'px');
@@ -247,9 +247,10 @@
   for(const [label,action] of [
    ['Voice & alert sound',audioOpen],
    ['Offline route & storage',()=>{offlineDialog.showModal();offlineDialog.querySelector('details').open=true;}],
-   ['Beta invitations',()=>window.open('/beta.html','_blank','noopener')]
+   ['Beta invitations',()=>window.open('/beta.html','_blank','noopener')],
+   ['Tester diagnostics',()=>window.RahyarJournal?.testerDiagnostics()]
   ]){
-   const setting=node('button','secondary',label);setting.type='button';if(label==='Beta invitations'){setting.hidden=true;const refresh=()=>{setting.hidden=!window.RahyarCloud?.isAdmin;};window.addEventListener('rahyar:account-role',refresh);refresh();}setting.onclick=()=>{closeAppDialog($('app-settings'));action();};
+   const setting=node('button','secondary',label);setting.type='button';if(['Beta invitations','Tester diagnostics'].includes(label)){setting.hidden=true;const refresh=()=>{setting.hidden=!window.RahyarCloud?.isAdmin;};window.addEventListener('rahyar:account-role',refresh);refresh();}setting.onclick=()=>{closeAppDialog($('app-settings'));action();};
    $('settings-display-app').append(setting);
   }
   menuItem('report','Official alerts & carrier reviews',()=>{extraDialog.showModal();$('tools-menu').open=true;});
@@ -373,7 +374,7 @@
   window.addEventListener('rahyar:account-state',refreshQuickStops);
   window.addEventListener('rahyar:account-role',refreshQuickStops);
   refreshQuickStops();
-  const idleControls=[header,roadSlot,clock,quickStops];
+  const idleControls=[header,rightRail,roadSlot,clock,quickStops];
   let railTimer;
   function revealControls(){
    const guest=window.rahyarMapFirst&&!window.RahyarCloud?.user;
@@ -495,6 +496,7 @@
    routeRefresh.hidden=!live;
    turn.classList.toggle('nav-turn-interactive',!!live);
    refreshRouteWeather(live);
+   window.RahyarBridgeWarnings?.update(live,roadside);
    junctionPreview.update(live?next:null,trip,live);
    if(previewStep<0)laneGuidance(live?next:null);
    turn.firstElementChild.querySelector('path').setAttribute('d',next?.direction==='right'?'M5 21V13a5 5 0 0 1 5-5h9m-5-5 5 5-5 5':next?.direction==='left'?'M19 21V13a5 5 0 0 0-5-5H5m5-5-5 5 5 5':paths.arrow);

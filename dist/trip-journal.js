@@ -220,6 +220,26 @@
     d.close();setSearchedDestination(place,true,points);
    }));
  }
+ async function testerDiagnostics(){
+  if(!window.RahyarCloud?.isAdmin)return;
+  const dialog=el('dialog');dialog.className='nav-feature-dialog';
+  const output=el('div','Loading tester reports…');output.setAttribute('role','status');
+  dialog.append(el('h2','Tester diagnostics'),output,button('Close',()=>dialog.close()));
+  document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+  const {data,error}=await client().rpc('rahyar_tester_diagnostics_summary');
+  if(!dialog.open)return;
+  if(error||!data){output.textContent='Tester reports are unavailable.';return;}
+  output.replaceChildren(el('p',data.reporting_accounts+' of '+data.testers+' tester accounts sent '+data.reports+' reports.'));
+  if(!data.latest){output.append(el('p','No tester reports have arrived.'));return;}
+  output.append(el('p','Latest report · '+new Date(data.latest).toLocaleString()));
+  for(const report of data.recent){
+   const details=el('details');
+   details.append(el('summary',new Date(report.at).toLocaleString()+' · '+report.status+' · '+report.gps_gaps+' GPS gaps'));
+   details.append(el('p','Build · '+(report.build||'unknown')));
+   for(const event of report.routing_events||[])details.append(el('p',(event.at?new Date(event.at).toLocaleTimeString()+' · ':'')+(event.reason||'Route change')));
+   output.append(details);
+  }
+ }
  async function init(){if(loaded)return;loaded=true;fetch('/api/health').then(r=>r.json()).then(h=>{build=h.commit||'unknown';}).catch(()=>{});const dialog=el('dialog');dialog.id='trip-journal-dialog';dialog.className='nav-feature-dialog';const h=el('div');h.className='nav-dialog-heading';h.append(el('h2','Trip reports'),button('Close',()=>dialog.close()));dialog.append(h);const filters=el('div');filters.append(el('label','From '));const from=el('input');from.type='date';from.id='journal-from';filters.append(from,el('label',' To '));const to=el('input');to.type='date';to.id='journal-to';filters.append(to,button('Filter',()=>show()),button('Export all JSON',async()=>download('rahyar-all-trips.json',(await exportable()).map(M.shareSnapshot))),button('Print all / PDF',async()=>printTrips(await exportable())),button('Share all reports',async()=>createShare(await exportable())));dialog.append(filters,el('p','GPS tracks are recorded on this device. Signed-in trips sync privately to your account; enable the checkbox below only to share precise locations with the administrator for debugging.'));const consent=el('label');const box=el('input');box.type='checkbox';box.checked=localStorage.getItem(M.consentKey(window.RahyarCloud?.user?.id))==='true';box.onchange=()=>{localStorage.setItem(M.consentKey(window.RahyarCloud?.user?.id),String(box.checked));if(active){active.debugConsent=box.checked;dirty=true;checkpoint();}};consent.append(box,document.createTextNode(' Allow the administrator to inspect future/current uploaded reports for debugging, including exact locations. Other reports remain private.'));dialog.append(consent);const phone=el('input');phone.type='tel';phone.id='journal-phone';phone.placeholder='+16045551234';dialog.append(el('p','Save phone after verifying your email. No SMS service is enabled.'),phone,button('Save phone',async()=>{if(!window.RahyarCloud?.user){status('Sign in first.');return;}const {error}=await client().from('rahyar_trip_contacts').upsert({user_id:window.RahyarCloud.user.id,phone:phone.value.trim()});status(error?error.message:'Phone saved (not SMS verified).');}),button('Sync private reports',sync),button('Import my device guest reports',async()=>{const u=window.RahyarCloud?.user;if(!u){status('Sign in first.');return;}if(!confirm('Import this device’s guest journeys into your account? Continue only if these journeys are yours.'))return;for(const t of (await all()).filter(t=>!t.ownerId)){t.ownerId=u.id;t.dirtyCloud=true;await store(t);}await sync();await show();}),button('Revoke my shared links',async()=>{const u=window.RahyarCloud?.user;if(!u||!confirm('Revoke all your shared trip links? Your private reports remain saved.'))return;const {error}=await client().from('rahyar_trip_shares').update({revoked:true}).eq('user_id',u.id);status(error?error.message:'Shared links revoked.');}),button('Administrator debug inbox',async()=>{if(!await role()){status('Administrator access required.');return;}const {data,error}=await client().from('rahyar_trip_journals').select('data').eq('debug_consent',true).order('started_at',{ascending:false}).limit(50);if(error){status(error.message);return;}$('journal-list').replaceChildren(...data.filter(row=>M.validReport(row.data)).map(row=>{const card=el('article');card.append(el('h3',title(row.data)),routeSVG(row.data),button('Developer JSON',()=>download('rahyar-debug-'+row.data.id+'.json',row.data)));return card;}));status('Latest 50 opted-in reports. Export individual reports for developer review.');}),button('Open shared link',shared));const st=el('p');st.id='journal-status';st.setAttribute('role','status');const list=el('div');list.id='journal-list';const accountOptions=el('details');accountOptions.append(el('summary','Account and report tools'));
   for(const child of Array.from(dialog.children).slice(2))accountOptions.append(child);
   dialog.append(st,list,accountOptions);
@@ -272,6 +292,6 @@
   return !response.error&&Number.isInteger(response.data)&&routes[response.data]?response.data:null;
  }
 
- window.RahyarJournal={preferredPoints,cohortChoice,begin,routeSelected,routeOptions,record,finish,checkpoint,show:()=>show().catch(e=>status(e.message)),shared,all,role,offer,get active(){return active;}};
+ window.RahyarJournal={testerDiagnostics,preferredPoints,cohortChoice,begin,routeSelected,routeOptions,record,finish,checkpoint,show:()=>show().catch(e=>status(e.message)),shared,all,role,offer,get active(){return active;}};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

@@ -1,6 +1,16 @@
 'use strict';
+function estimatedRoadDescent(points,progress,alertedSigns){
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],distance=b.at-a.at;
+  if(distance<90||!Number.isFinite(a.height)||!Number.isFinite(b.height)||b.at<progress||a.at-progress>1500)continue;
+  const grade=(b.height-a.height)/distance*100,id='elevation-'+a.at;
+  if(grade<=-7&&!alertedSigns.has(id))return {id,start:a.at,end:b.at,value:Math.round(grade*10)/10,estimated:true};
+ }
+ return null;
+}
+
 (() => {
- const ahead=30000,spacing=350,threshold=5;
+ const ahead=30000,spacing=250,threshold=5;
  let data=null,pending=false,requestedAt=0,requestedRevision=-1,requestedFrom=-Infinity;
  let dialog,chart,readout,notice,alert=null,alertedSigns=new Set(),alertRevision=-1,hideAlert;
  const make=(tag,text)=>{const element=document.createElement(tag);if(text)element.textContent=text;return element;};
@@ -30,14 +40,18 @@
    for(let at=from+spacing;at<end;at+=spacing)offsets.push(at);
    if(end<=from)return;
    offsets.push(end);
-   const points=offsets.map(pointOnRoute);
-   const query=new URLSearchParams({
-    longitude:points.map(p=>p[0].toFixed(5)).join(','),
-    latitude:points.map(p=>p[1].toFixed(5)).join(',')
-   });
-   const response=await getJSON('https://api.open-meteo.com/v1/elevation?'+query,{},12000);
-   if(revision!==routeRevision||response.elevation?.length!==offsets.length)return;
-   data={revision,points:offsets.map((at,i)=>({at,height:response.elevation[i]}))};
+   const requests=[];
+   for(let index=0;index<offsets.length;index+=80){
+    const points=offsets.slice(index,index+80).map(pointOnRoute);
+    const query=new URLSearchParams({
+     longitude:points.map(p=>p[0].toFixed(5)).join(','),
+     latitude:points.map(p=>p[1].toFixed(5)).join(',')
+    });
+    requests.push(getJSON('https://api.open-meteo.com/v1/elevation?'+query,{},12000));
+   }
+   const elevations=(await Promise.all(requests)).flatMap(response=>response.elevation||[]);
+   if(revision!==routeRevision||elevations.length!==offsets.length)return;
+   data={revision,points:offsets.map((at,i)=>({at,height:elevations[i]}))};
   }catch{}finally{pending=false;draw();}
  }
  function samples(){return data?.revision===routeRevision?data.points:[];}
@@ -85,7 +99,7 @@
    void load(Math.max(0,(Math.floor(progress/spacing)-1)*spacing),routeRevision);
   }
   if(alertRevision!==routeRevision){alertRevision=routeRevision;alert=null;alertedSigns.clear();}
-  if(alert&&(!live||progress>=alert.start||Date.now()>=alert.until))alert=null;
+  if(alert&&(!live||progress>=(alert.end||alert.start+60)||Date.now()>=alert.until))alert=null;
   if(live&&!alert&&typeof activeGradeSigns!=='undefined'){
    const signs=new Map([...activeGradeSigns,...(typeof localGradeSigns==='undefined'?[]:localGradeSigns)].map(sign=>[sign.id,sign]));
    const upcoming=[...signs.values()].flatMap(sign=>{
@@ -96,17 +110,19 @@
     if(!Number.isFinite(bearing)||Math.abs(((bearing-sign.bearing+540)%360)-180)>35)return [];
     return [{...sign,start:match.along}];
    }).sort((a,b)=>a.start-b.start)[0];
-   if(upcoming){
-    alertedSigns.add(upcoming.id);
-    alert={...upcoming,until:Date.now()+10000};
+   const estimated=upcoming?null:estimatedRoadDescent(samples(),progress,alertedSigns);
+   const next=upcoming||estimated;
+   if(next){
+    alertedSigns.add(next.id);
+    alert={...next,until:Date.now()+15000};
     clearTimeout(hideAlert);
-    hideAlert=setTimeout(()=>{notice.hidden=true;alert=null;},10000);
+    hideAlert=setTimeout(()=>{notice.hidden=true;alert=null;},15000);
    }
   }
   notice.hidden=!alert;
   if(alert){
    notice.firstElementChild.textContent=alert.value<0?'Steep Descent':'Steep Climb';
-   notice.lastElementChild.textContent=Math.abs(alert.value)+'% · '+nearDistance(alert.start-progress)+' ahead';
+   notice.lastElementChild.textContent=(alert.estimated?'Estimated · ':'')+Math.abs(alert.value)+'% · '+(alert.start>progress?nearDistance(alert.start-progress)+' ahead':'Current section');
   }
   draw();
  }
