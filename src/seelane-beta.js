@@ -12,7 +12,7 @@ async function initialize(){
  if(data.session){
   $('beta-email').value=data.session.user.email||'';
   try{localStorage.removeItem('seelane.betaEmailRedirect');}catch{}
-  message('Signed in. Enter your invitation code, then activate.');
+  message('Signed in. Open the map with your existing account.');
   await Promise.all([manage('list',{},true),manageDiagnostics()]);
  }
 }
@@ -62,13 +62,21 @@ $('beta-form').onsubmit=async event=>{
   if(event.submitter?.value==='email'){
    const email=$('beta-email').value.trim();
    try{localStorage.setItem('seelane.betaEmailRedirect',JSON.stringify({email,expires:Date.now()+1800000}));}catch{}
-   const {error}=await client.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin}});
+   const {error}=await client.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin,shouldCreateUser:false}});
    if(error)throw error;
    message('Open the sign-in link in the same browser and enter the invitation code there.');return;
   }
-  const {data}=await client.auth.getSession();
-  if(!data.session||data.session.user.email?.toLowerCase()!==$('beta-email').value.trim().toLowerCase()){
-   message('Send a sign-in link first and open it in this browser.');return;
+  const email=$('beta-email').value.trim();
+  const password=$('beta-password').value;
+  let {data}=await client.auth.getSession();
+  if(password){
+   const result=await client.auth.signInWithPassword({email,password});
+   if(result.error)throw result.error;
+   data=result.data;
+   $('beta-password').value='';
+  }
+  if(!data.session||data.session.user.email?.toLowerCase()!==email.toLowerCase()){
+   message('Enter your Rahyar password or use the sign-in link.');return;
   }
   const code=$('beta-code').value.trim();
   if(/^[0-9a-f]{32}$/i.test(code)){
