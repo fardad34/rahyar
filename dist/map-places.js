@@ -9,19 +9,19 @@
  function draw(){
   markers.forEach(m=>m.remove());markers=[];
   for(const place of marks){
-   const icon=()=>{const b=text('button',place.symbol==='heart'?'♥':'★');b.className='map-favorite-symbol '+(place.symbol==='heart'?'heart':'star');b.type='button';b.setAttribute('aria-label','Open favorite');b.onclick=e=>{e.stopPropagation();popup(place.coord,place);};return b;};
+   const icon=()=>{const b=text('button',place.symbol==='heart'?'♥':'★');b.className='map-favorite-symbol '+(place.symbol==='heart'?'heart':'star');b.type='button';b.setAttribute('aria-label','Open favorite');b.onclick=e=>{e.stopPropagation();popup(place.coord,place);};bindRahyarMarkerHold(b,()=>popup(place.coord,place,true));return b;};
    if(navigationMap)markers.push(new maplibregl.Marker({element:icon()}).setLngLat(place.coord).addTo(navigationMap));
    if(map)markers.push(L.marker([place.coord[1],place.coord[0]],{icon:L.divIcon({html:icon(),className:'map-favorite-marker',iconSize:[32,32]})}).addTo(map));
   }
  }
- function popup(coord,existing){
+ function popup(coord,existing,manageOnly=false){
   const box=document.createElement('div');
   const accountKey=key();
   if(existing)box.append(text('strong',existing.name));
   const input=document.createElement('input');input.value=existing?.name||'';input.placeholder='Place label';input.maxLength=80;input.setAttribute('aria-label','Place label');
-  box.append(input);
+  if(!manageOnly)box.append(input);
   let panel;
-  for(const [symbol,label] of [['star','★ Gold star'],['heart','♥ Heart']]){
+  for(const [symbol,label] of manageOnly?[]:[['star','★ Gold star'],['heart','♥ Heart']]){
    const save=text('button',label);save.className='map-mark-action';
    save.onclick=()=>{
     if(key()!==accountKey)return;
@@ -32,13 +32,13 @@
   }
   if(existing){
    const action=(label,fn)=>{const b=text('button',label);b.className='map-mark-action';b.onclick=()=>{if(key()===accountKey)fn();};box.append(b);};
-   action('Navigate here',()=>navigate(existing));
-   action('Add stop',()=>{window.RahyarTripExtras?.add(existing);panel.remove();});
+   if(!manageOnly)action('Navigate here',()=>navigate(existing));
+   if(!manageOnly)action('Add stop',()=>{window.RahyarTripExtras?.add(existing);panel.remove();});
    action('Move',()=>{mode={place:existing,key:accountKey};panel.remove();message('Tap the new location on the map.');});
    action('Remove',()=>{if(persist(marks.filter(p=>p.id!==existing.id)))panel.remove();});
    const avoid=(reason)=>{avoidRows=[{coord,reason,expires:Date.now()+86400000},...avoidRows.filter(p=>Date.now()<p.expires)].slice(0,12);localStorage.setItem('rahyar.routeAvoids.v1',JSON.stringify(avoidRows));message('Driver road avoidance saved (not official data). Recalculating with vehicle restrictions…');if(lastPos&&watch!==null){const captured=session;let tries=0;const retry=()=>{if(captured!==session||++tries>30)return;if(routeBusy){setTimeout(retry,1000);return;}calculate(lastPos,session,gpsTravelHeading);};retry();}};
-   action('Avoid: road closed',()=>avoid('closed'));
-   action('Avoid: truck prohibited',()=>avoid('truck'));
+   if(!manageOnly)action('Avoid: road closed',()=>avoid('closed'));
+   if(!manageOnly)action('Avoid: truck prohibited',()=>avoid('truck'));
   }
   panel=navigationReady?new maplibregl.Popup().setLngLat(coord).setDOMContent(box).addTo(navigationMap):L.popup().setLatLng([coord[1],coord[0]]).setContent(box).openOn(map);
  }

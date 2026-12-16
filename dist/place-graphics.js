@@ -1,4 +1,26 @@
 'use strict';
+function bindRahyarMarkerHold(node,open){
+ let timer,origin,held=false;
+ const clear=()=>{clearTimeout(timer);origin=null;};
+ node.addEventListener('pointerdown',event=>{
+  clear();held=false;
+  if(!event.isPrimary||event.button!==0)return;
+  event.stopPropagation();
+  origin=[event.clientX,event.clientY];
+  timer=setTimeout(()=>{held=true;clear();if(node.isConnected)open();},3000);
+ });
+ node.addEventListener('pointermove',event=>{
+  if(origin&&Math.hypot(event.clientX-origin[0],event.clientY-origin[1])>10)clear();
+ });
+ node.addEventListener('pointerup',event=>{
+  clear();
+  if(held)event.stopPropagation();
+ });
+ for(const type of ['pointercancel','pointerleave'])node.addEventListener(type,clear);
+ node.addEventListener('click',event=>{if(held){event.preventDefault();event.stopImmediatePropagation();held=false;}},true);
+ node.addEventListener('contextmenu',event=>event.preventDefault());
+}
+
 (() => {
 
  const brandPins=new Map();
@@ -42,8 +64,12 @@
     candidates.push({name:node.tags.name||node.tags.brand,brand:node.tags.brand||node.tags.operator,coord:[node.lon,node.lat]});
    }
   }
+  const dryden=window.RAHYAR_FACILITY_CATALOG?.facilities.find(place=>place.sourceId==='dryden-petro-pass');
+  const normalized=dryden?candidates.map(place=>
+   place.coord?.every(Number.isFinite)&&/petro.?pass/i.test((place.brand||'')+' '+(place.name||''))&&hav(place.coord,dryden.coord)<=110?dryden:place
+  ):candidates;
   const visible=new Set(),shown=[];
-  for(const place of candidates){
+  for(const place of normalized){
    const brand=brands.find(b=>b.pattern.test(place.brand||'')||b.pattern.test(place.name||''));
    if(!brand||!place.coord?.every(Number.isFinite))continue;
    const distance=hav(lastPos,place.coord);
@@ -65,7 +91,8 @@
   }
   for(const [id,marker] of brandPins)if(!visible.has(id)){marker.remove();brandPins.delete(id);}
  }
- const figures=new Map();
+ const figures=new Map(),figureState=new Map(),passed=new Set();
+ let figureSession;
  let arrivalMarker=null,arrivalTimer=null;
  function graphic(kind,label){
   const node=document.createElement('div');
@@ -83,13 +110,8 @@
   const coord=pointOnRoute(at),heading=bearingBetween(pointOnRoute(at-22),pointOnRoute(at+22));
   if(!coord||!Number.isFinite(heading))return coord;
   const right=(heading+side*90)*Math.PI/180;
-  let shoulderOffset=21;
+  const shoulderOffset=21;
   const east=Math.sin(right)/(111320*Math.max(.1,Math.cos(coord[1]*Math.PI/180))),north=Math.cos(right)/111320;
-  if(navigationReady&&navigationMap?.project){
-   const a=navigationMap.project(coord),b=navigationMap.project([coord[0]+east*shoulderOffset,coord[1]+north*shoulderOffset]);
-   const pixelGap=Math.hypot(b.x-a.x,b.y-a.y);
-   if(pixelGap>1&&pixelGap<22)shoulderOffset=Math.min(65,shoulderOffset*22/pixelGap);
-  }
   return [coord[0]+east*shoulderOffset,coord[1]+north*shoulderOffset];
  }
  function nearbyCityEntry(){
@@ -123,117 +145,129 @@
    const face=document.createElement('span');face.textContent=label;node.append(face);
   }
   if(navigationReady&&!watchlistPlace){
-   const accessibleLabel=node.getAttribute('aria-label');
-   const marker=new maplibregl.Marker({element:node,anchor:'bottom'}).setLngLat(coord).addTo(navigationMap);
-   node.setAttribute('aria-label',accessibleLabel);
-   return marker;
+   const anchor=document.createElement('div');
+   anchor.className='rahyar-figure-anchor';
+   anchor.append(node);
+   return new maplibregl.Marker({element:anchor,anchor:'bottom'}).setLngLat(coord).addTo(navigationMap);
   }
   return L.marker([coord[1],coord[0]],{interactive:!!stop,icon:L.divIcon({className:'seelane-figure-marker',html:node,iconSize:[sign?138:144,sign?156:163],iconAnchor:[sign?69:72,sign?156:163]})}).addTo(map);
  }
- function figurePreferences(){
-  const key='rahyar.figureOverrides.v1.'+(window.RahyarCloud?.user?.id||'guest');
-  let values={};
-  try{values=JSON.parse(localStorage.getItem(key)||'{}')||{};}catch{}
-  return {values,save(id,value){
-   try{localStorage.setItem(key,JSON.stringify({...values,[id]:value}));update();}
-   catch{message('This device could not save the figure change.',true);}
-  }};
- }
- function personalFigureActions(label,id,close){
-  const panel=document.createElement('div'),title=document.createElement('strong');
-  title.textContent=label;panel.append(title);
-  for(const [text,action] of [
-   ['Hide on my map',()=>figurePreferences().save(id,{hidden:true})],
-   ['Move on my map',()=>{message('Tap the new location for this figure.');window.RahyarMapPlaces?.pick(coord=>figurePreferences().save(id,{coord}));}]
-  ]){
-   const button=document.createElement('button');button.textContent=text;button.type='button';
-   button.onclick=()=>{close();action();};panel.append(button);
-  }
-  return panel;
- }
  function bindStopFigure(node,stop){
   node.tabIndex=0;node.setAttribute('role','button');node.classList.add('editable-map-figure');
-  let timer,origin,editHeld=false;
-  function cancel(){clearTimeout(timer);origin=null;editHeld=false;}
-  function open(){
+  function open(editing){
+   if(document.querySelector('dialog[open]'))return;
    const dialog=document.createElement('dialog');dialog.className='nav-feature-dialog';
    const close=document.createElement('button');close.type='button';close.textContent='Close';close.onclick=()=>dialog.close();
-   dialog.append(stop.actions(()=>dialog.close()),close);
+   const actions=editing&&stop.editActions?stop.editActions:stop.actions;
+   if(!actions)return;
+   dialog.append(actions(()=>dialog.close()),close);
    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
    document.body.append(dialog);dialog.showModal();
   }
-  node.onclick=event=>{event.stopPropagation();if(!stop.editing&&!node.closest('dialog')&&!document.querySelector('dialog[open]'))open();};
-  node.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}};
-  node.onpointerdown=event=>{
-   if(!event.isPrimary||event.button!==0)return;
-   event.stopPropagation();cancel();origin=[event.clientX,event.clientY];
-   timer=setTimeout(()=>{if(stop.editing)editHeld=true;else{cancel();if(node.isConnected)open();}},3000);
-  };
-  node.onpointermove=event=>{if(origin&&Math.hypot(event.clientX-origin[0],event.clientY-origin[1])>10)cancel();};
-  node.onpointerup=()=>{
-   const ready=editHeld;cancel();
-   if(ready)setTimeout(()=>{if(node.isConnected&&!document.querySelector('dialog[open]'))open();},0);
-  };
-  node.onpointercancel=node.onpointerleave=cancel;
-  node.oncontextmenu=event=>event.preventDefault();
+  node.onclick=event=>{event.stopPropagation();if(!stop.editing)open(false);};
+  node.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open(!!stop.editActions);}};
+  if(stop.editActions)bindRahyarMarkerHold(node,()=>open(true));
  }
  function update(){
   const live=map&&watch!==null&&!isDemo&&!guidanceOffRoute&&gpsTime&&Date.now()-gpsTime<=15000;
   updateBrands(live);
-  const visible=new Set(),prefs=figurePreferences().values;
+  if(figureSession!==session){
+   figureSession=session;
+   for(const marker of figures.values())marker.remove();
+   figures.clear();figureState.clear();passed.clear();
+  }
+  const visible=new Set();
   const editingStops=window.RahyarSharedPlaces?.editableTruckStops?.()??null;
-  function show(coord,kind,label,stop){
+  const reportedStops=window.RahyarSharedPlaces?.reportedTruckStops?.()||[];
+  const renderer=navigationReady&&!watchlistPlace?'3d':'2d';
+  function show(coord,kind,label,stop,remaining=1000,identity=label){
    if(!coord)return;
-   const person=!['city','exit','brake','speed'].includes(kind);
-   const key=[kind,label,...coord.map(value=>value.toFixed(4))].join(':');
-   if(person&&!stop&&prefs[key]?.hidden)return;
-   const display=person&&!stop&&prefs[key]?.coord||coord;
-   const id=[stop?.editing?'edit':[session,routeRevision],kind,stop?.id,...display,navigationReady&&!watchlistPlace].join(':');
+   const id=[stop?.editing?'edit':'road',kind,stop?.id||identity].join(':');
+   if(passed.has(id))return;
    visible.add(id);
-   const actions=stop||(person?{actions:close=>personalFigureActions(label,key,close)}:null);
-   if(!figures.has(id))figures.set(id,place(display,kind,label,actions));
+   let state=figureState.get(id);
+   if(!state){
+    state={coord:[...coord],kind,label,stop,entryDistance:Math.max(remaining,71),scale:stop?.editing||kind==='speed'?1:1/3};
+    figureState.set(id,state);
+   }else if(stop&&hav(state.coord,coord)>1){
+    state.coord=[...coord];
+    state.renderer=null;
+   }
+   if(stop){
+    if(!!state.stop?.editActions!==!!stop.editActions)state.renderer=null;
+    state.stop=stop;
+   }
+   paint(id,state,remaining);
+  }
+  function paint(id,state,remaining){
+   if(state.renderer!==renderer){
+    figures.get(id)?.remove();
+    figures.set(id,place(state.coord,state.kind,state.label,state.stop));
+    state.renderer=renderer;
+   }
+   if(state.kind!=='speed'&&!state.stop?.editing&&state.entryDistance>70){
+    const approached=Math.max(0,Math.min(1,(state.entryDistance-remaining)/(state.entryDistance-70)));
+    state.scale=Math.max(state.scale,(1+2*approached)/3);
+   }
+   const node=figures.get(id).getElement?.();
+   node?.style.setProperty('--rahyar-roadside-scale',String(state.scale));
   }
   if(map&&editingStops)for(const stop of editingStops)show(stop.coord,'small-stop','Edit reported truck stop',stop);
   if(live){
    const brake=typeof nextBrakeCheck==='function'&&activeRouteVehicle==='truck'?nextBrakeCheck(2000):null;
-   if(brake)show(roadsidePoint(brake.at),'brake','BRAKE CHECK');
+   if(brake)show(roadsidePoint(brake.at),'brake','BRAKE CHECK',null,brake.at-progress,brake.sourceId||brake.osmId||brake.coord?.join(',')||brake.name||'brake');
    const exit=typeof junctionManeuverType==='function'&&typeof routeManeuvers!=='undefined'&&routeManeuvers.find(step=>
     step.at>progress&&step.at-progress<=1000&&junctionManeuverType(step)==='off ramp');
    if(exit){
     const number=exit.speech?.exit,road=exit.destinations||exit.speech?.road;
     const label=number?'EXIT '+number+(road?' · '+road:''):road||'Exit';
     const direction=exit.direction||exit.speech?.modifier||'';
-    show(roadsidePoint(exit.at,direction.includes('left')?-1:1),'exit',label);
+    show(roadsidePoint(exit.at,direction.includes('left')?-1:1),'exit',label,null,exit.at-progress);
    }
    const speed=typeof speedContext==='function'?speedContext():null;
    if(Number.isFinite(lastAccuracyMeters)&&lastAccuracyMeters<=35&&speed?.next&&speed.distance>0&&speed.distance<=1000){
     show(roadsidePoint(speed.next.start),'speed',limitDisplay(speed.next.limit));
    }
    const entering=nearbyCityEntry();
-   if(entering)show(roadsidePoint(entering.at),'city',entering.name);
+   if(entering)show(roadsidePoint(entering.at),'city',entering.name,null,entering.at-progress);
    for(const facility of roadFacilities){
     if(!facility.coord||facility.at<progress||facility.at-progress>1000||facility.off>180)continue;
     if(facility.osmType==='seelane'&&facility.name==='Truck stop reported from road')continue;
     const kind=isGovernmentFacility(facility)?'inspection':facility.kind;
-    if(kind==='diesel'||kind==='fuel')show(roadsidePoint(facility.at,-1),'fuel',facility.name);
-    if(['inspection','scale','truck','rest'].includes(kind))show(facility.coord,kind,facility.name);
+    const shared=facility.osmType==='seelane'?window.RahyarSharedPlaces?.figureActions?.(facility.osmId):null;
+    if(kind==='diesel'||kind==='fuel')show(shared?facility.coord:roadsidePoint(facility.at,-1),'fuel',facility.name,shared,facility.at-progress,facility.osmId||facility.name);
+    if(['inspection','scale','truck','rest'].includes(kind))show(facility.coord,kind,facility.name,shared,facility.at-progress,facility.osmId||facility.name);
    }
-   for(const stop of editingStops?[]:window.RahyarSharedPlaces?.reportedTruckStops?.()||[]){
+   for(const stop of editingStops?[]:reportedStops){
     const {coord,direction}=stop;
     if(hav(lastPos,coord)>3250)continue;
     const point=project(coord);
     if(point.off<=100&&point.along>=progress&&point.along-progress<=3000&&(!direction||stationMatchesRoute({direction,at:point.along,off:point.off}))){
-     show(roadsidePoint(point.along),'small-stop','Driver-reported truck stop',stop);
+     show(coord,'small-stop','Driver-reported truck stop',stop,point.along-progress);
     }
    }
    for(const report of window.RahyarCloud?.reports||[]){
     if(report.category!=='police'||!Number.isFinite(report.longitude)||!Number.isFinite(report.latitude))continue;
     const point=project([report.longitude,report.latitude]);
-    if(point.off<=100&&point.along>progress&&point.along-progress<=1000)show(roadsidePoint(point.along),'police','Driver-reported police');
+    if(point.off<=100&&point.along>progress&&point.along-progress<=1000)show(roadsidePoint(point.along),'police','Driver-reported police',null,point.along-progress,report.id||[report.longitude,report.latitude].join(','));
    }
-   if(dest?.coord&&routeLength-progress>0&&routeLength-progress<=1000)show(dest.coord,'arrival','Destination');
+   if(dest?.coord&&routeLength-progress>0&&routeLength-progress<=1000)show(dest.coord,'arrival','Destination',null,routeLength-progress);
   }
-  for(const [id,marker] of figures)if(!visible.has(id)){marker.remove();figures.delete(id);}
+  for(const [id,state] of figureState){
+   if(visible.has(id))continue;
+   const removedStop=state.kind==='small-stop'&&!reportedStops.some(stop=>stop.id===state.stop?.id);
+   const removedShared=state.stop?.shared&&!window.RahyarSharedPlaces?.figureActions?.(state.stop.id);
+   if(watch!==null&&state.kind!=='speed'&&!state.stop?.editing&&!(editingStops&&state.kind==='small-stop')&&!removedStop&&!removedShared&&coords.length>1){
+    const point=project(state.coord);
+    const remaining=point.along-progress;
+    if(!live||point.off<600&&remaining>-Math.max(85,(lastAccuracyMeters||0)*2)&&remaining<3800){
+     paint(id,state,remaining);
+     continue;
+    }
+    if(remaining<=-85)passed.add(id);
+   }
+   figures.get(id)?.remove();figures.delete(id);figureState.delete(id);
+  }
   alignBrandPins();
   if(navigationMap&&navigationMap!==collisionMap){collisionMap=navigationMap;collisionMap.on('move',scheduleAlignment);}
   if(map&&map!==collisionLeaflet){collisionLeaflet=map;map.on('move zoom',scheduleAlignment);}
@@ -244,14 +278,7 @@
   alignmentFrame=requestAnimationFrame(()=>{alignmentFrame=null;alignBrandPins();});
  }
  function alignBrandPins(){
-  const occupied=[];
-  if(watch!==null&&coords.length>1)for(const marker of figures.values()){
-   const figure=marker.getElement?.();if(!figure)continue;
-   const isPerson=figure.matches('.seelane-place-figure')||figure.querySelector('.seelane-place-figure');
-   window.RahyarTripExtras?.apart(marker,isPerson?36:12,0,isPerson?occupied:[]);
-   if(isPerson&&figure.style.visibility!=='hidden')occupied.push(figure.getBoundingClientRect());
-  }
-  const obstacles=[...figures.values()].map(marker=>marker.getElement?.()).filter(node=>node?.classList?.contains('seelane-place-figure')||node?.querySelector?.('.seelane-place-figure')).map(node=>node.getBoundingClientRect());
+  const obstacles=[...figures.values()].map(marker=>marker.getElement?.()).filter(node=>node?.classList?.contains('seelane-place-figure')||node?.querySelector?.('.seelane-place-figure')).map(node=>(node.querySelector('.seelane-place-figure')||node).getBoundingClientRect());
   for(const marker of brandPins.values()){
    const anchor=marker.getElement?.(),label=anchor?.matches('.nav-brand-pin')?anchor:anchor?.querySelector('.nav-brand-pin');
    if(!label)continue;

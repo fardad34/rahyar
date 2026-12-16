@@ -7,11 +7,12 @@
  const button=(name,label,action)=>{const b=node('button','nav-icon',icon(name));b.type='button';b.title=label;b.setAttribute('aria-label',label);b.onclick=event=>{event.stopPropagation();action(event);};return b;};
  window.RahyarIcon=icon;
  let ready=false;
- let installPrompt;
+ let installPrompt,refreshInstall;
  const standalone=matchMedia('(display-mode: standalone), (display-mode: fullscreen)');
  window.addEventListener('beforeinstallprompt',event=>{
   event.preventDefault();
   installPrompt=event;
+  refreshInstall?.();
  });
  function setup(){
   if(ready||!document.querySelector('.vehicle-cards')||!$('prepare-offline'))return;ready=true;observer.disconnect();
@@ -76,24 +77,19 @@
 
   const vehicle=button('truck','Vehicle selection',()=>vehicleDialog.showModal());vehicle.id='nav-vehicle';header.append(vehicle);
   function featureDialog(id,title,content){const d=node('dialog','nav-feature-dialog','<div class="nav-dialog-heading"><h2>'+title+'</h2></div>');d.id=id;const close=button('close','Close '+title,()=>d.close());d.firstElementChild.append(close);if(content)d.append(content);document.body.append(d);return d;}
-  const installGuide=node('p','', 'On iPhone or iPad, open Rahyar in Safari. Tap Share, then Add to Home Screen, then Add.');
-  const installDialog=featureDialog('nav-install-dialog','Add to Home Screen',installGuide);
-  const installButton=node('button','nav-add-home','Add to Home Screen');
+  const installButton=node('button','nav-add-home','<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12h8m-4-4v8"/></svg>');
   installButton.id='nav-add-home';installButton.type='button';
+  installButton.title='Add to Home Screen';installButton.setAttribute('aria-label','Add to Home Screen');
   header.querySelector('.nav-brand').after(installButton);
-  const installed=()=>standalone.matches||navigator.standalone===true;
-  const refreshInstall=()=>{installButton.hidden=installed();};
+  refreshInstall=()=>{installButton.hidden=!installPrompt||standalone.matches||navigator.standalone===true;};
   standalone.addEventListener?.('change',refreshInstall);
-  window.addEventListener('appinstalled',()=>{installPrompt=undefined;installButton.hidden=true;});
+  window.addEventListener('appinstalled',()=>{installPrompt=undefined;refreshInstall();});
   refreshInstall();
   installButton.onclick=async()=>{
-   if(installPrompt){
-    const prompt=installPrompt;installPrompt=undefined;
-    try{await prompt.prompt();return;}catch{}
-   }
-   const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-   if(!apple)installGuide.textContent='Open your browser menu and choose Install app or Add to Home Screen.';
-   installDialog.showModal();
+   const prompt=installPrompt;
+   if(!prompt)return;
+   installPrompt=undefined;refreshInstall();
+   try{await prompt.prompt();}catch{}
   };
   const cards=document.querySelector('.vehicle-cards');
   const vehicleDialog=featureDialog('nav-vehicle-dialog','Choose your vehicle',cards);
@@ -144,7 +140,7 @@
     for(const region of shell.children)if(region!==header&&region!==menuDialog&&region!==cloudDialog)region.inert=locked;
     if(locked){
      for(const dialog of document.querySelectorAll('dialog[open]')){
-      if(!['nav-menu-dialog','nav-cloud-dialog','site-notice','nav-install-dialog'].includes(dialog.id))dialog.close();
+      if(!['nav-menu-dialog','nav-cloud-dialog','site-notice'].includes(dialog.id))dialog.close();
      }
      stopFreeDrive();
     }
@@ -155,7 +151,7 @@
   window.addEventListener('rahyar:account-state',refreshAccountMenu);
   queueMicrotask(refreshAccountMenu);
   if(window.rahyarMapFirst){
-   const allowed='#nav-more-controls,#nav-menu-dialog,#nav-cloud-dialog,#site-notice,#nav-add-home,#nav-install-dialog';
+   const allowed='#nav-more-controls,#nav-menu-dialog,#nav-cloud-dialog,#site-notice,#nav-add-home';
    for(const type of ['click','pointerdown','keydown','submit','contextmenu']){
     document.addEventListener(type,event=>{
      if(window.RahyarCloud?.user||event.target.closest?.(allowed)||type==='keydown'&&['Tab','Escape'].includes(event.key))return;
@@ -241,7 +237,8 @@
   const reportedStopsLabel=node('label','nav-display-field');
   const reportedStops=node('input');
   reportedStops.type='checkbox';reportedStops.id='edit-reported-truck-stops';
-  reportedStopsLabel.append(reportedStops,document.createTextNode(' Show my reported truck stops for editing'));
+  reportedStopsLabel.hidden=!window.RahyarCloud?.isAdmin;
+  reportedStopsLabel.append(reportedStops,document.createTextNode(' Show reported truck stops for editing'));
   reportedStops.onchange=()=>window.RahyarSharedPlaces?.setStopEditing(reportedStops.checked);
   layersDialog.append(reportedStopsLabel);
   const elevationControl=node('button','secondary','Elevation ahead');elevationControl.type='button';

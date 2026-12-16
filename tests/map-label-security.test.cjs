@@ -8,7 +8,7 @@ test('favorite labels stay hidden until a marker is opened and render as inert t
  const c={
   window:{RahyarTripModel:{validPoint:()=>true}},
   localStorage:{getItem:key=>key==='rahyar.mapMarks.v1'?JSON.stringify([{name:attack,coord:[1,2]}]):'[]'},
-  document:{createElement:element},navigationMap:null,navigationReady:false,map:{},setInterval:()=>0,
+  bindRahyarMarkerHold(){},document:{createElement:element},navigationMap:null,navigationReady:false,map:{},setInterval:()=>0,
   L:{
    divIcon:options=>options,
    marker:(_location,options)=>{marker=options.icon.html;return {addTo(){return this;}};},

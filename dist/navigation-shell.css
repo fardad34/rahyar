@@ -900,8 +900,9 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 }
 #nav-shell #nav-add-home {
  flex:0 0 auto;
+ width:44px;
  min-height:44px;
- padding:5px 9px;
+ padding:8px;
  border:1px solid #ffffff40;
  border-radius:12px;
  background:#142333ed;
@@ -911,9 +912,17 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
  font-weight:600;
  line-height:1.15;
 }
-#nav-install-dialog p {max-width:32ch;line-height:1.5}
 #nav-cloud-dialog :is(input:not([type=checkbox]),select,textarea) {font-size:16px}
 @media (max-width:600px) {
- #nav-shell #nav-add-home {max-width:94px;white-space:normal}
  #nav-shell .nav-trip-sheet {box-sizing:border-box;padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
+}
+
+.rahyar-figure-anchor > :is(.seelane-place-figure,.nav-posted-sign),
+.seelane-figure-marker > :is(.seelane-place-figure,.nav-posted-sign) {
+ scale:var(--rahyar-roadside-scale,1);
+ transform-origin:bottom center;
+ transition:scale .25s ease-out;
+}
+@media (prefers-reduced-motion:reduce) {
+ .rahyar-figure-anchor > *, .seelane-figure-marker > * {transition:none}
 }

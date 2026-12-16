@@ -148,18 +148,28 @@ try{
   navigationNight=localStorage.getItem('rahyar-map-theme')==='night';
   navigationSatellite=localStorage.getItem('rahyar-map-layer')==='satellite';
 }catch{}
+const satelliteRoadTiles='https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}';
+const satelliteRoadCredit='Road labels © Esri';
+let fallbackRoadLabels;
 function navigationStyle(){
   if(!navigationSatellite)return 'https://tiles.openfreemap.org/styles/'+(navigationNight?'dark':'liberty');
-  return {version:8,sources:{imagery:{type:'raster',tiles:[imageryTiles],tileSize:256,maxzoom:19,attribution:imageryCredit}},
-    layers:[{id:'imagery',type:'raster',source:'imagery',paint:{'raster-brightness-max':navigationNight ? .8 : 1}}]};
+  return {version:8,sources:{
+    imagery:{type:'raster',tiles:[imageryTiles],tileSize:256,maxzoom:19,attribution:imageryCredit},
+    'imagery-roads':{type:'raster',tiles:[satelliteRoadTiles],tileSize:256,maxzoom:19,attribution:satelliteRoadCredit}
+  },layers:[
+    {id:'imagery',type:'raster',source:'imagery',paint:{'raster-brightness-max':navigationNight ? .8 : 1}},
+    {id:'imagery-roads',type:'raster',source:'imagery-roads'}
+  ]};
 }
 function syncFallbackBasemap(){
   const tiles=navigationSatellite?imageryTiles:'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
   if(!map||fallbackSatellite===tiles)return;
   if(fallbackBasemap)map.removeLayer(fallbackBasemap);
+  if(fallbackRoadLabels){map.removeLayer(fallbackRoadLabels);fallbackRoadLabels=null;}
   fallbackSatellite=tiles;
   fallbackBasemap=L.tileLayer(tiles,
     {maxZoom:19,attribution:navigationSatellite?imageryCredit:'© OpenStreetMap contributors'}).addTo(map);
+  if(navigationSatellite)fallbackRoadLabels=L.tileLayer(satelliteRoadTiles,{maxZoom:19,zIndex:2,attribution:satelliteRoadCredit}).addTo(map);
 }
 // Approximate solar altitude at the vehicle, independent of the device time zone.
 function mapNightAt(coord,date){
@@ -269,7 +279,7 @@ function waitForNavigationStyle(){
     showRasterMapFallback('2D map · primary basemap unavailable. Retry map in Map layers.');
   },20000);
 }
-function navigationBaseSourceIds(style,satellite){return new Set(Object.entries(style.sources||{}).filter(([id,source])=>source.type===(satellite?'raster':'vector')).map(([id])=>id));}
+function navigationBaseSourceIds(style,satellite){if(satellite&&style.sources?.imagery)return new Set(['imagery']);return new Set(Object.entries(style.sources||{}).filter(([id,source])=>source.type===(satellite?'raster':'vector')).map(([id])=>id));}
 function navigationBaseTileReady(event,sourceIds){return sourceIds.has(event.sourceId)&&event.tile?.state==='loaded';}
 function completeNavigationBasemap(event){
   if(navigationBasemapReady||navigationContextLost||!navigationBaseTileReady(event,navigationBasemapSources))return;
@@ -283,6 +293,9 @@ function completeNavigationBasemap(event){
   navigationRouteRevision='';syncNavigationData();navigationMap.resize();
   const position=navigationLastPosition||lastPos||(coords.length?pointOnRoute(progress):null);
   if(position)followNavigationPosition(position,true);else if(coords.length)fitNavigationRoute();
+  window.RahyarPlaceGraphics?.update();
+  window.RahyarSharedPlaces?.draw();
+  window.RahyarMapPlaces?.draw();
   window.RahyarRouteOptions?.render();if(typeof syncTrafficLayers==='function')syncTrafficLayers(true);
 }
 
