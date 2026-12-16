@@ -18,11 +18,15 @@
   if(ready||!document.querySelector('.vehicle-cards')||!$('prepare-offline'))return;ready=true;observer.disconnect();
   document.body.classList.add('navigation-redesign');for(const dialog of document.querySelectorAll('dialog'))document.body.append(dialog);
   const shell=node('div','nav-shell');shell.id='nav-shell';document.body.append(shell);
+  const userAgent=navigator.userAgent;
+  const phone=/iPhone|iPod|Android.*Mobile|Windows Phone/i.test(userAgent);
+  const tablet=/iPad|Android(?!.*Mobile)/i.test(userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const touchViewport=matchMedia('(pointer: coarse)');
   let viewportFrame=0;
   function syncViewport(){
    const view=window.visualViewport;
    const layoutHeight=document.documentElement.clientHeight;
+   shell.classList.toggle('nav-tablet',tablet||(!phone&&navigator.maxTouchPoints>0&&document.documentElement.clientWidth>=701));
    const height=view?.height||layoutHeight;
    const editing=document.activeElement?.id==='query'&&!$('nav-search-panel')?.hidden;
    const keyboard=editing&&(!view||view.scale<=1.05)&&layoutHeight-height>100;
@@ -327,9 +331,6 @@
   },true);
   const clock=node('button','nav-map-clock');
   clock.type='button';clock.id='nav-map-clock';
-  const userAgent=navigator.userAgent;
-  const phone=/iPhone|iPod|Android.*Mobile|Windows Phone/i.test(userAgent);
-  const tablet=/iPad|Android(?!.*Mobile)/i.test(userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   if(phone)clock.hidden=true;
   else if(!tablet)clock.classList.add('nav-clock-viewport-dependent');
   let clockStyle=0;

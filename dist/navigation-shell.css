@@ -993,15 +993,16 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 #nav-shell .nav-search-panel .nav-shortcuts {flex-wrap:wrap}
 #nav-shell #query {font-size:16px!important}
 #nav-shell .nav-right-controls.nav-controls-idle {visibility:hidden;pointer-events:none}
-@media(min-width:701px) and (pointer:coarse) {
- #nav-shell .nav-right-controls {
-  right:max(108px,calc(env(safe-area-inset-right) + 98px));
-  bottom:max(24px,env(safe-area-inset-bottom));
-  display:flex!important;
-  gap:6px;
- }
- #nav-shell .nav-quick-truck-stops {right:max(162px,calc(env(safe-area-inset-right) + 152px))}
+/* The iPad rail stays vertical when a trackpad changes the primary pointer or Split View narrows the window. */
+#nav-shell.nav-tablet .nav-right-controls {
+ right:max(108px,calc(env(safe-area-inset-right) + 98px));
+ bottom:max(24px,env(safe-area-inset-bottom));
+ display:flex!important;
+ flex-direction:column;
+ align-items:center;
+ gap:6px;
 }
+#nav-shell.nav-tablet .nav-quick-truck-stops {right:max(162px,calc(env(safe-area-inset-right) + 152px))}
 #nav-shell .destination-satellite-preview {
  width:min(300px,calc(100% - 32px));
  max-height:min(420px,45%);
@@ -1014,8 +1015,12 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 }
 .nav-overview-bridge-warning {position:absolute;z-index:8;left:12px;top:30%;max-width:min(320px,65%);padding:8px;background:var(--nav-surface);border-radius:8px;pointer-events:none}
 .route-overview-leaflet-label > button {width:max-content;transform:translate(-50%,-100%)}
-@media(min-width:701px) and (max-height:580px) and (pointer:coarse) {
- #nav-shell .nav-speeds {right:max(26px,env(safe-area-inset-right))}
- #nav-shell .nav-right-controls {right:max(138px,calc(env(safe-area-inset-right) + 128px))}
- #nav-shell .nav-quick-truck-stops {right:max(192px,calc(env(safe-area-inset-right) + 182px))}
+@media(max-height:580px) {
+ #nav-shell.nav-tablet .nav-speeds {right:max(26px,env(safe-area-inset-right))}
+ #nav-shell.nav-tablet .nav-right-controls {
+  right:max(138px,calc(env(safe-area-inset-right) + 128px));
+  bottom:max(12px,env(safe-area-inset-bottom));
+  gap:2px;
+ }
+ #nav-shell.nav-tablet .nav-quick-truck-stops {right:max(192px,calc(env(safe-area-inset-right) + 182px))}
 }

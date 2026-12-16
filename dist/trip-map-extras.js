@@ -268,12 +268,13 @@
    let entry=cityMarkers.get(id);
    if(!entry){
     const label=make('div');label.className='route-city-map-label';
+    if(city.border)label.classList.add('route-border-map-label');
     const distance=make('span');label.append(make('strong',city.en||city.name),distance);
     const marker=addMarker(city.coord,label);if(!marker)continue;
     entry={marker,distance};cityMarkers.set(id,entry);
    }
    entry.distance.textContent=new Intl.NumberFormat(document.documentElement.lang||'en',{maximumFractionDigits:1}).format((city.at-progress)/1000)+' km';
-   apart(entry.marker);
+   apart(entry.marker,12,city.border?-18:0);
   }
   for(const [id,entry] of cityMarkers)if(!visible.has(id)){entry.marker.remove();cityMarkers.delete(id);}
   let upcoming;
