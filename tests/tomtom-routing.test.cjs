@@ -38,3 +38,20 @@ test('the toll preference reaches TomTom and toll sections remain identifiable',
  const data=fixture();data.routes[0].sections=[{sectionType:'TOLL',startPointIndex:0,endPointIndex:2}];
  assert.equal(convert(data).routes[0].hasTolls,true);
 });
+
+test('TomTom coalesces exact requests and preserves distinct vehicle profiles and off-route refreshes',async()=>{
+ let requests=0,charged=0;
+ const c={structuredClone,avoidTollHighways:()=>false,guidanceOffRoute:false,window:{RahyarRoutingSettings:{
+  getProvider:()=>'tomtom',getTomTomKey:()=>'test',takeTomTomRequest:()=>{charged++;return 'test';}
+ }},getJSON:async()=>({routes:[{distance:++requests}]})};
+ vm.createContext(c);vm.runInContext(fs.readFileSync('dist/truck-routing.js','utf8'),c);
+ const [first,second]=await Promise.all([c.vehicleRoutingRequest(truck),c.vehicleRoutingRequest(truck)]);
+ first.routes[0].distance=0;
+ assert.equal(second.routes[0].distance,1);
+ assert.equal((await c.vehicleRoutingRequest(truck)).routes[0].distance,1);
+ await c.vehicleRoutingRequest({...truck,costing:'auto'});
+ c.guidanceOffRoute=true;
+ await c.vehicleRoutingRequest(truck);
+ assert.equal(charged,3);
+ assert.equal(requests,3);
+});

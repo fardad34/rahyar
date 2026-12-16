@@ -79,44 +79,65 @@
   else {$('nav-shell')?.append(satellite);satellite.classList.add('destination-satellite-standalone');}
   schedulePreview();
  }
- let overviewPanel,overviewTimer,selectOverview;
+ let overviewWarning,overviewTimer,selectOverview,restartOverview;
+ const heldPointers=new Set();
  function closeOverview(){
-  clearTimeout(overviewTimer);overviewPanel?.remove();overviewPanel=null;selectOverview=null;
+  clearTimeout(overviewTimer);overviewWarning?.remove();overviewWarning=null;
+  selectOverview=null;restartOverview=null;heldPointers.clear();
  }
+ document.addEventListener('pointerdown',event=>{
+  if(!restartOverview)return;
+  heldPointers.add(event.pointerId);restartOverview();
+ },true);
+ for(const name of ['pointerup','pointercancel'])document.addEventListener(name,event=>{
+  if(heldPointers.delete(event.pointerId))restartOverview?.();
+ },true);
+ document.addEventListener('touchstart',event=>{
+  if(!restartOverview)return;
+  for(const touch of event.changedTouches)heldPointers.add('touch:'+touch.identifier);
+  restartOverview();
+ },{capture:true,passive:true});
+ for(const name of ['touchend','touchcancel'])document.addEventListener(name,event=>{
+  for(const touch of event.changedTouches)heldPointers.delete('touch:'+touch.identifier);
+  restartOverview?.();
+ },{capture:true,passive:true});
+ for(const name of ['wheel','keydown','visibilitychange'])document.addEventListener(name,()=>restartOverview?.(),true);
+ window.addEventListener('blur',()=>{heldPointers.clear();restartOverview?.();});
  function overview(routes,index,place,token){
-  closeOverview();closePreview();
+  closePreview();
   const shell=$('nav-shell');
   if(!shell||!place?.coord)return;
   confirmedPreview=true;mainMapBrowsing=true;
-  overviewPanel=make('section');overviewPanel.id='nav-route-overview';overviewPanel.setAttribute('role','region');
-  overviewPanel.setAttribute('aria-label','Full Route');
-  overviewPanel.append(make('strong','Full Route'));
-  const warnings=make('p');warnings.setAttribute('role','status');overviewPanel.append(warnings);
-  function showWarnings(route){
-   if(activeRouteVehicle==='truck')window.RahyarBridgeWarnings?.overview(route,warnings);
-   else warnings.hidden=true;
+  function showWarnings(){
+   overviewWarning?.remove();
+   if(activeRouteVehicle!=='truck'||!window.RahyarBridgeWarnings)return;
+   overviewWarning=make('div');overviewWarning.className='nav-overview-bridge-warning';
+   overviewWarning.setAttribute('role','status');overviewWarning.hidden=true;
+   shell.append(overviewWarning);
+   window.RahyarBridgeWarnings.overview(routes[index],overviewWarning,true);
   }
-  function finish(pick){
-   closeOverview();
+  function finish(){
+   closeOverview();window.RahyarRouteOptions?.render();
    if(token!==session||watch===null||dest!==place){closePreview();return;}
-   if(pick!==index)chooseRoute(pick);
    preview(place,true);
   }
-  selectOverview=finish;
-  routes.forEach((route,i)=>{
-   const button=make('button',routeOptionLabel(route,i));button.type='button';button.className='secondary';
-   if(i!==index&&window.RahyarRouteOptions?.blocked?.(route))button.disabled=true;
-   button.onclick=()=>finish(i);
-   overviewPanel.append(button);
-  });
-  shell.append(overviewPanel);
-  showWarnings(routes[index]);
+  restartOverview=()=>{
+   clearTimeout(overviewTimer);
+   if(!heldPointers.size&&!document.hidden)overviewTimer=setTimeout(finish,10000);
+  };
+  selectOverview=pick=>{
+   if(token!==session||watch===null||dest!==place)return;
+   if(pick!==index){chooseRoute(pick);if(routeChoices[pick]===activeNavigationRoute){index=pick;showWarnings();}}
+   restartOverview();
+  };
+  showWarnings();
   window.RahyarRouteOptions?.fit();
   if(!navigationReady&&map){
-   const coordinates=routes[index].geometry.coordinates.map(([lon,lat])=>[lat,lon]);
+   const coordinates=routes.filter((route,i)=>i===index||!window.RahyarRouteOptions?.blocked(route)).flatMap(route=>route.geometry.coordinates.map(([lon,lat])=>[lat,lon]));
    map.fitBounds(coordinates,{padding:[48,48],animate:false});
   }
-  overviewTimer=setTimeout(()=>finish(index),5000);
+  window.RahyarRouteOptions?.render();
+  restartOverview();
  }
  function schedulePreview(){clearTimeout(timer);timer=setTimeout(()=>closePreview(true),7000);}
  document.addEventListener('pointerdown',()=>{if(satellite&&!confirmedPreview)schedulePreview();},{passive:true});
@@ -238,9 +259,12 @@
   const host=navigationReady&&navigationMap&&!watchlistPlace?navigationMap:map;
   if(markerHost!==host){cityMarkers.forEach(entry=>entry.marker.remove());cityMarkers.clear();bumpMarker?.marker?.remove();bumpMarker=null;markerHost=host;}
   const visible=new Set();
-  if(active)for(const city of cityTargets){
+  const borders=active&&watch!==null&&typeof borderCrossings!=='undefined'?borderCrossings
+   .filter(crossing=>crossing.at>progress)
+   .map(crossing=>({coord:pointOnRoute(crossing.at),at:crossing.at,name:crossing.to.name,border:crossing.to.code})):[];
+  if(active)for(const city of [...cityTargets,...borders]){
    if(city.final||!city.coord||city.at<=progress)continue;
-   const id=city.coord.join(',');visible.add(id);
+   const id=(city.border||'city')+':'+city.coord.join(',');visible.add(id);
    let entry=cityMarkers.get(id);
    if(!entry){
     const label=make('div');label.className='route-city-map-label';
@@ -264,7 +288,13 @@
   if(bumpMarker)apart(bumpMarker.marker,22);
  }
  setInterval(update,1000);
- window.RahyarTripExtras={via,remember,preview,overview,selectOverview(index){if(!selectOverview)return false;selectOverview(index);return true;},closePreview,confirming:()=>confirmedPreview,update,saveBump,apart,clearStops(){clearTimeout(recalculate.timer);stops.length=0;repaint();},passed(remaining){stops.splice(0,Math.max(0,stops.length-remaining));repaint();},
+ window.RahyarTripExtras={via,remember,preview,overview,overviewActive:()=>!!selectOverview,selectOverview(index){if(!selectOverview)return false;selectOverview(index);return true;},closePreview,confirming:()=>confirmedPreview,update,saveBump,apart,clearStops(){clearTimeout(recalculate.timer);stops.length=0;repaint();},passed(remaining){stops.splice(0,Math.max(0,stops.length-remaining));repaint();},
+  snapshotStops:()=>stops.slice(),
+  restoreStops(saved){
+   if(!Array.isArray(saved))return;
+   stops.splice(0,stops.length,...saved.filter(stop=>stop?.coord?.length===2&&stop.coord.every(Number.isFinite)).slice(0,limit));
+   repaint();
+  },
   add(place){
    if(stops.length>=limit){message('This routing provider supports up to 14 intermediate stops.',true);return;}
    if(stops.some(stop=>hav(stop.coord,place.coord)<15))return;

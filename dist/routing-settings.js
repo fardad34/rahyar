@@ -36,15 +36,21 @@ function validateRoutingEndpoint(value) {
     // Preserve custom endpoints. Use the owner's already configured TomTom key otherwise.
     return !localStorage.getItem(key) && getTomTomKey() ? 'tomtom' : 'valhalla';
   }
+  const usageKey='rahyar.tomtom-routing-usage',monthlyLimit=1000;
+  function monthlyUsage(){
+    const now=new Date(),month=now.toISOString().slice(0,7);
+    const usage=JSON.parse(localStorage.getItem(usageKey)||'{}');
+    const count=usage.month===month?Math.max(0,Number(usage.count)||0):0;
+    const reset=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,1)).toISOString().slice(0,10);
+    return {month,count,reset};
+  }
   function tomtomRequest() {
     const apiKey=getTomTomKey();
     if (!apiKey) throw new Error('Add your TomTom key in Traffic setup before selecting TomTom routing.');
-    const month = new Date().toISOString().slice(0, 7);
-    const usageKey = 'rahyar.tomtom-routing-usage';
-    let usage;try { usage = JSON.parse(localStorage.getItem(usageKey) || '{}'); } catch { throw new Error('Routing usage storage is invalid.'); }
-    const count = usage.month === month ? Number(usage.count) || 0 : 0;
-    if (count >= 1000) throw new Error('TomTom monthly safety limit reached on this device (1,000 requests). Further requests are blocked on this device.');
-    localStorage.setItem(usageKey, JSON.stringify({month, count: count + 1}));
+    const {month,count,reset}=monthlyUsage();
+    if(count>=monthlyLimit)throw new Error('TomTom device limit reached (1,000 requests). Resets '+reset+' at 00:00 UTC. Choose a provider in Settings → Routing provider.');
+    localStorage.setItem(usageKey,JSON.stringify({month,count:count+1}));
+    window.dispatchEvent?.(new Event('rahyar:tomtom-usage'));
     return apiKey;
   }
   let routeCredit=null;
@@ -69,8 +75,19 @@ function validateRoutingEndpoint(value) {
     const select = document.createElement('select');select.id='routing-provider';
     for (const [value,text] of [['tomtom','TomTom · car / truck'],['valhalla','Valhalla · public / custom']]) { const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option); }
     select.value=provider();providerLabel.append(select);
-    const providerStatus=document.createElement('p');providerStatus.setAttribute('role','status');providerStatus.textContent='TomTom uses the key saved in Traffic setup. Safety cap: 1,000 routing requests per UTC month on this device. This does not cap other devices or account-wide billing. Keep your TomTom account on its free plan. No automatic fallback.';
-    select.onchange=()=>{localStorage.setItem('rahyar.routingProvider',select.value);window.dispatchEvent?.(new Event('rahyar:routing-provider'));providerStatus.textContent=select.value==='tomtom'?'TomTom selected. Uses your key from Traffic setup. Limit: 1,000 routing requests/month on this device. Keep the TomTom account on its free plan; this device limit cannot cap account-wide usage.':'Valhalla selected for future requests.';};
+    const providerStatus=document.createElement('p');providerStatus.setAttribute('role','status');
+    const updateStatus=()=>{
+      if(provider()!=='tomtom'){providerStatus.textContent='Valhalla selected for future requests.';return;}
+      try{
+        const {count,reset}=monthlyUsage();
+        providerStatus.textContent='TomTom on this device · '+count.toLocaleString()+' used / '+Math.max(0,monthlyLimit-count).toLocaleString()+' remaining · resets '+reset+' at 00:00 UTC.';
+      }catch{providerStatus.textContent='TomTom usage is unavailable on this device.';}
+    };
+    select.onchange=()=>{localStorage.setItem('rahyar.routingProvider',select.value);window.dispatchEvent?.(new Event('rahyar:routing-provider'));updateStatus();};
+    section.addEventListener('toggle',updateStatus);
+    window.addEventListener('rahyar:tomtom-usage',updateStatus);
+    window.addEventListener('storage',event=>{if(event.key===usageKey)updateStatus();});
+    updateStatus();
     const label = document.createElement('label');
     label.textContent = 'Custom Valhalla endpoint (only used when Valhalla is selected) ';
     const input = document.createElement('input');

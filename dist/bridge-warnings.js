@@ -117,13 +117,14 @@ function bridgeLimitValue(value,type){
    notice.hidden=false;
   }
  }
- async function overview(route,output){
-  output.textContent='Checking mapped bridge restrictions…';
+ async function overview(route,output,alertsOnly=false){
+  if(!alertsOnly)output.textContent='Checking mapped bridge restrictions…';
   try{
    const {rows}=await restrictions(route);
    const alerts=rows.filter(row=>matches(row,route)).map(row=>describe(row,activeTruckProfile)).filter(Boolean);
+   if(alertsOnly){output.hidden=!alerts.length;if(!alerts.length)return;}
    output.textContent=alerts.length?'Mapped bridge warnings: '+alerts.join(' | ')+'. Follow posted limits.':'No applicable mapped bridge alert found. Bridge clearance and axle limits may be missing.';
-  }catch{output.textContent='Bridge restrictions could not be checked. Follow posted limits.';}
+  }catch{if(!alertsOnly)output.textContent='Bridge restrictions could not be checked. Follow posted limits.';}
  }
  window.RahyarBridgeWarnings={overview,update};
 })();

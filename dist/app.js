@@ -336,6 +336,7 @@ function activateRoute(route,via,c,token) {
   activeRouteTollPreference=typeof avoidTollHighways==='function'&&avoidTollHighways();
   const revision=++routeRevision;
   prepare(route.geometry.coordinates,route.distance);
+  borderCrossings=[];
   activeCityBoundaries=new Map();activeCitySamples=routeCitySamples(coords);
   buildTravelProfile(route);
   routeManeuvers=buildRouteManeuvers(route);
@@ -603,7 +604,7 @@ function attachGpsWatch(){
   watch=navigator.geolocation.watchPosition(p=>{if(current())onPosition(p,token);},error=>{
     if(!current())return;
     gpsError(error);
-    if(error.code===1){window.rahyarSetTripIntent?.(false);stopWatch();}
+    if(error.code===1)stopWatch();
   },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
 }
 function onPosition(p,token) {
@@ -635,6 +636,7 @@ function onPosition(p,token) {
     return;
   }
   const point=project(c);
+  window.rahyarObserveTripDeviation?.(point.off,lastAccuracyMeters);
   const reliable=Number.isFinite(lastAccuracyMeters)&&lastAccuracyMeters<=50;
   const off=point.off>Math.max(45,lastAccuracyMeters*2);
   if(confirmTripArrival(c,p.timestamp,point.along)){endTrip(true);return}

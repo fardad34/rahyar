@@ -35,9 +35,10 @@
   }
   const cities=cityTargets.map(c=>({...c}));
   const facilities=roadFacilities.slice(0,600);
+  const stops=window.RahyarTripExtras?.snapshotStops();
   if(!required&&snapshot.progress===progress&&snapshot.departure===tripDeparture&&
-    JSON.stringify(snapshot.cities)===JSON.stringify(cities)&&JSON.stringify(snapshot.facilities)===JSON.stringify(facilities))return;
-  const value={...snapshot,updatedAt:Date.now(),progress,departure:tripDeparture,cities,facilities};
+    JSON.stringify(snapshot.stops)===JSON.stringify(stops)&&JSON.stringify(snapshot.cities)===JSON.stringify(cities)&&JSON.stringify(snapshot.facilities)===JSON.stringify(facilities))return;
+  const value={...snapshot,updatedAt:Date.now(),progress,departure:tripDeparture,cities,facilities,stops};
   snapshot=value;mirror(value);
   await transaction('readwrite',s=>s.put(value,'last'));
  };
@@ -48,7 +49,7 @@
  };
  window.rahyarPersistTrip=async(route,via)=>{
   previewAttempted=true;
-  const value={version:1,owner:window.RahyarCloud?.user?.id||null,route,tollPreference:typeof activeRouteTollPreference==='boolean'&&activeRouteTollPreference,alternatives:routeChoices.slice(0,6),selectedChoice:Number($('route-choice').value)||0,maneuvers:routeManeuvers,via,viaValue:$('route-via').value,destination:dest,vehicle:activeRouteVehicle,profile:activeTruckProfile,origin:route.geometry.coordinates[0],savedAt:Date.now(),progress,departure:tripDeparture,cities:cityTargets.map(c=>({...c})),facilities:roadFacilities.slice(0,600)};
+  const value={version:1,owner:window.RahyarCloud?.user?.id||null,route,tollPreference:typeof activeRouteTollPreference==='boolean'&&activeRouteTollPreference,alternatives:routeChoices.slice(0,6),selectedChoice:Number($('route-choice').value)||0,maneuvers:routeManeuvers,via,viaValue:$('route-via').value,destination:dest,stops:window.RahyarTripExtras?.snapshotStops(),vehicle:activeRouteVehicle,profile:activeTruckProfile,origin:route.geometry.coordinates[0],savedAt:Date.now(),progress,departure:tripDeparture,cities:cityTargets.map(c=>({...c})),facilities:roadFacilities.slice(0,600)};
   snapshot=value;mirror(value);try{await transaction('readwrite',s=>s.put(value,'last'));render();}catch(error){$('offline-status').textContent=error.message;}
  };
  window.rahyarPrepareKnownCoverage=async token=>{
@@ -108,7 +109,8 @@
  };
  function restorePreview(explicit=false){
   const upgrading=!explicit&&window.rahyarPendingTripUpgrade?.(snapshot?.destination?.coord);
-  if(!explicit&&window.rahyarMapFirst&&(!upgrading||snapshot?.owner&&snapshot.owner!==window.RahyarCloud?.user?.id))return;
+  const resuming=!explicit&&!upgrading&&window.rahyarPendingActiveTrip?.(snapshot);
+  if(!explicit&&window.rahyarMapFirst&&(!(upgrading||resuming)||snapshot?.owner&&snapshot.owner!==window.RahyarCloud?.user?.id))return;
   if(!explicit){try{if(Number(localStorage.getItem('rahyar.tripEndedAt'))>=(snapshot?.updatedAt||snapshot?.savedAt||1))return;}catch{}}
   if(!snapshot||document.body.classList.contains('notice-required')||previewAttempted)return;
   previewAttempted=true;
@@ -123,6 +125,7 @@
    buildTravelProfile(snapshot.route);routeManeuvers=buildRouteManeuvers(snapshot.route);
    progress=Math.max(0,Math.min(routeLength,snapshot.progress||0));const departureTime=new Date(snapshot.departure?.time||snapshot.savedAt);tripDeparture={place:snapshot.departure?.place||{coord:snapshot.origin},time:Number.isFinite(departureTime.getTime())?departureTime:new Date()};activeTruckProfile=snapshot.profile;
    pendingVia=snapshot.via||null;
+   window.RahyarTripExtras?.restoreStops(snapshot.stops);
    routeViaPlace=pendingVia?.points?null:pendingVia;
    viaRouteDistance=routeViaPlace?(snapshot.route.legs?.[0]?.distance??null):null;
    let along=0;
@@ -147,7 +150,7 @@
    $('map-status').textContent='Saved origin → '+snapshot.destination.name+' · GPS tracking is off';
    $('start').textContent='Start & revalidate saved route';
    message('Your selected route was restored for review. Start a trip online to revalidate the current vehicle and restrictions.');
-   if(upgrading||!window.rahyarMapFirst)window.rahyarRestoreUpgradeSession?.();
+   if(upgrading||resuming||!window.rahyarMapFirst)window.rahyarRestoreUpgradeSession?.(resuming||null);
    if(activeNavigationRoute.provider==='tomtom'&&typeof loadSpeedAhead==='function')loadSpeedAhead(true);
   }catch{$('offline-status').textContent='Saved route preview could not be restored. Start a fresh trip.';}
  }

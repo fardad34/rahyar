@@ -161,11 +161,32 @@ async function segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternat
   },{canadaOnly,maxRequests:47,alternativeCount:alternatives,onProgress:count=>{if(typeof message==='function'&&(typeof routeBusy==='undefined'||routeBusy!=='detour-repair'))message('Calculating '+vehicleLabel(activeRouteVehicle)+' route · section '+count+'…');}});
   const {alternativeRoutes=[],...primary}=route;const provider=typeof window!=='undefined'&&window.RahyarRoutingSettings?.getProvider?.()==='tomtom'?'tomtom':null;return [primary,...alternativeRoutes].slice(0,6).map(r=>provider?{...r,provider}:r);
 }
+const tomtomRouteCache=new Map();
+let tomtomCacheCredential;
 async function vehicleRoutingRequest(request,timeout,purpose=''){
   const settings=typeof window!=='undefined'?window.RahyarRoutingSettings:null;
   if(settings?.getProvider?.()==='tomtom'){
+    const body=JSON.stringify({...request,provider:'tomtom',...(avoidTollHighways()?{avoidTolls:true}:{})});
+    const credential=settings.getTomTomKey?.();
+    if(credential!==tomtomCacheCredential){tomtomRouteCache.clear();tomtomCacheCredential=credential;}
+    const cacheable=!!credential&&!(typeof guidanceOffRoute!=='undefined'&&guidanceOffRoute);
+    const cached=cacheable&&tomtomRouteCache.get(body);
+    if(cached&&cached.until>Date.now())return structuredClone(await cached.pending);
+
     const key=settings.takeTomTomRequest();
-    return getJSON('/api/route',{method:'POST',headers:{'Content-Type':'application/json','X-Rahyar-TomTom-Key':key},body:JSON.stringify({...request,provider:'tomtom',...(avoidTollHighways()?{avoidTolls:true}:{})})},timeout??32000);
+    const pending=getJSON('/api/route',{method:'POST',headers:{'Content-Type':'application/json','X-Rahyar-TomTom-Key':key},body},timeout??32000);
+    if(!cacheable)return pending;
+    const entry={until:Infinity,pending};
+    tomtomRouteCache.set(body,entry);
+    if(tomtomRouteCache.size>24)tomtomRouteCache.delete(tomtomRouteCache.keys().next().value);
+    try{
+      const data=await pending;
+      entry.until=Date.now()+60000;
+      return structuredClone(data);
+    }catch(error){
+      if(tomtomRouteCache.get(body)===entry)tomtomRouteCache.delete(body);
+      throw error;
+    }
   }
   const endpoint=typeof window!=='undefined'?window.RahyarRoutingSettings?.getEndpoint():null;
   if(endpoint&&endpoint!=='https://valhalla1.openstreetmap.de/route')return getJSON(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)},timeout??32000);
