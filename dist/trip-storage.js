@@ -88,6 +88,7 @@
   if(gpsWatch!==null){navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null;}render();$('offline-status').textContent='Saved route and offline app cache deleted.';
  };
  function restorePreview(explicit=false){
+  if(!explicit&&window.rahyarMapFirst)return;
   if(!explicit){try{if(Number(localStorage.getItem('rahyar.tripEndedAt'))>=(snapshot?.updatedAt||snapshot?.savedAt||1))return;}catch{}}
   if(!snapshot||document.body.classList.contains('notice-required')||previewAttempted)return;
   previewAttempted=true;
@@ -117,7 +118,7 @@
    $('map-status').textContent='Saved origin → '+snapshot.destination.name+' · GPS tracking is off';
    $('start').textContent='Start & revalidate saved route';
    message('Your selected route was restored for review. Start a trip online to revalidate the current vehicle and restrictions.');
-   window.rahyarRestoreUpgradeSession?.();
+   if(!window.rahyarMapFirst)window.rahyarRestoreUpgradeSession?.();
    if(activeNavigationRoute.provider==='tomtom'&&typeof loadSpeedAhead==='function')loadSpeedAhead(true);
   }catch{$('offline-status').textContent='Saved route preview could not be restored. Start a fresh trip.';}
  }

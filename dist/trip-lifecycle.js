@@ -7,10 +7,11 @@
  window.rahyarMarkTripEnded=()=>{try{localStorage.setItem(endedKey,String(Date.now()));}catch{}};
  let intent=false,refreshing=false;
  try{const durable=localStorage.getItem(intentKey);intent=durable?durable==='active':sessionStorage.getItem(intentKey)==='active';}catch{try{intent=sessionStorage.getItem(intentKey)==='active';}catch{}}
+ if(window.rahyarMapFirst)intent=false;
  window.rahyarSetTripIntent=active=>{intent=active;try{sessionStorage.setItem(intentKey,active?'active':'inactive');}catch{}try{localStorage.setItem(intentKey,active?'active':'inactive');}catch{}};
  let lastWatchAttach=0;
  function attachLiveWatch(){
-  if(!intent||!dest||isDemo||!navigator.geolocation)return;
+  if(!intent||!dest||isDemo||!navigator.geolocation||(window.rahyarMapFirst&&!window.RahyarCloud?.user))return;
   lastWatchAttach=Date.now();
   attachGpsWatch();
   $('route-vehicle').disabled=true;$('start').hidden=true;$('stop').hidden=false;$('end-trip').hidden=false;

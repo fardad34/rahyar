@@ -26,7 +26,9 @@
 
   let playlists = [{id: 'music', name: 'Music', entries: []}];
   let selectedId = 'music';
-  let database;
+  let database, libraryKey='playlists', libraryRevision=0;
+  let mediaOwner, preferenceCache={}, preferenceSync=false;
+  const mediaDialogs=new Set();
   let selectedMedia;
   let fileUrl;
   let playAttempt = 0;
@@ -199,7 +201,11 @@
   };
 
   quickToggle.onclick = togglePlayback;
-  if(repeatTrack)repeatTrack.onclick=()=>{repeatMode=(repeatMode+1)%3;refreshControls();};
+  if(repeatTrack)repeatTrack.onclick=()=>{
+    const value=(repeatMode+1)%3;
+    try{savePreference('repeatMode',value);}catch{repeatMode=value;status('Could not save the repeat setting.');}
+    refreshControls();
+  };
   for(const [control,offset] of [[previousTrack,-1],[nextTrack,1]]){
     if(control)control.onclick=()=>{const track=adjacentTrack(offset);if(track)selectMedia(selectedMedia.list,track);};
   }
@@ -244,7 +250,7 @@
     };
     try {
       const tx = database.transaction('library', 'readwrite');
-      tx.objectStore('library').put({playlists, selectedId}, 'playlists');
+      tx.objectStore('library').put({playlists, selectedId}, libraryKey);
       tx.oncomplete = () => done(true);
       tx.onabort = tx.onerror = () => done(false);
     } catch {
@@ -296,10 +302,89 @@
     const b=html('button',label,cls||'secondary');b.type='button';b.onclick=fn;return b;
   };
   const safeUrl=value=>{try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null;}catch{return null;}};
-  const readList=key=>{try{const list=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(list)?list:[];}catch{return [];}};
-  const customRadio=readList('rahyar.customRadio.v1'),podcasts=readList('rahyar.podcasts.v1');
-  const hiddenStations=new Set(readList('rahyar.hiddenStations.v1'));
-  const youtubeLinks=readList('rahyar.youtubeLinks.v1').slice(0,3);
+  const preferenceKeys=['customRadio','podcasts','hiddenStations','youtubeLinks','repeatMode'];
+  const customRadio=[],podcasts=[],youtubeLinks=[];
+  const hiddenStations=new Set();
+  const mediaClaimKey='rahyar.media.importOwner';
+  const legacyKey=key=>'rahyar.'+key+'.v1';
+  function readLocal(key,fallback) {
+    try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}
+  }
+  function accountKey(owner) {
+    return 'rahyar.media.preferences.'+(owner||'guest');
+  }
+  function applyPreference(key,value) {
+    if(key==='repeatMode'){
+      repeatMode=[0,1,2].includes(value)?value:0;
+      return;
+    }
+    const list=Array.isArray(value)?value:[];
+    if(key==='hiddenStations'){
+      hiddenStations.clear();
+      for(const item of list)hiddenStations.add(item);
+      return;
+    }
+    const target={customRadio,podcasts,youtubeLinks}[key];
+    target.splice(0,target.length,...(key==='youtubeLinks'?list.slice(0,3):list));
+  }
+  function savePreference(key,value) {
+    const next={...preferenceCache,[key]:{value,pending:!!mediaOwner}};
+    localStorage.setItem(accountKey(mediaOwner),JSON.stringify(next));
+    preferenceCache=next;
+    applyPreference(key,value);
+    void syncPreferences();
+  }
+  async function syncPreferences() {
+    const owner=mediaOwner, client=window.RahyarCloud?.client?.();
+    if(!owner||!client||preferenceSync||!navigator.onLine)return;
+    preferenceSync=true;
+    let completed=false;
+    try{
+      const {data,error}=await client.from('rahyar_media_preferences').select('preference,value').eq('user_id',owner);
+      if(error||owner!==mediaOwner)return;
+      const remote=new Map(data.map(row=>[row.preference,row.value]));
+      const next={...preferenceCache}, changes=[];
+      for(const key of preferenceKeys){
+        const local=next[key];
+        if(local?.pending){
+          let value=local.value;
+          if(local.imported&&remote.has(key)){
+            const existing=remote.get(key);
+            if(key==='youtubeLinks'&&Array.isArray(existing)&&Array.isArray(value))value=Array.from({length:3},(_,i)=>existing[i]||value[i]||'');
+            else if(Array.isArray(existing)&&Array.isArray(value)){
+              const entries=new Map();
+              for(const item of [...value,...existing])entries.set(item?.url||item?.id||item,item);
+              value=[...entries.values()];
+            }else value=existing;
+          }
+          changes.push({key,local,value});
+        }else if(remote.has(key)){
+          next[key]={value:remote.get(key)};
+        }
+      }
+      if(changes.length){
+        const {error:writeError}=await client.from('rahyar_media_preferences').upsert(
+          changes.map(({key,value})=>({user_id:owner,preference:key,value})),{onConflict:'user_id,preference'});
+        if(writeError||owner!==mediaOwner)return;
+      }
+      const updated={...preferenceCache};
+      for(const key of preferenceKeys)if(!updated[key]?.pending&&next[key])updated[key]=next[key];
+      for(const {key,local,value} of changes)if(updated[key]===local)updated[key]={value};
+      if(JSON.stringify(updated)!==JSON.stringify(preferenceCache)){
+        const redraw=preferenceKeys.some(key=>JSON.stringify(updated[key]?.value)!==JSON.stringify(preferenceCache[key]?.value));
+        localStorage.setItem(accountKey(owner),JSON.stringify(updated));
+        preferenceCache=updated;
+        if(redraw){
+          for(const key of preferenceKeys)applyPreference(key,updated[key]?.value);
+          renderLibrary();
+        }
+      }
+      completed=true;
+    }catch{}finally{
+      preferenceSync=false;
+      if(owner!==mediaOwner||(completed&&Object.values(preferenceCache).some(entry=>entry.pending)))void syncPreferences();
+    }
+  }
   const mediaHeading=(name,body)=>{const section=html('section',null,'media-dashboard-section');section.append(html('h3',name),body);return section;};
   let player,artwork,trackTitle,time,clock,previous,play,next,artworkUrl,artworkFile;
   function initDashboardPlayer(){
@@ -417,12 +502,10 @@
     try{
       if(stations.includes(entry)){
         const next=[...hiddenStations,entry.id];
-        localStorage.setItem('rahyar.hiddenStations.v1',JSON.stringify(next));
-        hiddenStations.add(entry.id);
+        savePreference('hiddenStations',next);
       }else{
         const next=customRadio.filter(item=>item!==entry);
-        localStorage.setItem('rahyar.customRadio.v1',JSON.stringify(next));
-        customRadio.splice(0,customRadio.length,...next);
+        savePreference('customRadio',next);
       }
     }catch{status('Could not save the radio change.');return;}
     if(selectedMedia?.entry===entry)clearMedia();
@@ -430,15 +513,15 @@
   }
   function deletePodcast(item){
     const next=podcasts.filter(entry=>entry!==item);
-    try{localStorage.setItem('rahyar.podcasts.v1',JSON.stringify(next));}
+    try{savePreference('podcasts',next);}
     catch{status('Could not save the podcast change.');return;}
-    podcasts.splice(0,podcasts.length,...next);
     if(selectedMedia?.entry.id?.startsWith(item.url+'#'))clearMedia();
     renderLibrary();
   }
 
   function formDialog(title,fields,onSubmit){
     const dialog=html('dialog',null,'nav-feature-dialog');const form=html('form');form.append(html('h2',title));
+    mediaDialogs.add(dialog);dialog.addEventListener('close',()=>mediaDialogs.delete(dialog),{once:true});
     const inputs=fields.map(([label,type,required])=>{const input=html('input');input.type=type;input.required=required;input.placeholder=label;input.setAttribute('aria-label',label);form.append(input);return input;});
     const feedback=html('p');feedback.setAttribute('role','status');const save=html('button','Save','primary');save.type='submit';
     form.append(save,control('Cancel',()=>dialog.close()),feedback);
@@ -449,7 +532,7 @@
     formDialog('Add radio station',[['Station name','text',true],['HTTPS stream URL','url',true],['Logo URL (optional)','url',false]],([name,url,logo])=>{
       url=safeUrl(url);if(!name||!url)throw Error('Enter a name and an HTTPS stream URL.');
       const next=[...customRadio,{name,url,logo:safeUrl(logo),id:crypto.randomUUID()}];
-      localStorage.setItem('rahyar.customRadio.v1',JSON.stringify(next));customRadio.splice(0,customRadio.length,...next);
+      savePreference('customRadio',next);
     });
   }
   const audioExtensions='.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.aiff,.aif,.wma,.m4b';
@@ -465,6 +548,7 @@
   }
   function createPlaylist(list){
     const dialog=html('dialog',null,'nav-feature-dialog'),form=html('form');
+    mediaDialogs.add(dialog);dialog.addEventListener('close',()=>mediaDialogs.delete(dialog),{once:true});
     form.append(html('h2',list?'Edit playlist':'New playlist'));
     const name=html('input');
     name.placeholder='Playlist name';name.setAttribute('aria-label','Playlist name');name.required=true;name.value=list?.name||'';
@@ -692,7 +776,7 @@
     const feedback=html('p');feedback.setAttribute('role','status');feedback.className='media-youtube-feedback';
     for(let i=0;i<3;i++){
       const field=html('input');field.type='url';field.placeholder=i===2?'YouTube or direct video link':'Paste link';field.value=youtubeLinks[i]||'';field.setAttribute('aria-label',i===2?'Video link 3':'YouTube link '+(i+1));
-      field.onchange=()=>{youtubeLinks[i]=field.value;try{localStorage.setItem('rahyar.youtubeLinks.v1',JSON.stringify(youtubeLinks));}catch{}};
+      field.onchange=()=>{const next=Array.from({length:3},(_,index)=>index===i?field.value:youtubeLinks[index]||'');try{savePreference('youtubeLinks',next);}catch{status('Could not save the video link.');}};
       const play=control('▶',()=>{
         const id=videoId(field.value),url=!id&&i===2?directVideoUrl(field.value):null;
         if(!id&&!url){feedback.textContent=i===2?'Enter a YouTube link or a direct HTTPS video URL.':'Enter a valid YouTube video link.';return;}
@@ -715,7 +799,9 @@
     return {name:channel.querySelector('title')?.textContent||'Podcast',logo:safeUrl(channel.querySelector('image url')?.textContent),entries};
   }
   function openPodcast(item){
-    const dialog=html('dialog',null,'nav-feature-dialog');dialog.append(html('h2',item.name),control('Close',()=>dialog.close()));
+    const dialog=html('dialog',null,'nav-feature-dialog');
+    mediaDialogs.add(dialog);dialog.addEventListener('close',()=>mediaDialogs.delete(dialog),{once:true});
+    dialog.append(html('h2',item.name),control('Close',()=>dialog.close()));
     const list=html('div');dialog.append(list);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
     list.textContent='Loading episodes…';
     loadPodcast(item.url).then(feed=>list.replaceChildren(...feed.entries.map(entry=>control(entry.name,()=>{dialog.close();selectMedia(feed,entry);}))),()=>{list.textContent='The feed is unavailable in this browser.';});
@@ -725,9 +811,11 @@
     for(const item of podcasts)rail.append(managedTile(tile(item.name,'Podcast',()=>openPodcast(item),item.logo),item.name,()=>deletePodcast(item)));
     rail.append(tile('Add podcast','＋',()=>formDialog('Add podcast',[['Podcast RSS URL','url',true]],async ([url])=>{
       url=safeUrl(url);if(!url)throw Error('Enter an HTTPS RSS URL.');
+      const revision=libraryRevision;
       const feed=await loadPodcast(url);
+      if(revision!==libraryRevision)return;
       const next=[...podcasts.filter(item=>item.url!==url),{url,name:feed.name,logo:feed.logo}];
-      localStorage.setItem('rahyar.podcasts.v1',JSON.stringify(next));podcasts.splice(0,podcasts.length,...next);
+      savePreference('podcasts',next);
     })));
     return mediaHeading('Podcasts',rail);
   }
@@ -843,8 +931,81 @@
   stationPicker.replaceChildren(...stations.map((item, index) => new Option(item.name, String(index))));
   byId('media-add-station').onclick = () => addEntries([stations[Number(stationPicker.value)]]);
 
-  async function initializeLibrary() {
+  const emptyPlaylist=()=>[{id:'music',name:'Music',entries:[]}];
+  function loadAccountLibrary(owner,revision) {
+    if(!database)return;
+    const tx=database.transaction('library','readwrite');
+    const library=tx.objectStore('library');
+    const claim=library.get('importOwner');
+    claim.onsuccess=()=>{
+      if(revision!==libraryRevision)return;
+      const legacy=!claim.result||claim.result===owner;
+      const key=owner?'playlists.'+owner:legacy?'playlists':'playlists.guest';
+      libraryKey=key;
+      const request=library.get(key);
+      request.onsuccess=()=>{
+        let saved=request.result;
+        if(owner&&!claim.result){
+          const previous=library.get('playlists');
+          previous.onsuccess=()=>{
+            if(revision!==libraryRevision)return;
+            saved??=previous.result;
+            if(saved)library.put(saved,key);
+            library.put(owner,'importOwner');
+          };
+        }
+        tx.oncomplete=()=>{
+          if(revision!==libraryRevision)return;
+          if(saved?.playlists?.length){playlists=saved.playlists;selectedId=saved.selectedId;}
+          renderLibrary();
+        };
+      };
+    };
+  }
+  function switchMediaAccount() {
+    const user=window.RahyarCloud?.user;
+    const owner=user&&!user.is_anonymous?user.id:null;
+    if(owner===mediaOwner)return;
+    const initial=mediaOwner===undefined;
+    mediaOwner=owner;
+    const revision=++libraryRevision;
+    if(!initial){
+      for(const dialog of mediaDialogs)dialog.close();
+      stopYoutube();clearMedia();
+    }
+    libraryKey=owner?'playlists.'+owner:'playlists.guest';
+    playlists=emptyPlaylist();
+    selectedId='music';
+    preferenceCache=readLocal(accountKey(owner),{});
+    try{
+      const claimed=localStorage.getItem(mediaClaimKey);
+      if(!claimed){
+        for(const key of preferenceKeys)if(!Object.hasOwn(preferenceCache,key)){
+          const value=readLocal(legacyKey(key),undefined);
+          if(value!==undefined)preferenceCache[key]={value,pending:!!owner,imported:!!owner};
+        }
+        if(owner){
+          const guest=readLocal(accountKey(null),{});
+          for(const key of preferenceKeys)if(guest[key]&&(!preferenceCache[key]||preferenceCache[key].imported)){
+            preferenceCache[key]={value:guest[key].value,pending:true,imported:true};
+          }
+          localStorage.setItem(accountKey(owner),JSON.stringify(preferenceCache));
+          localStorage.removeItem(accountKey(null));
+          localStorage.setItem(mediaClaimKey,owner);
+        }
+      }
+    }catch{}
+    for(const key of preferenceKeys)applyPreference(key,preferenceCache[key]?.value);
     renderLibrary();
+    loadAccountLibrary(owner,revision);
+    void syncPreferences();
+  }
+  async function initializeLibrary() {
+    switchMediaAccount();
+    window.addEventListener('rahyar:account-state',switchMediaAccount);
+    window.addEventListener('online',syncPreferences);
+    document.addEventListener('click',event=>{if(event.target.closest?.('#nav-radio'))void syncPreferences();});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)void syncPreferences();});
     try {
       database = await new Promise((resolve, reject) => {
         const request = indexedDB.open('rahyar.media', 1);
@@ -852,16 +1013,7 @@
         request.onsuccess = () => resolve(request.result);
         request.onerror = request.onblocked = reject;
       });
-      const saved = await new Promise((resolve, reject) => {
-        const request = database.transaction('library').objectStore('library').get('playlists');
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = reject;
-      });
-      if (saved?.playlists?.length) {
-        playlists = saved.playlists;
-        selectedId = saved.selectedId;
-        renderLibrary();
-      }
+      loadAccountLibrary(mediaOwner,libraryRevision);
     } catch {
       byId('media-save-status').textContent = 'Saved playlists are unavailable in this browser.';
     } finally {

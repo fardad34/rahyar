@@ -32,7 +32,7 @@ function initStartScreen(){
   $('retry-route').hidden=true;
   $('retry-weather').hidden=true;
   $('weather-status').textContent='Arrival forecasts load after you start a trip.';
-  $('use-location').onclick=previewCurrentLocation;message('');updateRegionPanel();loadRegions().then(updateRegionPanel).catch(()=>{});restoreLastDestination();
+  $('use-location').onclick=previewCurrentLocation;message('');updateRegionPanel();loadRegions().then(updateRegionPanel).catch(()=>{});if(!window.rahyarMapFirst)restoreLastDestination();
   previewCurrentLocation();
 }
 
