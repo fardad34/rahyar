@@ -37,8 +37,9 @@ function setNavigationAudioMixing() {
   try {
     const session=window.navigator?.audioSession;
     if (!session) return false;
-    if (session.type!=='ambient') session.type='ambient';
-    return session.type==='ambient';
+    const type=window.RahyarMedia?.wantsAudioPlayback?.()?'playback':'ambient';
+    if (session.type!==type) session.type=type;
+    return session.type===type;
   } catch {return false;}
 }
 

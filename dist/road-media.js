@@ -35,6 +35,24 @@
   let saveAttempt = 0;
   let playbackWanted = false, playbackRevision = 0, navigationSpeechHolds = 0, navigationResumePending = false;
 
+  function updateAudioSession(active) {
+    const session = window.navigator?.audioSession;
+    try {
+      if (session) {
+        if (active && session.type !== 'playback') session.type = 'playback';
+        else if (!active && session.type === 'playback') session.type = 'ambient';
+      }
+    } catch {}
+  }
+
+  function updateMediaSession() {
+    const session = window.navigator?.mediaSession;
+    if (!session || !selectedMedia) return;
+    try {
+      session.playbackState = audio.paused ? 'paused' : 'playing';
+    } catch {}
+  }
+
   function status(text) {
     for (const element of statuses) element.textContent = text;
   }
@@ -79,6 +97,8 @@
     clearTimeout(playbackTimer);
     starting = false;
     audio.pause();
+    updateAudioSession(false);
+    updateMediaSession();
     refreshControls();
   }
 
@@ -90,6 +110,12 @@
     if (fileUrl) URL.revokeObjectURL(fileUrl);
     fileUrl = undefined;
     selectedMedia = undefined;
+    const session = window.navigator?.mediaSession;
+    if (session) {
+      session.metadata = null;
+      session.playbackState = 'none';
+      setMediaActions(false);
+    }
     status('');
     refreshControls();
   }
@@ -97,6 +123,7 @@
   function resumePlayback() {
     if (!selectedMedia) return;
     playbackWanted = true;
+    updateAudioSession(true);
     const {entry} = selectedMedia;
     const attempt = ++playAttempt;
     starting = true;
@@ -136,6 +163,11 @@
     }
     clearMedia();
     selectedMedia = {list, entry};
+    const session = window.navigator?.mediaSession;
+    if (session) {
+      if (window.MediaMetadata) session.metadata = new window.MediaMetadata({title:entry.name,artist:'Rahyar',album:list.name});
+      setMediaActions(true);
+    }
     fileUrl = entry.file ? URL.createObjectURL(entry.file) : undefined;
     audio.src = fileUrl || entry.url;
     resumePlayback();
@@ -144,6 +176,7 @@
   // Safari can pause HTML media when speech takes audio focus. Preserve user intent,
   // not just volume, and never restart a replaced/explicitly paused/ended source.
   window.RahyarMedia = {
+    wantsAudioPlayback: () => playbackWanted && !!selectedMedia,
     beginNavigationSpeech() {
       const revision=playbackRevision, source=audio.src;
       const resumeWanted=playbackWanted && !!selectedMedia && (starting || !audio.paused || navigationSpeechHolds>0 || navigationResumePending);
@@ -170,7 +203,23 @@
   for(const [control,offset] of [[previousTrack,-1],[nextTrack,1]]){
     if(control)control.onclick=()=>{const track=adjacentTrack(offset);if(track)selectMedia(selectedMedia.list,track);};
   }
-  audio.onplay = audio.onpause = refreshControls;
+  audio.onplay = audio.onpause = () => {
+    updateMediaSession();
+    refreshControls();
+  };
+  function setMediaActions(active) {
+    const mediaSession = window.navigator?.mediaSession;
+    const actions = {
+      play: resumePlayback,
+      pause: pausePlayback,
+      stop: pausePlayback,
+    };
+    for (const [action, handler] of Object.entries(actions)) {
+      try {
+        mediaSession.setActionHandler(action, active ? () => {if (selectedMedia) handler();} : null);
+      } catch {}
+    }
+  }
   audio.onended = () => {
     if (!selectedMedia) return;
     const {list, entry} = selectedMedia;
