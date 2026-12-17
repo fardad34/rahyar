@@ -68,14 +68,30 @@ const RahyarAddressSharing = (() => {
       navigator.share(data).catch(error=>{if(error.name!=='AbortError')void copy();});
     }else void copy();
   }
+  function removeSelected(){
+    const items=selected();
+    if(!items.length)return;
+    const count=items.length;
+    const prompt=count===1?'Delete “'+items[0].label+'” from saved addresses?':'Delete '+count+' selected addresses?';
+    if(!window.confirm(prompt))return;
+    const status=$('delete-saved-addresses-status');
+    if(!writeSavedPlaces(savedPlaces.filter(item=>!selection.has(key(item))),status))return;
+    status.textContent=count===1?'Address deleted.':count+' addresses deleted.';
+  }
   function refreshActions(){
-    const count=selected().length;
+    const items=selected();
+    selection=new Set(items.map(key));
+    const count=items.length;
     $('share-saved-addresses').disabled=!count;
+    $('delete-saved-addresses').disabled=!count;
     $('share-address-google').hidden=count!==1;
   }
   function setup(){
     const bar=document.createElement('div');bar.className='saved-address-share-bar';
     const send=itemButton('Share selected',share);send.id='share-saved-addresses';
+    const remove=itemButton('Delete selected',removeSelected);remove.id='delete-saved-addresses';
+    const status=document.createElement('p');status.id='delete-saved-addresses-status';
+    status.setAttribute('role','status');
     const google=itemButton('Open in Google Maps',()=>{
       const [item]=selected();if(!item)return;
       const [longitude,latitude]=item.place.coord;
@@ -84,8 +100,8 @@ const RahyarAddressSharing = (() => {
       window.open(url.href,'_blank','noopener');
     });
     google.id='share-address-google';
-    bar.append(send,google);
-    $('save-place-list').before(bar);
+    bar.append(send,remove,google);
+    $('save-place-list').before(bar,status);
     window.addEventListener('rahyar:account-state',checkIncoming);
     window.addEventListener('hashchange',checkIncoming);
     refreshActions();
@@ -131,8 +147,9 @@ const RahyarAddressSharing = (() => {
   function row(item,button){
     const wrapper=document.createElement('div');wrapper.className='saved-address-share-row';
     const check=document.createElement('input');check.type='checkbox';check.checked=selection.has(key(item));
-    check.setAttribute('aria-label','Select '+item.label+' for sharing');
+    check.setAttribute('aria-label','Select '+item.label);
     check.onchange=()=>{
+      $('delete-saved-addresses-status').textContent='';
       if(check.checked)selection.add(key(item));else selection.delete(key(item));
       refreshActions();
     };
@@ -140,7 +157,7 @@ const RahyarAddressSharing = (() => {
     return wrapper;
   }
   function account(owner){
-    if(owner!==previousOwner){selection=new Set();previousOwner=owner;}
+    if(owner!==previousOwner){selection=new Set();previousOwner=owner;$('delete-saved-addresses-status').textContent='';}
   }
   return {setup,row,account,refreshActions};
 })();

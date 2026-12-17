@@ -970,6 +970,8 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .route-map-label {font-size:16px;font-weight:750;line-height:1.25}
 
 .saved-address-share-bar {display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+#delete-saved-addresses:not(:disabled) {color:#ffb8bc;border-color:#b97077}
+#delete-saved-addresses-status:empty {margin:0}
 #save-place-list .saved-address-share-row {display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center}
 .saved-address-share-row input,.saved-address-import-row input {justify-self:center;width:22px;height:22px;min-height:0;accent-color:#9be5cd}
 .saved-address-import-row {display:grid;grid-template-columns:36px 1fr;align-items:center;min-height:46px}
