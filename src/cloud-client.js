@@ -14,7 +14,7 @@ function sessionLabel(){
  $('cloud-signout').hidden=!user;$('cloud-auth').hidden=!!user;
  profile.hidden=!user;
  if(user){
-  profile.querySelector('.profile-role').textContent='';
+  profile.querySelector('.profile-role').textContent=state.isAdmin?'Administrator':'';
   profileName.value=meta.display_name||'';
   profilePhone.value=meta.contact_phone||'';
   profileEmail.textContent=user.email||'';
@@ -30,7 +30,7 @@ async function fetchReports(){
  const context=window.rahyarReportContext?.()||{};
  if(context.bounds){const b=context.bounds;q=q.gte('latitude',b.south).lte('latitude',b.north).gte('longitude',b.west).lte('longitude',b.east);}
  const {data,error}=await q;
- if(error){message('Shared reports unavailable. Cached observations expire normally; retrying.');return;}
+ if(error){reportsInterrupted=true;message('Shared reports unavailable. Cached observations expire normally; retrying.');return;}
  state.reports=data;message(data.length===500?'Showing 500 most recent reports in this area. Narrow the map for more.':'Shared reports connected · '+state.queue.length+' queued');notify();
 }
 async function connectReports(){
@@ -48,8 +48,10 @@ async function connectReports(){
    const {data}=await state.client.from('rahyar_trip_contacts').select('phone').eq('user_id',user.id).maybeSingle();
    if(state.user?.id===user.id&&data?.phone&&!profilePhone.value)profilePhone.value=data.phone;
   }
-  const {data:admin}=await state.client.rpc('rahyar_claim_admin');
-  if(state.user?.id===user.id){setAdmin(admin===true);profile.querySelector('.profile-role').textContent=admin===true?'Administrator':'Driver account';}
+  const {data:admin,error}=await state.client.rpc('rahyar_claim_admin');
+  if(state.user?.id!==user.id)return;
+  if(error)reportsInterrupted=true;
+  if(!error){setAdmin(admin===true);profile.querySelector('.profile-role').textContent=admin===true?'Administrator':'Driver account';}
  }
  document.dispatchEvent(new CustomEvent('rahyar:auth'));
  if(state.channel){await state.client.removeChannel(state.channel);state.channel=null;}
@@ -116,47 +118,102 @@ function renderReports(){
  }
  window.rahyarRenderReportMarkers?.(rows);
 }
-let sessionRevision=0;
-let sessionChanges=Promise.resolve();
-function queueSession(session){
- sessionChanges=sessionChanges.catch(()=>{}).then(()=>applySession(session));
+let sessionRevision=0, sessionChanges=Promise.resolve(), recovery, retryAdmission=false, reportsInterrupted=false;
+const admissionKey='rahyar.admittedAccount.v1';
+function admittedAccount(){
+ try{return localStorage.getItem(admissionKey);}catch{return null;}
+}
+function rememberAdmission(id){
+ try{if(id)localStorage.setItem(admissionKey,id);else localStorage.removeItem(admissionKey);}catch{}
+}
+function queueSession(session,event){
+ const revision=++sessionRevision;
+ sessionChanges=sessionChanges.catch(()=>{}).then(()=>applySession(session,event,revision));
  return sessionChanges;
 }
-async function applySession(session){
- const revision=++sessionRevision;
+async function applySession(session,event,revision){
+ if(revision!==sessionRevision)return;
  const user=session?.user&&!session.user.is_anonymous?session.user:null;
- if(window.rahyarMapFirst&&user&&state.user?.id!==user.id){
-  if(state.user){state.user=null;setAdmin(false);sessionLabel();}
+ const changed=(state.user?.id||null)!==(user?.id||null);
+ if(changed&&state.user){
+  state.user=null;setAdmin(false);sessionLabel();
+ }
+ if(window.rahyarMapFirst&&user&&(changed||retryAdmission)){
+  let denied=false;
   try{
    const response=await fetch('/.netlify/functions/seelane-access',{
-    method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:'{}'
+    method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
+    body:'{}',signal:AbortSignal.timeout(10000)
    });
    const access=await response.json();
    if(revision!==sessionRevision)return;
-   if(!response.ok||!access.allowed)throw Error(access.error||'Account access unavailable.');
+   denied=response.status===403||(response.ok&&access.allowed===false);
+   if(!response.ok||access.allowed!==true)throw Error(access.error||'Account access unavailable.');
+   retryAdmission=false;
+   rememberAdmission(user.id);
   }catch(error){
-   if(revision===sessionRevision)message(error.message);
-   return;
+   if(revision!==sessionRevision)return;
+   retryAdmission=!denied;
+   if(denied){
+    rememberAdmission(null);
+    if(state.user){state.user=null;setAdmin(false);sessionLabel();}
+    message(error.message);return;
+   }
+   message('Account connection interrupted. Retrying automatically.');
+   if(admittedAccount()!==user.id)return;
   }
  }
  if(revision!==sessionRevision)return;
- if(state.user?.id!==user?.id)setAdmin(false);
+ if(!user){retryAdmission=false;rememberAdmission(null);}
  state.user=user;
- sessionLabel();
- await connectReports();
+ if(changed||event==='USER_UPDATED'||event==='INITIAL_SESSION')sessionLabel();
+ if(changed||event==='INITIAL_SESSION')void reconnectReports();
 }
-async function init(){
- if(state.started)return;state.started=true;
- try{
-  state.queue=JSON.parse(localStorage.getItem(queueKey)||'[]');if(!Array.isArray(state.queue))state.queue=[];
-  const response=await fetch('/api/config');if(!response.ok)throw Error('Backend configuration unavailable');const config=await response.json();
-  state.client=createClient(config.url,config.publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
-  const {data}=await state.client.auth.getSession();
-  state.client.auth.onAuthStateChange((event,session)=>{
-   if(event!=='INITIAL_SESSION')setTimeout(()=>queueSession(session).catch(()=>message('Account connection failed. Try signing in again.')),0);
-  });
-  await queueSession(data.session);
- }catch{message('Shared reports unavailable. Existing navigation remains usable.');}
+async function reconnectReports(){
+ if(!navigator.onLine){reportsInterrupted=true;return;}
+ reportsInterrupted=false;
+ try{await connectReports();}
+ catch{reportsInterrupted=true;}
+}
+async function accountFetch(input,options){
+ const response=await fetch(input,options);
+ const url=new URL(input instanceof Request?input.url:input);
+ if(url.pathname.endsWith('/auth/v1/token')&&url.searchParams.get('grant_type')==='refresh_token'&&
+  (response.status===408||response.status===429||response.status>=500)){
+  // The auth SDK retains the saved session on retryable transport failures.
+  throw new TypeError('Account refresh temporarily unavailable');
+ }
+ return response;
+}
+function recoverAccount(){
+ if(recovery||!state.started||!navigator.onLine)return recovery;
+ recovery=(async()=>{
+  if(!state.client){
+   const response=await fetch('/api/config',{signal:AbortSignal.timeout(10000)});
+   if(!response.ok)throw Error('Backend configuration unavailable');
+   const config=await response.json();
+   state.client=createClient(config.url,config.publishableKey,{global:{fetch:accountFetch},auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+   state.client.auth.onAuthStateChange((event,session)=>{
+    if(event!=='INITIAL_SESSION')setTimeout(()=>queueSession(session,event).catch(()=>message('Account connection interrupted. Retrying automatically.')),0);
+   });
+  }
+  const revision=sessionRevision;
+  const {data,error}=await state.client.auth.getSession();
+  if(error)throw error;
+  if(revision===sessionRevision)await queueSession(data.session,'RECOVERY');
+  if(state.user){
+   window.dispatchEvent(new Event('rahyar:account-reconnected'));
+   if(reportsInterrupted)void reconnectReports();
+  }
+ })().catch(()=>message('Account connection interrupted. Retrying automatically.')).finally(()=>{recovery=null;});
+ return recovery;
+}
+function init(){
+ if(state.started)return;
+ state.started=true;
+ try{state.queue=JSON.parse(localStorage.getItem(queueKey)||'[]');}catch{}
+ if(!Array.isArray(state.queue))state.queue=[];
+ return recoverAccount();
 }
 const profile=document.createElement('form');
 profile.id='rahyar-profile';profile.hidden=true;
@@ -224,7 +281,9 @@ const callbackError=callbackParams.get('error_description')||new URLSearchParams
 if(callbackError)message('Email sign-in failed. Request a new link or use your password.');
 authForm.onsubmit=async event=>{
  event.preventDefault();
- if(!state.client){message('Account service is still connecting. Try again shortly.');return;}
+ if(!navigator.onLine){message('Internet is unavailable. Sign in when connected.');return;}
+ if(!state.client)await recoverAccount();
+ if(!state.client){message('Account service is reconnecting. Try again shortly.');return;}
  const email=emailField.value.trim(),password=passwordField.value;
  const redirect=location.origin+'/';
  const action=event.submitter?.value||(passwordField.disabled?'email-link':'signin');
@@ -240,12 +299,17 @@ authForm.onsubmit=async event=>{
 $('cloud-signout').onclick=async()=>{
  if(!state.client)return;
  const {error}=await state.client.auth.signOut();if(error){message('Sign out failed. Retry when connected.');return;}
- ++sessionRevision;state.user=null;setAdmin(false);state.reports=[];profilePhoto.value='';sessionLabel();message('Signed out.');notify();
+ ++sessionRevision;rememberAdmission(null);retryAdmission=false;state.user=null;setAdmin(false);state.reports=[];profilePhoto.value='';sessionLabel();message('Signed out.');notify();
 };
 $('shared-retry').onclick=async()=>{await flush();await fetchReports();};
-window.addEventListener('online',flush);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){fetchReports();flush();}});
-setInterval(()=>{if(state.user){fetchReports();flush();notify();}},30000);
+window.addEventListener('offline',()=>{reportsInterrupted=true;if(state.user)message('Offline. Your account and saved data remain available on this device.');});
+window.addEventListener('online',()=>void recoverAccount());
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void recoverAccount();});
+setInterval(()=>{
+ if(!state.started||document.hidden||!navigator.onLine)return;
+ if(!state.client||!state.user||retryAdmission||reportsInterrupted)void recoverAccount();
+ if(state.user){void flush();notify();}
+},30000);
 window.RahyarCloud={init,submit,refresh:fetchReports,stationKey,stationStatus:(station,heading)=>stationStatus(state.reports,stationKey(station),heading),get user(){return state.user;},get isAdmin(){return state.isAdmin;},get reports(){return currentReports();},get queueLength(){return state.queue.length;},client:()=>state.client};
 if(!document.body.classList.contains('notice-required'))init();
 else new MutationObserver((_,observer)=>{if(!document.body.classList.contains('notice-required')){observer.disconnect();init();}}).observe(document.body,{attributes:true,attributeFilter:['class']});

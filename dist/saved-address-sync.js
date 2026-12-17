@@ -122,6 +122,7 @@ const RahyarAddressSync = (() => {
       switchAccount();
       window.addEventListener('rahyar:account-state',switchAccount);
       window.addEventListener('online',switchAccount);
+      window.addEventListener('rahyar:account-reconnected',switchAccount);
       document.addEventListener('visibilitychange',()=>{if(!document.hidden)switchAccount();});
       setInterval(()=>{if(!document.hidden)void sync();},15000);
     },
