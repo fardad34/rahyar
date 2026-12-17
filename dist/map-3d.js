@@ -284,7 +284,7 @@ function navigationBaseTileReady(event,sourceIds){return sourceIds.has(event.sou
 function completeNavigationBasemap(event){
   if(navigationBasemapReady||navigationContextLost||!navigationBaseTileReady(event,navigationBasemapSources))return;
   if(!navigationMap.getLayer('journey-line'))return;
-  navigationBasemapReady=true;navigationReady=true;navigationFailed=false;styleRetryDelay=60000;clearTimeout(navigationStyleTimer);
+  navigationBasemapReady=true;navigationReady=true;navigationFailed=false;styleRetryDelay=15000;clearTimeout(navigationStyleTimer);
   const host=$('navigation-map');
   window.RahyarMapRecovery?.(true);
   host.hidden=false;host.classList.add('ready');host.style.visibility='visible';host.style.pointerEvents='auto';
@@ -299,16 +299,21 @@ function completeNavigationBasemap(event){
   window.RahyarRouteOptions?.render();if(typeof syncTrafficLayers==='function')syncTrafficLayers(true);
 }
 
-let lastStyleRetry=0,styleRetryDelay=60000;
+let lastStyleRetry=0,styleRetryDelay=15000,graphicsRecovery=null;
 function retryNavigationStyle(){
- if(!navigationMap||navigationContextLost)return;
+ if(!navigationMap)return;
  lastStyleRetry=Date.now();
+ if(navigationContextLost){
+  try{graphicsRecovery?.restoreContext();}catch{}
+  return;
+ }
  waitForNavigationStyle();
  navigationMap.setStyle(navigationStyle(),{diff:false});
 }
-function recoverNavigationAfterWake(){
- if(document.hidden||!navigationFailed||navigationContextLost||!navigator.onLine||Date.now()-lastStyleRetry<styleRetryDelay)return;
- styleRetryDelay=Math.min(styleRetryDelay*2,300000);
+function recoverNavigationAfterWake(reconnected=false){
+ if(document.hidden||!navigationFailed||!navigator.onLine||
+    Date.now()-lastStyleRetry<(reconnected===true?3000:styleRetryDelay))return;
+ styleRetryDelay=Math.min(styleRetryDelay*2,90000);
  retryNavigationStyle();
 }
 function initNavigationMap(){
@@ -322,7 +327,12 @@ function initNavigationMap(){
   if(!window.maplibregl){button.disabled=true;$('map-render-status').textContent='2D fallback · 3D map library unavailable';return}
   const host=document.createElement('div');host.id='navigation-map';host.setAttribute('aria-label','3D route map');$('map').after(host);
   try{
-    navigationMap=new maplibregl.Map({container:host,transformRequest:(url)=>typeof trafficTransformRequest==='function'?trafficTransformRequest(url):{url},style:navigationStyle(),center:[-100,50],zoom:4,pitch:navigationPitch?60:0,maxPitch:70,touchPitch:false,attributionControl:{compact:true,customAttribution:'Road markers © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'},antialias:false});
+    navigationMap=new maplibregl.Map({container:host,transformRequest:(url)=>typeof trafficTransformRequest==='function'?trafficTransformRequest(url):{url},style:navigationStyle(),center:[-100,50],zoom:4,pitch:navigationPitch?60:0,maxPitch:70,touchPitch:false,maxTileCacheZoomLevels:3,attributionControl:{compact:true,customAttribution:'Road markers © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'},antialias:false});
+    try{
+      const glCanvas=navigationMap.getCanvas();
+      const gl=glCanvas.getContext('webgl2')||glCanvas.getContext('webgl');
+      graphicsRecovery=gl?.getExtension('WEBGL_lose_context')||null;
+    }catch{}
     const canvas=navigationMap.getCanvasContainer();
     let blockMultiTouch=false;
     const preventMultiTouch=event=>{
@@ -365,12 +375,12 @@ function initNavigationMap(){
     navigationMap.on('webglcontextlost',event=>{
       event.originalEvent?.preventDefault?.();navigationContextLost=true;navigationBasemapReady=false;
       clearTimeout(navigationStyleTimer);
+      lastStyleRetry=Date.now();
       showRasterMapFallback('2D fallback · Graphics context lost');
     });
     navigationMap.on('webglcontextrestored',()=>{
       navigationContextLost=false;
-      waitForNavigationStyle();
-      navigationMap.setStyle(navigationStyle(),{diff:false});
+      retryNavigationStyle();
     });
     let userMovingMap=false;
     navigationMap.on('movestart',event=>{
@@ -398,7 +408,8 @@ function initNavigationMap(){
     waitForNavigationStyle();
     setInterval(recoverNavigationAfterWake,15000);
     window.addEventListener('resize',()=>navigationMap?.resize());
-    window.addEventListener('online',recoverNavigationAfterWake);
+    window.addEventListener('online',()=>recoverNavigationAfterWake(true));
+    document.addEventListener('visibilitychange',()=>recoverNavigationAfterWake(true));
   }catch(error){console.warn('3D map initialization failed',error);
     navigationFailed=true;
     host.hidden=true;

@@ -8,3 +8,15 @@ test('route exclusion validation preserves bounded avoidance coordinates and rej
 test('cloud JSON key ordering does not prevent matching an otherwise identical saved truck profile',()=>{const t=trip();t.profile={height:4.15,width:2.6};t.trace=[{coord:t.origin.coord},{coord:t.destination.coord}];assert(M.reusable(t,t.origin.coord,t.destination.coord,'truck',{width:2.6,height:4.15}));});
 
 test('debug consent is isolated by account and does not carry from a previous driver to a new one',()=>{const storage=new Map([[M.consentKey('driver-a'),'true']]);assert.equal(storage.get(M.consentKey('driver-a')),'true');assert.equal(storage.get(M.consentKey('driver-b')),undefined);assert.equal(storage.get(M.consentKey(null)),undefined);});
+
+test('learning uses real fixes on each side of an outage without treating the missing interval as evidence',()=>{
+ const t=trip();
+ const points=[-123,-122.9,-122.8,-122.7,-122.6,-122.5,-122.4,-122.3,-122.2,-122.1,-122.01,-122];
+ t.status='completed';
+ t.trace=points.map((x,i)=>({coord:[x,49],gap:i===4}));
+ const query={origin:t.origin.coord,destination:t.destination.coord,vehicle:'truck',profile:{height:4.15}};
+ const trace=M.learningTrace(t,query);
+ assert(trace.length>=4);
+ assert(!trace.some(([x])=>x===points[3]||x===points[4]));
+ assert.equal(M.learningTrace(t,{...query,profile:{height:4.5}}).length,0);
+});

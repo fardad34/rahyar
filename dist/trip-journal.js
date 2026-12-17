@@ -10,16 +10,56 @@
     const cursor=store.openCursor();
     cursor.onsuccess=()=>{const c=cursor.result;if(c){const v=c.value;v.syncPending=v.dirtyCloud&&v.status!=='active'?1:0;c.update(v);c.continue();}};
    });
- const deletingTrips=new Set();
+ const deletingTrips=new Set(),backupKey='rahyar.journal.backup.v1';
+ let backup=new Map();
+ try{backup=new Map(JSON.parse(localStorage.getItem(backupKey)||'[]').filter(([,trip])=>M.validReport(trip)));}catch{}
+ function saveBackup(){
+  localStorage.setItem(backupKey,JSON.stringify([...backup].slice(-4)));
+ }
+ function compactTrip(trip){
+  const thin=(list,limit)=>list.length<=limit?list:list.filter((p,i)=>
+   i%Math.ceil(list.length/limit)===0||i===list.length-1||p.gap||list[i+1]?.gap);
+  return {...trip,trace:thin(trip.trace,1600),planned:thin(trip.planned,500),
+   latestPlanned:undefined,routeChanges:trip.routeChanges.slice(-60)};
+ }
  async function store(trip){
   if(deletingTrips.has(trip.id))return;
   trip.syncPending=trip.dirtyCloud&&trip.status!=='active'?1:0;
-  await transaction('readwrite',table=>table.put(trip));
+  try{
+   await transaction('readwrite',table=>table.put(trip));
+   if(backup.delete(trip.id))try{saveBackup();}catch{}
+  }catch{
+   backup.delete(trip.id);backup.set(trip.id,compactTrip(trip));
+   try{saveBackup();}catch{status('Trip held in memory. Device storage could not save it.');}
+  }
  }
  async function all(){
-  return (await transaction('readonly',table=>table.index('date').getAll())).reverse();
+  let rows=[];
+  try{rows=await transaction('readonly',table=>table.index('date').getAll());}
+  catch{status(backup.size?'Showing locally recovered trip reports.':'Trip storage is temporarily unavailable.');}
+  const merged=new Map(rows.map(trip=>[trip.id,trip]));
+  for(const [id,trip] of backup)merged.set(id,trip);
+  return [...merged.values()].sort((a,b)=>b.startedAt.localeCompare(a.startedAt));
  }
- async function checkpoint(){if(!active||!dirty)return;const value=structuredClone(active);dirty=false;try{localStorage.setItem(key,value.id);await store(value);}catch(e){dirty=true;status(e.message);}}
+ async function pendingReports(){
+  let rows=[];
+  try{rows=await transaction('readonly',table=>table.index('pending').getAll(1));}catch{}
+  const pending=new Map(rows.map(trip=>[trip.id,trip]));
+  for(const [id,trip] of backup){
+   if(trip.syncPending===1)pending.set(id,trip);
+   else pending.delete(id);
+  }
+  return [...pending.values()];
+ }
+ let writes=Promise.resolve();
+ async function checkpoint(){
+  if(!active||!dirty)return writes;
+  const value=structuredClone(active);
+  dirty=false;
+  try{localStorage.setItem(key,value.id);}catch{}
+  writes=writes.catch(()=>{}).then(()=>store(value));
+  return writes;
+ }
  function status(text){const detail=$('trip-journal-detail');const e=detail?.open?$('journal-detail-status'):$('journal-status');if(e)e.textContent=text;}
  async function visibleTrips(){const u=window.RahyarCloud?.user?.id||null;return (await all()).filter(t=>(t.ownerId||null)===u);}
  function client(){return window.RahyarCloud?.client();}
@@ -29,24 +69,27 @@
   const c=client(),userId=window.RahyarCloud.user.id;
   try{
    const enrollment=await c.rpc('rahyar_automatic_trip_diagnostics');
-   if(enrollment.error||window.RahyarCloud?.user?.id!==userId)return;
+   if(window.RahyarCloud?.user?.id!==userId)return;
+   if(enrollment.error){status('Report sync is waiting for the account service. It will retry.');return;}
    const automatic=enrollment.data===true;
-   const rows=await transaction('readonly',table=>table.index('pending').getAll(1));
+   const rows=await pendingReports();
    for(const t of rows.filter(t=>t.status!=='active'&&t.dirtyCloud&&t.ownerId===userId&&!deletingTrips.has(t.id))){
    if(window.RahyarCloud?.user?.id!==userId)return;
-   const {error}=await c.from('rahyar_trip_journals').upsert({id:t.id,user_id:userId,started_at:t.startedAt,ended_at:t.endedAt,status:t.status,debug_consent:automatic||t.debugConsent===true,data:M.shareSnapshot(t),updated_at:new Date().toISOString()});
-   if(error){status('Server sync pending: '+error.message);break;}t.dirtyCloud=false;await store(t);status(automatic?'Test trip report sent automatically to the private debug inbox.':'Report synchronized privately.');
+   let data=M.shareSnapshot(t);
+   if(new Blob([JSON.stringify(data)]).size>2200000)data=M.shareSnapshot(compactTrip(t));
+   const {error}=await c.from('rahyar_trip_journals').upsert({id:t.id,user_id:userId,started_at:t.startedAt,ended_at:t.endedAt,status:t.status,debug_consent:automatic||t.debugConsent===true,data,updated_at:new Date().toISOString()});
+   if(error){status('Server sync pending: '+error.message);if(error.code==='23514')continue;break;}t.dirtyCloud=false;await store(t);status(automatic?'Test trip report sent automatically to the private debug inbox.':'Report synchronized privately.');
   }}finally{syncing=false;}
  }
  async function pull(offset=0,limit=25,from='',to=''){
-  const u=window.RahyarCloud?.user;if(!u||!navigator.onLine)return 0;let query=client().from('rahyar_trip_journals').select('data,debug_consent').eq('user_id',u.id).order('started_at',{ascending:false}).range(offset,offset+limit-1);if(from)query=query.gte('started_at',new Date(from+'T00:00:00').toISOString());if(to)query=query.lte('started_at',new Date(to+'T23:59:59').toISOString());const {data,error}=await query;if(error){status('Cloud history unavailable; showing device records.');return 0;}const unsynced=new Set((await transaction('readonly',table=>table.index('pending').getAll(1))).map(trip=>trip.id));if(window.RahyarCloud?.user?.id!==u.id)return 0;for(const row of data){if(M.validReport(row.data)&&row.data.id!==active?.id&&!unsynced.has(row.data.id))await store({...row.data,ownerId:u.id,dirtyCloud:false,debugConsent:row.debug_consent});}return data.length;
+  const u=window.RahyarCloud?.user;if(!u||!navigator.onLine)return 0;let query=client().from('rahyar_trip_journals').select('data,debug_consent').eq('user_id',u.id).order('started_at',{ascending:false}).range(offset,offset+limit-1);if(from)query=query.gte('started_at',new Date(from+'T00:00:00').toISOString());if(to)query=query.lte('started_at',new Date(to+'T23:59:59').toISOString());const {data,error}=await query;if(error){status('Cloud history unavailable; showing device records.');return 0;}const unsynced=new Set((await pendingReports()).map(trip=>trip.id));if(window.RahyarCloud?.user?.id!==u.id)return 0;for(const row of data){if(M.validReport(row.data)&&row.data.id!==active?.id&&!unsynced.has(row.data.id))await store({...row.data,ownerId:u.id,dirtyCloud:false,debugConsent:row.debug_consent});}return data.length;
  }
  async function exportable(){if(window.RahyarCloud?.user){let offset=0;while(await pull(offset,100)===100)offset+=100;}return visibleTrips();}
  async function begin(origin,token=session){
   await restorePromise;if(token!==session)return;if(active&&window.RahyarCloud?.user?.id&&active.ownerId!==window.RahyarCloud.user.id)await finish(false);if(active?.status==='active'&&active.destination.coord.join(',')!==dest.coord.join(','))await finish(false);if(token!==session||active?.status==='active')return;
   const departure=tripDeparture?.place?.coord&&M.validPoint(tripDeparture.place.coord)?tripDeparture.place.coord:origin;const departureDate=new Date(tripDeparture?.time||Date.now());const startedAt=Number.isFinite(departureDate.getTime())?departureDate.toISOString():new Date().toISOString();const partialStart=M.meters(departure,origin)>300||Date.now()-new Date(startedAt).getTime()>60000;
   active={version:1,device:navigator.userAgent,screenSize:[innerWidth,innerHeight],partialStart,appCommit:build,ownerId:window.RahyarCloud?.user?.id||null,id:id(),startedAt,endedAt:null,status:'active',origin:{coord:[...departure],label:'GPS '+departure[1].toFixed(5)+', '+departure[0].toFixed(5)+' · address unavailable'},destination:structuredClone(dest),vehicle:activeRouteVehicle,profile:structuredClone(activeTruckProfile),planned:[],plannedMeters:0,actualMeters:0,trace:[],routeChanges:[],debugConsent:localStorage.getItem(M.consentKey(window.RahyarCloud?.user?.id))==='true',dirtyCloud:true};dirty=true;await checkpoint();if(pendingRoute){routeSelected(pendingRoute);pendingRoute=null;}else if(coords.length>1){routeSelected({geometry:{coordinates:coords},distance:routeLength,duration:typeof timeAtDistance==='function'?timeAtDistance(routeLength):0},'restored active route');}
-  const trip=active;findMapPinAddress(departure).then(address=>{if(address){trip.origin.label=address.label;dirty=true;checkpoint();}}).catch(()=>{});
+  const trip=active;if(!trip)return;findMapPinAddress(departure).then(address=>{if(address){trip.origin.label=address.label;dirty=true;checkpoint();}}).catch(()=>{});
  }
  function routeSelected(route,reason='provider'){if(!active||active.status!=='active'){pendingRoute=route;return;}const line=route.geometry?.coordinates;if(!line?.length)return;if(!active.planned.length){active.planned=structuredClone(line);active.plannedMeters=route.distance;}active.latestPlanned=structuredClone(line);if(pendingChoices){active.routeOptions=pendingChoices;pendingChoices=null;}active.routeChanges.push({at:new Date().toISOString(),reason,distance:route.distance,duration:route.duration,avoidedRoads:window.RahyarMapPlaces?.avoids?.(activeRouteVehicle)||[]});active.dirtyCloud=true;dirty=true;checkpoint();}
  let pendingChoices;
@@ -55,7 +98,7 @@
   if(active?.status==='active'){active.routeOptions=pendingChoices;pendingChoices=null;dirty=true;}
  }
  function record(position){if(!active||active.status!=='active')return;const fix={coord:[position.coords.longitude,position.coords.latitude],time:position.timestamp||Date.now(),accuracy:position.coords.accuracy};if(M.appendFix(active,fix)){dirty=true;active.dirtyCloud=true;}}
- async function finish(completed){if(!active)return;const finishingTrip=active;active.status=completed?'completed':'cancelled';active.endedAt=new Date().toISOString();active.dirtyCloud=true;dirty=true;await checkpoint();if(active===finishingTrip)active=null;pendingRoute=null;localStorage.removeItem(key);void sync().catch(()=>{});}
+ async function finish(completed){if(!active)return;const finishingTrip=active;active.status=completed?'completed':'cancelled';active.endedAt=new Date().toISOString();active.dirtyCloud=true;dirty=true;await checkpoint();if(active===finishingTrip)active=null;pendingRoute=null;try{localStorage.removeItem(key);}catch{}void sync().catch(()=>{});}
  function routeSVG(trip){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 680 300');svg.setAttribute('role','img');svg.setAttribute('aria-label','Suggested purple route and recorded orange GPS track; schematic map without a basemap');const paths=[{line:trip.planned,color:'#8e44df'},...trip.trace.reduce((groups,p)=>{if(p.gap||!groups.length)groups.push({line:[],color:'#e67e22'});groups.at(-1).line.push(p.coord);return groups;},[])],points=paths.flatMap(p=>p.line||[]).filter(M.validPoint);if(!points.length)return svg;const bounds=points.reduce((b,p)=>[Math.min(b[0],p[0]),Math.max(b[1],p[0]),Math.min(b[2],p[1]),Math.max(b[3],p[1])],[180,-180,90,-90]);const [minX,maxX,minY,maxY]=bounds;for(const {line,color}of paths){const poly=document.createElementNS(svg.namespaceURI,'polyline');poly.setAttribute('points',(line||[]).filter(M.validPoint).map(p=>(20+(p[0]-minX)/Math.max(.00001,maxX-minX)*640).toFixed(1)+','+(280-(p[1]-minY)/Math.max(.00001,maxY-minY)*260).toFixed(1)).join(' '));poly.setAttribute('fill','none');poly.setAttribute('stroke',color);poly.setAttribute('stroke-width','4');svg.append(poly);}return svg;}
  function showOnMap(trip){
   $('trip-journal-dialog').close();const oldFollow=cockpitMapFollow;cockpitMapFollow=false;
@@ -175,6 +218,7 @@
      if(error)throw error;
     }
     await transaction('readwrite',table=>table.delete(trip.id));
+    if(backup.delete(trip.id))saveBackup();
     await show();status('Trip deleted.');
    }catch(error){status(error.message);}
    finally{deletingTrips.delete(trip.id);}
@@ -257,24 +301,28 @@
    try{const canadaOnly=regionAt(origin)?.country==='CA'&&(regionAt(dest.coord)?.country||dest.country)==='CA';const routes=await requestRoadRoutes([origin,...points,dest.coord],0,undefined,gpsTravelHeading,canadaOnly);if(captured!==session||!routes.length)return;pendingVia={name:'Previous driver corridor (revalidated)',points,memoryRoute:true};displayRouteChoices(routes,0);activateRoute(routes[0],pendingVia,lastPos||origin,session);marker.remove();}catch(error){message(truckRouteErrorMessage(error),true);}
   });b.className='route-map-label';const marker=new maplibregl.Marker({element:b,offset:[0,-75]}).setLngLat(origin).addTo(navigationMap);
  }
- async function preferredPoints({origin,destination,vehicle,profile}){
-  const local=await visibleTrips();
-  if(window.RahyarCloud?.user&&navigator.onLine){
-   await Promise.race([pull(0,50).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,450))]);
+ async function preferredPoints(query){
+  const memory=window.RahyarRouteMemory;
+  if(!memory)return null;
+  const cutoff=memory.cutoff();
+  const recent=async()=>(await visibleTrips()).filter(trip=>Date.parse(trip.endedAt)>cutoff);
+  let rows=await recent();
+  if(!rows.some(trip=>M.learningTrace(trip,query).length)&&window.RahyarCloud?.user&&navigator.onLine){
+   await Promise.race([pull(0,50).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,400))]);
+   rows=await recent();
   }
-  const candidates=(await visibleTrips()).filter(t=>M.reusable(t,origin,destination,vehicle,profile));
-  const sample=trip=>[.2,.4,.6,.8].map(f=>trip.trace[Math.floor((trip.trace.length-1)*f)].coord);
-  const groups=[];
-  for(const trip of candidates.length?candidates:local.filter(t=>M.reusable(t,origin,destination,vehicle,profile))){
-   const points=sample(trip),group=groups.find(g=>points.every((point,i)=>hav(point,g.points[i])<1600));
-   if(group)group.count++;
-   else groups.push({points,count:1});
+  const candidates=[];
+  for(const trip of rows){
+   if(candidates.length>=12)break;
+   const coordinates=M.learningTrace(trip,query);
+   if(coordinates.length<4)continue;
+   const actual={geometry:{coordinates}};
+   const planned=trip.planned.length>1?{geometry:{coordinates:trip.planned}}:null;
+   const points=memory.anchors(actual,planned?[planned]:[],{preferDeviations:!!planned});
+   if(points.length)candidates.push({points,trace:coordinates,changed:!!planned&&points.some(point=>memory.gap(point,trip.planned)>=120)});
   }
-  const group=groups.sort((a,b)=>b.count-a.count)[0];
-  if(!group)return null;
-  const points=[];
-  for(const coord of group.points)if(hav(coord,origin)>1500&&hav(coord,destination)>1500&&points.every(point=>hav(point,coord)>2000))points.push(coord);
-  return points.length?{points}:null;
+  // Actual GPS on a repeated detour is stronger evidence than points shared by both options.
+  return memory.bestDrivenPreference(candidates);
  }
  async function cohortChoice(query,routes){
   if(!window.RahyarCloud?.user||routes.length<2||!navigator.onLine)return null;

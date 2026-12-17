@@ -152,7 +152,7 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 @media(min-width:900px) and (orientation:landscape){
  #nav-shell .nav-station-warning{left:auto;right:86px;bottom:max(48px,env(safe-area-inset-bottom));translate:none;width:min(360px,calc(100vw - var(--station-sheet-edge,45vw) - 98px))}
 }
-.nav-map-fallback:not([hidden]){position:fixed;z-index:7;bottom:calc(var(--nav-sheet-height,112px) + 8px);right:10px;padding:3px 7px;background:#1b3244;color:white;border-radius:8px;font-size:12px}
+.nav-map-fallback:not([hidden]){display:flex;align-items:center;gap:6px;max-width:calc(100% - 20px);position:fixed;z-index:7;bottom:calc(var(--nav-sheet-height,112px) + 8px);right:10px;padding:3px 7px;background:#1b3244;color:white;border-radius:8px;font-size:12px}
 .nav-map-fallback button{width:auto;min-height:34px;font-size:12px}
 .nav-map-fallback button svg{display:none}
 #journal-list .journal-row{display:grid;grid-template-columns:minmax(2.2rem,auto) minmax(6rem,1fr) minmax(5rem,1.5fr) auto;align-items:stretch;gap:4px;border:0}

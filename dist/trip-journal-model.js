@@ -10,7 +10,21 @@
  function shareSnapshot(trip){return {version:1,partialStart:trip.partialStart===true,appCommit:trip.appCommit||'unknown',device:trip.device,screenSize:trip.screenSize,routeOptions:trip.routeOptions,id:trip.id,startedAt:trip.startedAt,endedAt:trip.endedAt,status:trip.status,origin:trip.origin,destination:trip.destination,vehicle:trip.vehicle,profile:trip.profile,plannedMeters:trip.plannedMeters,actualMeters:trip.actualMeters,planned:trip.planned,trace:trip.trace.map(p=>({coord:p.coord,time:p.time,gap:p.gap===true})),routeChanges:trip.routeChanges||[],legality:'Unverified: restrictions and closures must be rechecked before reuse.'};}
  function stable(value){return Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])])):value;}
  function reusable(trip,origin,destination,vehicle,profile){return !trip.partialStart&&trip.status==='completed'&&trip.vehicle===vehicle&&JSON.stringify(stable(trip.profile||null))===JSON.stringify(stable(profile||null))&&validPoint(trip.origin?.coord)&&validPoint(trip.destination?.coord)&&meters(origin,trip.origin.coord)<3000&&meters(destination,trip.destination.coord)<1000&&trip.trace.length>=2&&!trip.trace.some(p=>p.gap)&&meters(trip.trace[0].coord,origin)<3000&&meters(trip.trace.at(-1).coord,destination)<1000;}
+ function learningTrace(trip,{origin,destination,vehicle,profile}){
+  if(trip.status!=='completed'||trip.vehicle!==vehicle||
+     JSON.stringify(stable(trip.profile||null))!==JSON.stringify(stable(profile||null))||
+     !validPoint(trip.origin?.coord)||!validPoint(trip.destination?.coord)||
+     meters(origin,trip.origin.coord)>=3000||meters(destination,trip.destination.coord)>=1000)return [];
+  const trace=trip.trace||[];
+  if(trace.length<4||!validPoint(trace.at(-1).coord)||meters(trace.at(-1).coord,destination)>=1000)return [];
+  const usable=[];
+  for(const [index,fix] of trace.entries()){
+   if(!validPoint(fix.coord)||fix.gap||trace[index+1]?.gap)continue;
+   if(meters(origin,fix.coord)>1500&&meters(destination,fix.coord)>600)usable.push(fix.coord);
+  }
+  return usable;
+ }
  function validReport(t){return !!t&&t.version===1&&typeof t.id==='string'&&['active','completed','cancelled'].includes(t.status)&&validPoint(t.origin?.coord)&&validPoint(t.destination?.coord)&&Array.isArray(t.planned)&&t.planned.every(validPoint)&&Array.isArray(t.trace)&&t.trace.every(p=>validPoint(p.coord)&&Number.isFinite(p.time))&&Number.isFinite(t.plannedMeters)&&t.plannedMeters>=0&&Number.isFinite(t.actualMeters)&&t.actualMeters>=0;}
  const consentKey=userId=>'rahyar.journal.sync.'+(userId||'guest');
- const api={consentKey,validReport,validPoint,meters,appendFix,shareSnapshot,reusable};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RahyarTripModel=api;
+ const api={consentKey,validReport,validPoint,meters,appendFix,shareSnapshot,reusable,learningTrace};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RahyarTripModel=api;
 })(typeof window!=='undefined'?window:globalThis);

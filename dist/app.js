@@ -497,23 +497,33 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
     const preference=eligibleForPreference?(await Promise.race([window.RahyarJournal?.preferredPoints(tripQuery).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),1200))])
       ||window.RahyarRouteMemory?.find(tripQuery)):null;
     if(token!==session)return;
+    let directError;
     const [routes,extra,remembered]=await Promise.all([
-      requestRoadRoutes(points,hav(c,dest.coord)<=35000?5:undefined,undefined,heading,canadaOnly).catch(error=>{if(preference)return [];throw error;}),
-      suggested?requestRoadRoutes([c,...suggested.points,dest.coord],0,15000,heading,canadaOnly).catch(()=>[]):[],
+      requestRoadRoutes(points,hav(c,dest.coord)<=35000?5:undefined,undefined,heading,canadaOnly).catch(error=>{if(preference){directError=error;return [];}throw error;}),
+      suggested?requestRoadRoutes([c,...suggested.points,dest.coord],0,15000,heading,canadaOnly,{through:true}).catch(()=>[]):[],
       preference?requestRoadRoutes([c,...preference.points,dest.coord],0,undefined,heading,canadaOnly,{through:true}).catch(()=>[]):[],
     ]);
     if(token!==session)return;
     if(typeof avoidTollHighways==='function'&&tollPreference!==avoidTollHighways()){tollRouteRefresh=true;return;}
     if(via?.points)for(const route of routes){route.highwayName=via.name;route.highwayVia=via}
     else if(via)for(const route of routes)route.cityVia=via;
-    if(suggested)markBC17Option(routes,extra);
     if(remembered?.length&&window.RahyarRouteOptions?.blocked?.(remembered[0]))remembered.length=0;
+    // A coastbound trip can start outside BC while still using the same Lower Mainland approach.
+    const reachesBC17=!via&&!suggested&&!remembered?.length&&activeRouteVehicle==='truck'&&
+      routes.some(route=>route.geometry.coordinates.some(point=>bcHighwayOption(point,dest.coord)));
+    if(reachesBC17&&!routes.some(usesBC17Approach)){
+      const approach=await requestRoadRoutes([c,...BC_17_OPTION.points,dest.coord],0,15000,heading,canadaOnly,{through:true}).catch(()=>[]);
+      if(token!==session)return;
+      if(typeof avoidTollHighways==='function'&&tollPreference!==avoidTollHighways()){tollRouteRefresh=true;return;}
+      extra.push(...approach);
+    }
+    if(suggested||reachesBC17)markBC17Option(routes,extra);
     if(!via){
       const clean=routes.filter(route=>!routeRetracesItself(route.geometry.coordinates));
       if(clean.length)routes.splice(0,routes.length,...clean);
       else if(repairDetour)return;
     }
-    if(!routes.length&&!remembered?.length)throw Error('No route returned');
+    if(!routes.length&&!remembered?.length)throw directError||Error('No route returned');
     if(routes.length>1)routes.splice(1,routes.length-1,...distinctVehicleAlternatives(routes[0],routes.slice(1),5));
     if(remembered?.length){const preferred=window.RahyarRouteMemory.throughRoute(remembered[0]);
       preferred.preferenceReason='Previously driven or selected route';
@@ -613,7 +623,10 @@ function onPosition(p,token) {
   const c=[p.coords.longitude,p.coords.latitude];
   lastPos=c;
   if(typeof trackRoadSnapFix==='function')trackRoadSnapFix(c,p,token);
-  window.RahyarJournal?.begin(c,token).then(()=>{if(token===session)window.RahyarJournal?.record(p);}).catch(()=>{});
+  const journal=window.RahyarJournal;
+  if(journal?.active?.status==='active'&&journal.active.destination.coord.join(',')===dest?.coord.join(',')&&
+     journal.active.ownerId===(window.RahyarCloud?.user?.id||null))journal.record(p);
+  else journal?.begin(c,token).then(()=>{if(token===session)journal.record(p);}).catch(()=>{});
   gpsTime=Date.now();
   if(!tripDeparture)tripDeparture={place:{coord:c},time:new Date(gpsTime)};
   recordGpsHeading(p.coords,c);

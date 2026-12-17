@@ -458,7 +458,8 @@
   $('query').placeholder='Address or postal code';
   const status=node('div','nav-status');status.append($('message'));shell.append(status);
   const mapFallback=node('div','nav-map-fallback');mapFallback.hidden=true;
-  const retryMap=button('layers','Retry 3D map',()=>$('map-dimension').click());retryMap.append(document.createTextNode('Retry 3D map'));
+  const retryMap=button('layers','Retry 3D map',()=>$('map-dimension').click());
+  retryMap.className='secondary';retryMap.textContent='Retry 3D map';
   mapFallback.append(document.createTextNode('2D map active · '),retryMap);shell.append(mapFallback);
   const oldHeader=document.querySelector('body > .wrap > header')||document.querySelector('body > header');if(oldHeader)oldHeader.hidden=true;
   const nightStyle=()=>{if(!navigationReady||!navigationNight||navigationSatellite)return;for(const layer of navigationMap.getStyle().layers){try{if(layer.type==='background')navigationMap.setPaintProperty(layer.id,'background-color','#122431');else if(layer.type==='fill'&&/water/.test(layer.id))navigationMap.setPaintProperty(layer.id,'fill-color','#0b1c2a');else if(layer.type==='line'&&/road|motorway|transport/.test(layer.id))navigationMap.setPaintProperty(layer.id,'line-color','#526778');else if(layer.type==='symbol'&&layer.layout?.['text-field']){navigationMap.setPaintProperty(layer.id,'text-color','#d3e0ea');navigationMap.setPaintProperty(layer.id,'text-halo-color','#122431');}}catch{}}};navigationMap?.on('style.load',nightStyle);if(navigationReady)nightStyle();
@@ -489,7 +490,7 @@
    dimension.setAttribute('aria-pressed',String(navigationPitch));dimension.innerHTML='<span class="nav-dimension-label">'+(navigationPitch?'3D':'2D')+'</span>';
    if(vehicleDialog.open)vehicleStatus.textContent=vehiclePicker.disabled?'Pause the trip to change the vehicle.':'';
    refreshWeather();
-   mapFallback.hidden=!navigationMap||!navigationFailed;retryMap.disabled=navigationContextLost;
+   mapFallback.hidden=!navigationMap||!navigationFailed;
    enabled.checked=spokenAlerts;refreshAudioControl();current.title=$('hud-limit-source').textContent;current.classList.toggle('unknown',$('hud-road-limit').textContent==='—');actual.classList.toggle('over-limit',$('hud-car-ring').classList.contains('over-limit'));
    if(!routeSummary.hidden)refreshRoadSummary();
    const next=routeManeuvers.find(step=>step.at>=progress-12);

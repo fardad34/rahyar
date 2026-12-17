@@ -19,7 +19,8 @@ function createTripDatabase(name,version,store,upgrade){
     connection.onclose=connection.onversionchange=()=>invalidateDB(connection);
     resolve(connection);
    };
-   r.onerror=r.onblocked=()=>reject(Error('Trip history storage unavailable. Try opening the reports again.'));
+   r.onerror=()=>reject(r.error||Error('Trip history storage unavailable.'));
+   r.onblocked=()=>reject(new DOMException('Trip storage is busy in another window.','InvalidStateError'));
   });
   opening=attempt;
   attempt.catch(()=>{if(opening===attempt)opening=null;});
@@ -27,17 +28,18 @@ function createTripDatabase(name,version,store,upgrade){
  }
  async function transaction(mode,operation){
   for(let attempt=0;attempt<2;attempt++){
-   const connection=await openDB();
+   let connection;
    try{
+    connection=await openDB();
     return await new Promise((resolve,reject)=>{
      const tx=connection.transaction(store,mode);
      const read=operation(tx.objectStore(store));
      tx.oncomplete=()=>resolve(read.result);
-     tx.onerror=tx.onabort=()=>reject(tx.error||Error('Trip history storage is unavailable.'));
+     tx.onabort=()=>reject(tx.error||read.error||new DOMException('Trip storage transaction was interrupted.','AbortError'));
     });
    }catch(error){
     if(!['InvalidStateError','AbortError'].includes(error.name)||attempt)throw error;
-    invalidateDB(connection);
+    if(connection)invalidateDB(connection);
    }
   }
  }
