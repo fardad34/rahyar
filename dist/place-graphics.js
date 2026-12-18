@@ -108,7 +108,7 @@ function bindRahyarMarkerHold(node,open){
   for(const [id,marker] of brandPins)if(!visible.has(id)){marker.remove();brandPins.delete(id);}
  }
  const figures=new Map(),figureState=new Map(),passed=new Set();
- let figureSession;
+ let figureSession,recentTruckStop;
  let arrivalMarker=null,arrivalTimer=null;
  function graphic(kind,label){
   const node=document.createElement('div');
@@ -153,7 +153,8 @@ function bindRahyarMarkerHold(node,open){
  function place(coord,kind,label,stop){
   const sign=kind==='speed'||kind==='city'||kind==='exit'||kind==='brake';
   const node=sign?document.createElement('div'):graphic(kind,label);
-  if(stop)bindStopFigure(node,stop);
+  if(stop?.confirmed)node.classList.add('nav-confirmed-truck-stop');
+  if(stop&&(stop.actions||stop.editActions))bindStopFigure(node,stop);
   if(sign){
    if(kind==='speed')node.style.setProperty('--posted-speed-diameter',($('nav-shell')?.querySelector('.nav-current-speed')?.getBoundingClientRect().width||76)+'px');
    node.className='nav-posted-sign '+(kind==='speed'?'nav-road-speed-post':kind==='exit'?'nav-city-post nav-exit-post':kind==='brake'?'nav-city-post nav-brake-post':'nav-city-post');
@@ -199,18 +200,19 @@ function bindRahyarMarkerHold(node,open){
   function show(coord,kind,label,stop,remaining=1000,identity=label){
    if(!coord)return;
    const id=[stop?.editing?'edit':'road',kind,stop?.id||identity].join(':');
-   if(passed.has(id))return;
+   if(passed.has(id)&&!stop?.confirmed)return;
    visible.add(id);
    let state=figureState.get(id);
    if(!state){
-    state={coord:[...coord],kind,label,stop,entryDistance:Math.max(remaining,71),scale:stop?.editing||kind==='speed'?1:1/3};
+    state={coord:[...coord],kind,label,stop,entryDistance:Math.max(remaining,71),scale:stop?.editing||stop?.confirmed||kind==='speed'?1:1/3};
     figureState.set(id,state);
    }else if(stop&&hav(state.coord,coord)>1){
     state.coord=[...coord];
     state.renderer=null;
    }
    if(stop){
-    if(!!state.stop?.editActions!==!!stop.editActions)state.renderer=null;
+    if(!!state.stop?.editActions!==!!stop.editActions||!!state.stop?.confirmed!==!!stop.confirmed)state.renderer=null;
+    if(stop.confirmed)state.scale=1;
     state.stop=stop;
    }
    paint(id,state,remaining);
@@ -229,6 +231,8 @@ function bindRahyarMarkerHold(node,open){
    node?.style.setProperty('--rahyar-roadside-scale',String(state.scale));
   }
   if(map&&editingStops)for(const stop of editingStops)show(stop.coord,'small-stop','Edit reported truck stop',stop);
+  const confirmation=recentTruckStop?.session===session&&recentTruckStop.until>Date.now()?recentTruckStop:null;
+  if(map&&confirmation)show(confirmation.coord,'small-stop','Truck stop saved',confirmation,70);
   if(live){
    const brake=typeof nextBrakeCheck==='function'&&activeRouteVehicle==='truck'?nextBrakeCheck(2000):null;
    if(brake)show(roadsidePoint(brake.at),'brake','BRAKE CHECK',null,brake.at-progress,brake.sourceId||brake.osmId||brake.coord?.join(',')||brake.name||'brake');
@@ -255,6 +259,7 @@ function bindRahyarMarkerHold(node,open){
     if(['inspection','scale','truck','rest'].includes(kind))show(facility.coord,kind,facility.name,shared,facility.at-progress,facility.osmId||facility.name);
    }
    for(const stop of editingStops?[]:reportedStops){
+    if(stop.id===confirmation?.id)continue;
     const {coord,direction}=stop;
     if(hav(lastPos,coord)>3250)continue;
     const point=project(coord);
@@ -271,6 +276,10 @@ function bindRahyarMarkerHold(node,open){
   }
   for(const [id,state] of figureState){
    if(visible.has(id))continue;
+   if(state.stop?.confirmed){
+    figures.get(id)?.remove();figures.delete(id);figureState.delete(id);
+    continue;
+   }
    const removedStop=state.kind==='small-stop'&&!reportedStops.some(stop=>stop.id===state.stop?.id);
    const removedShared=state.stop?.shared&&!window.RahyarSharedPlaces?.figureActions?.(state.stop.id);
    if(watch!==null&&state.kind!=='speed'&&!state.stop?.editing&&!(editingStops&&state.kind==='small-stop')&&!removedStop&&!removedShared&&coords.length>1){
@@ -347,5 +356,9 @@ function bindRahyarMarkerHold(node,open){
   arrivalMarker=place(coord,'arrival','Arrived at destination');
   arrivalTimer=setTimeout(()=>{arrivalMarker?.remove();arrivalMarker=null;},4500);
  }
- window.RahyarPlaceGraphics={update,arrival};
+ function confirmTruckStop(id,coord){
+  recentTruckStop={id,coord,confirmed:true,session,until:Date.now()+7000};
+  update();
+ }
+ window.RahyarPlaceGraphics={update,arrival,confirmTruckStop};
 })();

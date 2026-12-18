@@ -306,6 +306,7 @@
   const values={id:crypto.randomUUID(),name:passByName,kind:'rest',longitude:point[0],latitude:point[1],direction,report_orientation:mode,local:true};
   try{saveQueue([...guestStops,values]);}
   catch{reportStatus('This device could not save the truck stop.',true);return;}
+  window.RahyarPlaceGraphics?.confirmTruckStop(values.id,point);
   draw();
   reportStatus('Truck stop saved on this device · waiting to share.');
   void flushStops();
