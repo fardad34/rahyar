@@ -118,7 +118,7 @@ function renderReports(){
  }
  window.rahyarRenderReportMarkers?.(rows);
 }
-let sessionRevision=0, sessionChanges=Promise.resolve(), recovery, retryAdmission=false, reportsInterrupted=false, reauthenticate=false;
+let sessionRevision=0, sessionChanges=Promise.resolve(), recovery, retryAdmission=false, reportsInterrupted=false, reauthenticate=false, signInPending=false;
 const admissionKey='rahyar.admittedAccount.v1',localAccountKey=admissionKey+'.profile',signedOutKey=admissionKey+'.signedOut';
 function signedOutOnDevice(){
  try{return localStorage.getItem(signedOutKey)==='true';}catch{return false;}
@@ -220,7 +220,7 @@ async function accountFetch(input,options){
  return response;
 }
 function recoverAccount(){
- if(recovery||!state.started||!navigator.onLine)return recovery;
+ if(recovery||signInPending||!state.started||!navigator.onLine)return recovery;
  recovery=(async()=>{
   if(!state.client){
    const response=await fetch('/api/config',{signal:AbortSignal.timeout(10000)});
@@ -228,7 +228,7 @@ function recoverAccount(){
    const config=await response.json();
    state.client=createClient(config.url,config.publishableKey,{global:{fetch:accountFetch},auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
    state.client.auth.onAuthStateChange((event,session)=>{
-    if(event!=='INITIAL_SESSION'&&!signedOutOnDevice())setTimeout(()=>queueSession(session,event).catch(()=>message('Account connection interrupted. Retrying automatically.')),0);
+    if(event!=='INITIAL_SESSION'&&!signedOutOnDevice()&&!(event==='SIGNED_IN'&&signInPending))setTimeout(()=>queueSession(session,event).catch(()=>message('Account connection interrupted. Retrying automatically.')),0);
    });
   }
   if(signedOutOnDevice()){
@@ -321,26 +321,34 @@ if(callbackError)message('Email sign-in failed. Request a new link or use your p
 if(callbackParams.has('access_token')||new URLSearchParams(location.search).has('code'))setSignedOutOnDevice(false);
 authForm.onsubmit=async event=>{
  event.preventDefault();
+ if(signInPending)return;
  if(!navigator.onLine){message('Internet is unavailable. Sign in when connected.');return;}
- if(!state.client)await recoverAccount();
- if(!state.client){message('Account service is reconnecting. Try again shortly.');return;}
+ const connecting=recovery||(!state.client?recoverAccount():null);
  const email=emailField.value.trim(),password=passwordField.value;
  const redirect=location.origin+'/';
  const action=event.submitter?.value||(passwordField.disabled?'email-link':'signin');
- if(action==='email-link'){
-  const {error}=await state.client.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:redirect}});
-  message(error?error.message:'Check your email and open the latest sign-in link on this device.');return;
- }
- const signup=action==='signup';
- const result=signup?await state.client.auth.signUp({email,password,options:{emailRedirectTo:redirect}}):await state.client.auth.signInWithPassword({email,password});
- if(!result.error){
-  passwordField.value='';
-  if(result.data.session&&signedOutOnDevice()){
-   setSignedOutOnDevice(false);
-   void queueSession(result.data.session,'SIGNED_IN');
+ signInPending=true;
+ for(const button of [signIn,signUp,emailLink])button.disabled=true;
+ try{
+  await connecting;
+  if(!state.client){message('Account service is reconnecting. Try again shortly.');return;}
+  if(action==='email-link'){
+   const {error}=await state.client.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:redirect}});
+   message(error?error.message:'Check your email and open the latest sign-in link on this device.');return;
   }
+  const signup=action==='signup';
+  const {data,error}=signup?await state.client.auth.signUp({email,password,options:{emailRedirectTo:redirect}}):await state.client.auth.signInWithPassword({email,password});
+  if(error){message(error.message);return;}
+  passwordField.value='';
+  if(!data.session){message('Confirm your email, then return to Rahyar and sign in.');return;}
+  setSignedOutOnDevice(false);
+  message(window.rahyarMapFirst?'Opening your account…':'Signed in.');
+  await queueSession(data.session,'SIGNED_IN');
+ }catch{message('Could not reach the account service. Try signing in again.');}
+ finally{
+  signInPending=false;
+  for(const button of [signIn,signUp,emailLink])button.disabled=false;
  }
- message(result.error?result.error.message:signup&&!result.data.session?'Confirm your email, then return to this RAHYAR tab and sign in with your password.':(window.rahyarMapFirst?'Opening your account…':'Signed in.'));
 };
 $('cloud-signout').onclick=async()=>{
  setSignedOutOnDevice(true);

@@ -139,7 +139,7 @@
    if(window.rahyarMapFirst){
     const locked=!signedIn;
     document.body.classList.toggle('rahyar-guest-map',locked);
-    for(const item of menu.children)if(item!==accountMenu)item.inert=locked;
+    for(const item of menu.children)if(item!==accountMenu&&item.id!=='nav-update-app')item.inert=locked;
     for(const control of header.querySelectorAll('button,a'))if(!['nav-more-controls','nav-add-home'].includes(control.id))control.inert=locked;
     for(const region of shell.children)if(region!==header&&region!==menuDialog&&region!==cloudDialog)region.inert=locked;
     if(locked){
@@ -258,7 +258,7 @@
    $('settings-display-app').append(setting);
   }
   menuItem('report','Official alerts & carrier reviews',()=>{extraDialog.showModal();$('tools-menu').open=true;});
-  menuItem('route','Update app',()=>window.rahyarUpgradeApp?.());
+  menuItem('route','Update app',()=>window.rahyarUpgradeApp?.()).id='nav-update-app';
   menuItem('close','Exit',()=>window.rahyarExitApp?.());
   const colorLabel=node('label','nav-display-field','Route color');
   const routeColor=node('select');routeColor.setAttribute('aria-label','Route color');

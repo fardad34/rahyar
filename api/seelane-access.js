@@ -28,7 +28,19 @@ module.exports=async(req,res)=>{
   if(!activating)return res.status(200).json(await requestAccess(cookieProof));
   if(cookieProof&&await requestAccess(cookieProof)===true)return res.status(200).json({allowed:true});
   const proof=randomBytes(32).toString('hex');
-  if(await requestAccess(proof)!==true)return res.status(403).json({error:'This account cannot open the beta here. Tester accounts work on their first activated browser only.'});
+  if(await requestAccess(proof)!==true){
+   if(!code){
+    // Some verified administrators originally entered through a tester invitation.
+    const role=await fetch(base+'/rest/v1/rpc/rahyar_claim_admin',{
+     method:'POST',headers:{apikey:key,Authorization:token,'Content-Type':'application/json'},
+     body:'{}',signal:AbortSignal.timeout(7000)
+    });
+    if(role.ok&&await role.json()===true)return res.status(200).json({allowed:true});
+    if(role.status===401)return res.status(401).json({error:'Your sign-in expired. Sign in again.'});
+    if(!role.ok)throw Error('Administrator verification unavailable');
+   }
+   return res.status(403).json({error:'This account cannot open the beta here. Tester accounts work on their first activated browser only.'});
+  }
   res.setHeader('Set-Cookie','__Host-seelane='+proof+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=315360000');
   return res.status(200).json({allowed:true});
  }catch{return res.status(503).json({error:'Access verification unavailable.'});}
