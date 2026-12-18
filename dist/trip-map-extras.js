@@ -2,6 +2,7 @@
 (() => {
  const stopKey='rahyar.tripStops.v1';
  const stops=[];
+ let stopsRevision=0;
  try{const saved=JSON.parse(sessionStorage.getItem(stopKey)||'[]');if(Array.isArray(saved))stops.push(...saved.filter(stop=>stop.coord?.length===2&&stop.coord.every(Number.isFinite)).slice(0,14));}catch{}
  let satellite,timer,returnView,confirmedPreview=false,dragIndex,projectedFrame,markerHost;
  const make=(tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;return el;};
@@ -26,8 +27,10 @@
  }
  function via(){return stops.length?{name:'Trip stops',points:stops.map(stop=>stop.coord),userStops:true}:null;}
  function recalculate(){
+  stopsRevision++;
+  clearTimeout(recalculate.timer);
   if(watch===null)return;
-  if(routeBusy){message('Wait for the current route to finish recalculating.');clearTimeout(recalculate.timer);const token=session;recalculate.timer=setTimeout(()=>{if(token===session)recalculate();},500);return;}
+  if(routeBusy){message('Wait for the current route to finish recalculating.');const token=session;recalculate.timer=setTimeout(()=>{if(token===session)recalculate();},500);return;}
   pendingVia=via()||selectedVia();if(lastPos)void calculate(lastPos,session,gpsTravelHeading);
  }
  addButton.onclick=()=>{setPlaceSearchMode('stop');$('query').focus({preventScroll:true});};
@@ -289,7 +292,14 @@
   if(bumpMarker)apart(bumpMarker.marker,22);
  }
  setInterval(update,1000);
- window.RahyarTripExtras={via,remember,preview,overview,overviewActive:()=>!!selectOverview,selectOverview(index){if(!selectOverview)return false;selectOverview(index);return true;},closePreview,confirming:()=>confirmedPreview,update,saveBump,apart,clearStops(){clearTimeout(recalculate.timer);stops.length=0;repaint();},passed(remaining){stops.splice(0,Math.max(0,stops.length-remaining));repaint();},
+ window.RahyarTripExtras={via,remember,preview,overview,overviewActive:()=>!!selectOverview,selectOverview(index){if(!selectOverview)return false;selectOverview(index);return true;},closePreview,confirming:()=>confirmedPreview,update,saveBump,apart,clearStops(){clearTimeout(recalculate.timer);stops.length=0;stopsRevision++;repaint();},
+  get stopsRevision(){return stopsRevision;},
+  passed(points){
+   const remaining=stops.filter(stop=>!points.some(point=>hav(stop.coord,point.coord)<15));
+   if(remaining.length===stops.length)return;
+   stops.splice(0,stops.length,...remaining);repaint();
+   if(routeBusy)recalculate();
+  },
   snapshotStops:()=>stops.slice(),
   restoreStops(saved){
    if(!Array.isArray(saved))return;
@@ -297,8 +307,9 @@
    repaint();
   },
   add(place){
+   if(!place?.coord?.every(Number.isFinite)||place.coord.length!==2)return;
    if(stops.length>=limit){message('This routing provider supports up to 14 intermediate stops.',true);return;}
-   if(stops.some(stop=>hav(stop.coord,place.coord)<15))return;
+   if(stops.some(stop=>hav(stop.coord,place.coord)<35)||(dest?.coord&&hav(dest.coord,place.coord)<35))return;
    stops.push(place);repaint();recalculate();message('Stop added: '+(place.addressLabel||place.name));
   }};
 })();

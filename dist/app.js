@@ -107,7 +107,7 @@ function chooseRoute(index) {
   rememberRoutePreference(route);
   selectedAlternative=true;
   displayRouteChoices(routeChoices,index);
-  pendingVia=route.highwayVia||route.cityVia||null;
+  pendingVia=route.highwayVia||route.cityVia||window.RahyarTripExtras?.via()||null;
   activateRoute(route,pendingVia,lastPos||route.geometry.coordinates[0],session);
   if(watch===null){$('mode').textContent='Route preview';
     message('Route selected for review. Start GPS to revalidate before driving.');}
@@ -451,6 +451,7 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
   lastRouteAt=Date.now();
   const tollPreference=typeof avoidTollHighways==='function'&&avoidTollHighways();
   const preset=pendingVia?.ontarioHighway;
+  const stopsRevision=window.RahyarTripExtras?.stopsRevision;
   const requested=pendingVia;
   let via=preset?northernOntarioVia(preset,c,dest.coord):pendingVia;
   if(preset&&via&&requested.assistantWaypoint){
@@ -538,6 +539,7 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
         index=ranked;routes[index].preferred=true;routes[index].preferenceReason='Frequently driven by similar vehicles';
       }
     }
+    if(stopsRevision!==window.RahyarTripExtras?.stopsRevision)return;
     window.RahyarJournal?.routeOptions(routes,index,heading);
     displayRouteChoices(routes,index);
     pendingVia=routes[index].highwayVia||routes[index].cityVia||via;
@@ -680,9 +682,12 @@ function onPosition(p,token) {
   window.RahyarRouteOptions?.onProgress?.(progress);
   drawPosition(c);
   if(pendingVia?.points&&reliable&&highwayWaypoints[0]?.at<=progress-15){
+    const passed=highwayWaypoints.filter(point=>point.at<=progress-15);
     highwayWaypoints=highwayWaypoints.filter(point=>point.at>progress-15);
-    if(pendingVia.userStops)window.RahyarTripExtras?.passed(highwayWaypoints.length);
-    pendingVia=highwayWaypoints.length?{...pendingVia,points:highwayWaypoints.map(point=>point.coord)}:null;
+    if(pendingVia.userStops){
+      window.RahyarTripExtras?.passed(passed);
+      pendingVia=window.RahyarTripExtras?.via()||null;
+    }else pendingVia=highwayWaypoints.length?{...pendingVia,points:highwayWaypoints.map(point=>point.coord)}:null;
     displayRouteChoices([]);
   }
   if(pendingVia&&viaRouteDistance!==null&&reliable&&progress>=viaRouteDistance-15){pendingVia=null;displayRouteChoices([])}

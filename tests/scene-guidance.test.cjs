@@ -80,11 +80,39 @@ test('a nearby Petro-Pass remains visible when its forecourt is beside the route
  assert.equal(petroPassInRange(470,{off:410,along:1200},1000,15),true);
  assert.equal(petroPassInRange(475,{off:520,along:1200},1000,15),true);
  assert.equal(petroPassInRange(250,{off:250,along:920},1000,130),false);
- assert.equal(petroPassInRange(640,{off:480,along:1650},1000,25),false);
+ assert.equal(petroPassInRange(640,{off:480,along:1650},1000,25),true);
+ assert.equal(petroPassInRange(2200,{off:480,along:3200},1000,25),false);
  const facilities=require('../dist/facility-catalog.json').facilities;
  const brandon=facilities.find(f=>f.sourceId==='brandon-210-highland');
  const dryden=facilities.find(f=>f.sourceId==='dryden-petro-pass');
  assert.equal(brandon?.commercialDiesel,true);
  assert.equal(dryden?.brand,'Petro-Pass');
  assert.ok(facilities.some(f=>f.sourceId==='N9284334824'&&f.coord[1]<brandon.coord[1]-.05));
+});
+
+test('brand markers add one waypoint only after a quick second tap during a signed-in trip',()=>{
+ let clock=0;
+ const added=[];
+ const context={watch:7,dest:{coord:[-97,50]},isDemo:false,performance:{now:()=>clock},
+  window:{rahyarMapFirst:true,RahyarCloud:{user:{id:'driver'}},RahyarTripExtras:{add:place=>added.push(place)}}};
+ const {bindBrandStop}=loadPart('place-graphics.js','function bindBrandStop','function brandPinAt',context);
+ const marker=new EventTarget();
+ bindBrandStop(marker,{name:'Walmart',coord:[-97.1,49.9]});
+ function tap(at){
+  clock=at;
+  const event=new Event('click');
+  Object.defineProperty(event,'detail',{value:1});
+  marker.dispatchEvent(event);
+ }
+ tap(30);
+ assert.equal(added.length,0);
+ tap(600);
+ assert.equal(added.length,0);
+ tap(810);
+ assert.equal(added.length,1);
+ assert.equal(added[0].name,'Walmart');
+ tap(900);
+ context.watch=null;
+ tap(970);
+ assert.equal(added.length,1);
 });

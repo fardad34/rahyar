@@ -30,24 +30,40 @@ function bindRahyarMarkerHold(node,open){
   ["love.s","Love’s",'loves'],['esso.*cardlock','Esso Cardlock','esso'],
   ['tim hortons','Tim Hortons','timhortons'],['mcdonald','McDonald’s','mcdonalds'],['starbucks','Starbucks','starbucks'],['wal.?mart','Walmart','walmart'],['costco','Costco','costco']
  ].map(([pattern,label,icon])=>({pattern:new RegExp(pattern,'i'),label,icon}));
+ function bindBrandStop(node,place){
+  let previousTap=null;
+  node.addEventListener('click',event=>{
+   event.stopPropagation();
+   if(watch===null||!dest?.coord||isDemo||(window.rahyarMapFirst&&!window.RahyarCloud?.user)){
+    previousTap=null;return;
+   }
+   const now=performance.now();
+   if(event.detail===0||(previousTap!==null&&now-previousTap<=450)){
+    previousTap=null;
+    window.RahyarTripExtras?.add({name:place.name,coord:[...place.coord]});
+   }else previousTap=now;
+  });
+  node.addEventListener('dblclick',event=>{event.preventDefault();event.stopPropagation();});
+ }
  function brandPinAt(place,brand){
-  const node=document.createElement('div');node.className='nav-brand-pin';node.title=place.name;
+  const node=document.createElement('button');node.type='button';node.className='nav-brand-pin';node.title=place.name;
+  bindBrandStop(node,{name:place.name||brand.label,coord:place.coord});
   if(brand.icon){
    const image=document.createElement('img');image.src='brand-icons/'+brand.icon+'.png?v='+(brand.icon==='petropass'?'20261209-petropass':'20261208-guidance');image.alt=brand.label;node.append(image);
 
   }else node.textContent=brand.label;
-  node.setAttribute('aria-label',brand.label);
+  node.setAttribute('aria-label','Add stop at '+(place.name||brand.label));
   const coord=place.coord;
   return navigationReady&&!watchlistPlace
    ?new maplibregl.Marker({element:node,anchor:'bottom',offset:[0,-38]}).setLngLat(coord).addTo(navigationMap)
-   :L.marker([coord[1],coord[0]],{interactive:false,icon:L.divIcon({className:'nav-brand-leaflet',html:node,iconAnchor:[40,75]})}).addTo(map);
+   :L.marker([coord[1],coord[0]],{interactive:true,bubblingMouseEvents:false,keyboard:false,icon:L.divIcon({className:'nav-brand-leaflet',html:node,iconAnchor:[40,75]})}).addTo(map);
  }
  function petroPassInRange(distance,point,along,headingDifference){
   // Keep the mark visible at the forecourt even when the route line is on the
   // highway. A passed roadside marker still disappears as the truck moves on.
   if(distance<=100)return true;
-  if(point&&point.off<=500&&point.along>=along&&point.along-along<=500)return true;
-  return distance<=500&&headingDifference<=98&&(!point||point.along>=along);
+  if(point&&point.off<=500&&point.along>=along&&point.along-along<=2000)return true;
+  return distance<=2000&&headingDifference<=98&&(!point||point.along>=along);
  }
  function updateBrands(onRoute){
   const candidates=[];
@@ -57,7 +73,7 @@ function bindRahyarMarkerHold(node,open){
    candidates.push(...roadFacilities.filter(commercial));
    candidates.push(...(window.RahyarSharedPlaces?.nearbyFuel()||[]));
    for(const place of window.RAHYAR_FACILITY_CATALOG?.facilities||[]){
-    if(commercial(place)&&hav(lastPos,place.coord)<=750)candidates.push(place);
+    if(commercial(place)&&hav(lastPos,place.coord)<=2000)candidates.push(place);
    }
    for(const node of mappedBrandPlaces){
     if(node.tags.access==='private'||node.tags.access==='no')continue;
@@ -73,7 +89,7 @@ function bindRahyarMarkerHold(node,open){
    const brand=brands.find(b=>b.pattern.test(place.brand||'')||b.pattern.test(place.name||''));
    if(!brand||!place.coord?.every(Number.isFinite))continue;
    const distance=hav(lastPos,place.coord);
-   const retail=brands.indexOf(brand)>=6,range=retail?2000:500;
+   const retail=brands.indexOf(brand)>=6,range=2000;
    if(distance>range+250)continue;
    const point=onRoute?project(place.coord):null;
    const bearing=!retail&&distance>40&&lastSpeedMps>=3&&Number.isFinite(gpsTravelHeading)
