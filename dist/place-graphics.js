@@ -302,6 +302,12 @@ function bindRahyarMarkerHold(node,open){
   if(alignmentFrame)return;
   alignmentFrame=requestAnimationFrame(()=>{alignmentFrame=null;alignRoadside();alignBrandPins();});
  }
+ function truckStopSide(heading,direction){
+  const bearings={Northbound:0,Eastbound:90,Southbound:180,Westbound:270};
+  const destination=bearings[direction];
+  return Number.isFinite(heading)&&Number.isFinite(destination)&&
+    Math.abs(((destination-heading+540)%360)-180)>90?-1:1;
+ }
  function alignRoadside(){
   const useGL=navigationReady&&!watchlistPlace;
   const view=useGL?navigationMap:map;
@@ -316,13 +322,14 @@ function bindRahyarMarkerHold(node,open){
    if(!anchor?.isConnected||!art)continue;
    const match=project(state.coord),at=match.along;
    const center=pixel(pointOnRoute(at));
-   const before=pixel(pointOnRoute(Math.max(0,at-24))),after=pixel(pointOnRoute(Math.min(routeLength,at+24)));
+   const beforeCoord=pointOnRoute(Math.max(0,at-24)),afterCoord=pointOnRoute(Math.min(routeLength,at+24));
+   const before=pixel(beforeCoord),after=pixel(afterCoord);
    const dx=after.x-before.x,dy=after.y-before.y,length=Math.hypot(dx,dy);
    if(length<.01)continue;
    let nx=-dy/length,ny=dx/length;
-   const original=pixel(state.coord);
-   const side=(original.x-center.x)*nx+(original.y-center.y)*ny;
-   if(state.kind==='small-stop'?(Math.abs(side)>.5?side<0:nx<0):nx<0){nx=-nx;ny=-ny;}
+   if(state.kind==='small-stop'?truckStopSide(bearingBetween(beforeCoord,afterCoord),state.stop?.direction)<0:nx<0){
+    nx=-nx;ny=-ny;
+   }
    const bounds=art.getBoundingClientRect();
    const x=Number(anchor.dataset.roadOffset||0),y=Number(anchor.dataset.roadOffsetY||0);
    const corners=[bounds.left,bounds.right].flatMap(left=>[bounds.top,bounds.bottom].map(top=>
@@ -356,8 +363,8 @@ function bindRahyarMarkerHold(node,open){
   arrivalMarker=place(coord,'arrival','Arrived at destination');
   arrivalTimer=setTimeout(()=>{arrivalMarker?.remove();arrivalMarker=null;},4500);
  }
- function confirmTruckStop(id,coord){
-  recentTruckStop={id,coord,confirmed:true,session,until:Date.now()+7000};
+ function confirmTruckStop(id,coord,direction){
+  recentTruckStop={id,coord,direction,confirmed:true,session,until:Date.now()+7000};
   update();
  }
  window.RahyarPlaceGraphics={update,arrival,confirmTruckStop};

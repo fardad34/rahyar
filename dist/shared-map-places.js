@@ -21,6 +21,17 @@
   if(!Number.isFinite(heading))return null;
   return cardinalDirections[Math.round((heading+(mode==='return'?180:0))/90)%4];
  }
+ function passingStopHeading(point){
+  if(watch!==null&&coords.length>1&&!guidanceOffRoute){
+   const match=project(point);
+   if(match.off<=75){
+    const heading=bearingBetween(pointOnRoute(Math.max(0,match.along-25)),
+      pointOnRoute(Math.min(routeLength,match.along+25)));
+    if(Number.isFinite(heading))return heading;
+   }
+  }
+  return gpsTravelHeading;
+ }
  function coversDirection(existing,requested){
   return existing==='Both'||existing===requested;
  }
@@ -297,16 +308,17 @@
   if(!roadPositionFresh()||!lastPos?.every(Number.isFinite)||!Number.isFinite(lastAccuracyMeters)||lastAccuracyMeters>75){
    reportStatus('A fresh GPS location is needed to report a truck stop.',true);return;
   }
-  const direction=reportedDirection(mode,gpsTravelHeading);
-  if(!direction){reportStatus('GPS travel direction is unavailable. Try again once the direction is known.',true);return;}
   const point=[...lastPos];
+  const heading=passingStopHeading(point);
+  const direction=reportedDirection(mode,heading);
+  if(!direction){reportStatus('GPS travel direction is unavailable. Try again once the direction is known.',true);return;}
   if([...rows,...guestStops].some(row=>row.name===passByName&&coversDirection(row.direction,direction)&&hav(point,[row.longitude,row.latitude])<=75)){
    reportStatus('This truck stop was already reported nearby.');return;
   }
   const values={id:crypto.randomUUID(),name:passByName,kind:'rest',longitude:point[0],latitude:point[1],direction,report_orientation:mode,local:true};
   try{saveQueue([...guestStops,values]);}
   catch{reportStatus('This device could not save the truck stop.',true);return;}
-  window.RahyarPlaceGraphics?.confirmTruckStop(values.id,point);
+  window.RahyarPlaceGraphics?.confirmTruckStop(values.id,point,direction);
   draw();
   reportStatus('Truck stop saved on this device · waiting to share.');
   void flushStops();

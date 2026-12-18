@@ -116,3 +116,21 @@ test('brand markers add one waypoint only after a quick second tap during a sign
  tap(970);
  assert.equal(added.length,1);
 });
+
+test('truck-stop confirmation uses the traveled route direction and puts forward reports on its right shoulder',()=>{
+ const context={watch:1,coords:[[0,0],[1,0]],guidanceOffRoute:false,routeLength:1000,gpsTravelHeading:270,
+  project:()=>({along:500,off:12}),
+  pointOnRoute:at=>[at/1000,0],bearingBetween:()=>90};
+ const {passingStopHeading,reportedDirection}=loadPart('shared-map-places.js','const cardinalDirections','function coversDirection',context);
+ const {truckStopSide}=loadPart('place-graphics.js','function truckStopSide','function alignRoadside');
+ const heading=passingStopHeading([.5,0]);
+ assert.equal(reportedDirection('forward',heading),'Eastbound');
+ assert.equal(reportedDirection('return',heading),'Westbound');
+ assert.equal(reportedDirection('both',heading),'Both');
+ assert.equal(truckStopSide(heading,'Eastbound'),1);
+ assert.equal(truckStopSide(heading,'Westbound'),-1);
+ assert.equal(truckStopSide(270,'Westbound'),1);
+ assert.equal(truckStopSide(heading,'Both'),1);
+ context.guidanceOffRoute=true;
+ assert.equal(passingStopHeading([.5,0]),270);
+});
