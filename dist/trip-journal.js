@@ -64,14 +64,35 @@
  async function visibleTrips(){const u=window.RahyarCloud?.user?.id||null;return (await all()).filter(t=>(t.ownerId||null)===u);}
  function client(){return window.RahyarCloud?.client();}
  async function role(){const c=client(),u=window.RahyarCloud?.user;if(!c||!u)return false;const r=await c.rpc('rahyar_claim_admin');admin=r.data===true;return admin;}
+ const feedbackInterval=30*60000;
+ function feedback(reason,state={}){
+  if(!active||active.status!=='active')return;
+  active.feedback=[...(active.feedback||[]),{at:new Date().toISOString(),reason,...state}].slice(-100);
+  dirty=true;
+ }
+ function sampleFeedback(){
+  if(!active||active.status!=='active'||Date.now()-(active.feedbackSampledAt||0)<feedbackInterval)return;
+  active.feedbackSampledAt=Date.now();
+  feedback('Connection and map status',window.RahyarNetworkGaps?.mapState?.());
+ }
  async function sync(){
-  if(syncing||!navigator.onLine||!window.RahyarCloud?.user)return;syncing=true;
-  const c=client(),userId=window.RahyarCloud.user.id;
+  const c=client(),userId=window.RahyarCloud?.user?.id;
+  if(syncing||!navigator.onLine||!userId||!c)return;syncing=true;
   try{
    const enrollment=await c.rpc('rahyar_automatic_trip_diagnostics');
    if(window.RahyarCloud?.user?.id!==userId)return;
    if(enrollment.error){status('Report sync is waiting for the account service. It will retry.');return;}
    const automatic=enrollment.data===true;
+   const live=active;
+   if(live?.status==='active'&&live.ownerId===userId&&Date.now()-(live.feedbackSentAt||0)>=feedbackInterval){
+    sampleFeedback();
+    const data={version:1,id:live.id,appCommit:live.appCommit,technical:true,routeChanges:live.feedback||[]};
+    const {error}=await c.from('rahyar_trip_journals').upsert({id:live.id,user_id:userId,
+     started_at:live.startedAt,ended_at:null,status:'active',debug_consent:automatic||live.debugConsent===true,data,updated_at:new Date().toISOString()});
+    if(!error&&active===live&&live.status==='active'){
+     live.feedbackSentAt=Date.now();dirty=true;void checkpoint();
+    }
+   }
    const rows=await pendingReports();
    for(const t of rows.filter(t=>t.status!=='active'&&t.dirtyCloud&&t.ownerId===userId&&!deletingTrips.has(t.id))){
    if(window.RahyarCloud?.user?.id!==userId)return;
@@ -88,7 +109,7 @@
  async function begin(origin,token=session){
   await restorePromise;if(token!==session)return;if(active&&window.RahyarCloud?.user?.id&&active.ownerId!==window.RahyarCloud.user.id)await finish(false);if(active?.status==='active'&&active.destination.coord.join(',')!==dest.coord.join(','))await finish(false);if(token!==session||active?.status==='active')return;
   const departure=tripDeparture?.place?.coord&&M.validPoint(tripDeparture.place.coord)?tripDeparture.place.coord:origin;const departureDate=new Date(tripDeparture?.time||Date.now());const startedAt=Number.isFinite(departureDate.getTime())?departureDate.toISOString():new Date().toISOString();const partialStart=M.meters(departure,origin)>300||Date.now()-new Date(startedAt).getTime()>60000;
-  active={version:1,device:navigator.userAgent,screenSize:[innerWidth,innerHeight],partialStart,appCommit:build,ownerId:window.RahyarCloud?.user?.id||null,id:id(),startedAt,endedAt:null,status:'active',origin:{coord:[...departure],label:'GPS '+departure[1].toFixed(5)+', '+departure[0].toFixed(5)+' · address unavailable'},destination:structuredClone(dest),vehicle:activeRouteVehicle,profile:structuredClone(activeTruckProfile),planned:[],plannedMeters:0,actualMeters:0,trace:[],routeChanges:[],debugConsent:localStorage.getItem(M.consentKey(window.RahyarCloud?.user?.id))==='true',dirtyCloud:true};dirty=true;await checkpoint();if(pendingRoute){routeSelected(pendingRoute);pendingRoute=null;}else if(coords.length>1){routeSelected({geometry:{coordinates:coords},distance:routeLength,duration:typeof timeAtDistance==='function'?timeAtDistance(routeLength):0},'restored active route');}
+  active={version:1,device:navigator.userAgent,screenSize:[innerWidth,innerHeight],partialStart,appCommit:build,ownerId:window.RahyarCloud?.user?.id||null,id:id(),startedAt,endedAt:null,status:'active',origin:{coord:[...departure],label:'GPS '+departure[1].toFixed(5)+', '+departure[0].toFixed(5)+' · address unavailable'},destination:structuredClone(dest),vehicle:activeRouteVehicle,profile:structuredClone(activeTruckProfile),planned:[],plannedMeters:0,actualMeters:0,trace:[],routeChanges:[],debugConsent:localStorage.getItem(M.consentKey(window.RahyarCloud?.user?.id))==='true',dirtyCloud:true};feedback('Trip started',window.RahyarNetworkGaps?.mapState?.());active.feedbackSampledAt=Date.now();await checkpoint();void sync().catch(()=>{});if(pendingRoute){routeSelected(pendingRoute);pendingRoute=null;}else if(coords.length>1){routeSelected({geometry:{coordinates:coords},distance:routeLength,duration:typeof timeAtDistance==='function'?timeAtDistance(routeLength):0},'restored active route');}
   const trip=active;if(!trip)return;findMapPinAddress(departure).then(address=>{if(address){trip.origin.label=address.label;dirty=true;checkpoint();}}).catch(()=>{});
  }
  function routeSelected(route,reason='provider'){if(!active||active.status!=='active'){pendingRoute=route;return;}const line=route.geometry?.coordinates;if(!line?.length)return;if(!active.planned.length){active.planned=structuredClone(line);active.plannedMeters=route.distance;}active.latestPlanned=structuredClone(line);if(pendingChoices){active.routeOptions=pendingChoices;pendingChoices=null;}active.routeChanges.push({at:new Date().toISOString(),reason,distance:route.distance,duration:route.duration,avoidedRoads:window.RahyarMapPlaces?.avoids?.(activeRouteVehicle)||[]});active.dirtyCloud=true;dirty=true;checkpoint();}
@@ -98,7 +119,7 @@
   if(active?.status==='active'){active.routeOptions=pendingChoices;pendingChoices=null;dirty=true;}
  }
  function record(position){if(!active||active.status!=='active')return;const fix={coord:[position.coords.longitude,position.coords.latitude],time:position.timestamp||Date.now(),accuracy:position.coords.accuracy};if(M.appendFix(active,fix)){dirty=true;active.dirtyCloud=true;}}
- async function finish(completed){if(!active)return;const finishingTrip=active;active.status=completed?'completed':'cancelled';active.endedAt=new Date().toISOString();active.dirtyCloud=true;dirty=true;await checkpoint();if(active===finishingTrip)active=null;pendingRoute=null;try{localStorage.removeItem(key);}catch{}void sync().catch(()=>{});}
+ async function finish(completed){if(!active)return;const finishingTrip=active;feedback(completed?'Arrived':'Trip ended');active.status=completed?'completed':'cancelled';active.endedAt=new Date().toISOString();active.dirtyCloud=true;dirty=true;await checkpoint();if(active===finishingTrip)active=null;pendingRoute=null;try{localStorage.removeItem(key);}catch{}void sync().catch(()=>{});}
  function routeSVG(trip){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 680 300');svg.setAttribute('role','img');svg.setAttribute('aria-label','Suggested purple route and recorded orange GPS track; schematic map without a basemap');const paths=[{line:trip.planned,color:'#8e44df'},...trip.trace.reduce((groups,p)=>{if(p.gap||!groups.length)groups.push({line:[],color:'#e67e22'});groups.at(-1).line.push(p.coord);return groups;},[])],points=paths.flatMap(p=>p.line||[]).filter(M.validPoint);if(!points.length)return svg;const bounds=points.reduce((b,p)=>[Math.min(b[0],p[0]),Math.max(b[1],p[0]),Math.min(b[2],p[1]),Math.max(b[3],p[1])],[180,-180,90,-90]);const [minX,maxX,minY,maxY]=bounds;for(const {line,color}of paths){const poly=document.createElementNS(svg.namespaceURI,'polyline');poly.setAttribute('points',(line||[]).filter(M.validPoint).map(p=>(20+(p[0]-minX)/Math.max(.00001,maxX-minX)*640).toFixed(1)+','+(280-(p[1]-minY)/Math.max(.00001,maxY-minY)*260).toFixed(1)).join(' '));poly.setAttribute('fill','none');poly.setAttribute('stroke',color);poly.setAttribute('stroke-width','4');svg.append(poly);}return svg;}
  function showOnMap(trip){
   $('trip-journal-dialog').close();const oldFollow=cockpitMapFollow;cockpitMapFollow=false;
@@ -291,7 +312,7 @@
   document.body.append(dialog,detail);
   restorePromise=(async()=>{try{const activeId=localStorage.getItem(key);if(activeId){active=(await all()).find(t=>t.id===activeId&&t.status==='active')||null;}}catch(e){status(e.message);}})();await restorePromise;
   window.addEventListener('rahyar:account-reconnected',()=>sync().catch(e=>status(e.message)));
-  setInterval(checkpoint,10000);setInterval(()=>sync().catch(e=>status(e.message)),60000);window.addEventListener('pagehide',()=>checkpoint());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')checkpoint();else if($('trip-journal-dialog').open)show().catch(e=>status(e.message));});window.addEventListener('online',()=>sync().catch(e=>status(e.message)));window.addEventListener('hashchange',shared);window.rahyarApplyLanguage?.();document.addEventListener('rahyar:auth',()=>{box.checked=localStorage.getItem(M.consentKey(window.RahyarCloud?.user?.id))==='true';role().catch(()=>{});sync().catch(e=>status(e.message));const pending=localStorage.getItem('rahyar.pendingSharedTrip');if(pending&&!location.hash.startsWith('#trip='))location.hash='#trip='+pending;if(location.hash.startsWith('#trip='))shared().catch(e=>status(e.message));});if(location.hash.startsWith('#trip=')){const token=location.hash.slice(6);if(/^[a-f0-9-]{36}$/i.test(token))localStorage.setItem('rahyar.pendingSharedTrip',token);const prompt=()=>{dialog.showModal();status('Sign in or register with a verified email and save your phone to open this shared trip.');$('journal-list').replaceChildren(button('Sign in / register',()=>{dialog.close();$('open-account').click();}));};if(!document.body.classList.contains('notice-required'))prompt();else{const observe=new MutationObserver(()=>{if(!document.body.classList.contains('notice-required')){observe.disconnect();prompt();}});observe.observe(document.body,{attributes:true,attributeFilter:['class']});}}
+  setInterval(checkpoint,10000);setInterval(()=>{sampleFeedback();void checkpoint();sync().catch(e=>status(e.message));},60000);window.addEventListener('pagehide',()=>checkpoint());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')checkpoint();else if($('trip-journal-dialog').open)show().catch(e=>status(e.message));});window.addEventListener('online',()=>sync().catch(e=>status(e.message)));window.addEventListener('hashchange',shared);window.rahyarApplyLanguage?.();document.addEventListener('rahyar:auth',()=>{box.checked=localStorage.getItem(M.consentKey(window.RahyarCloud?.user?.id))==='true';role().catch(()=>{});sync().catch(e=>status(e.message));const pending=localStorage.getItem('rahyar.pendingSharedTrip');if(pending&&!location.hash.startsWith('#trip='))location.hash='#trip='+pending;if(location.hash.startsWith('#trip='))shared().catch(e=>status(e.message));});if(location.hash.startsWith('#trip=')){const token=location.hash.slice(6);if(/^[a-f0-9-]{36}$/i.test(token))localStorage.setItem('rahyar.pendingSharedTrip',token);const prompt=()=>{dialog.showModal();status('Sign in or register with a verified email and save your phone to open this shared trip.');$('journal-list').replaceChildren(button('Sign in / register',()=>{dialog.close();$('open-account').click();}));};if(!document.body.classList.contains('notice-required'))prompt();else{const observe=new MutationObserver(()=>{if(!document.body.classList.contains('notice-required')){observe.disconnect();prompt();}});observe.observe(document.body,{attributes:true,attributeFilter:['class']});}}
  }
  let offeredId=null;
  async function offer(origin){
@@ -341,6 +362,6 @@
   return !response.error&&Number.isInteger(response.data)&&routes[response.data]?response.data:null;
  }
 
- window.RahyarJournal={testerDiagnostics,preferredPoints,cohortChoice,begin,routeSelected,routeOptions,record,finish,checkpoint,show:()=>show().catch(e=>status(e.message)),shared,all,role,offer,get active(){return active;}};
+ window.RahyarJournal={feedback,testerDiagnostics,preferredPoints,cohortChoice,begin,routeSelected,routeOptions,record,finish,checkpoint,show:()=>show().catch(e=>status(e.message)),shared,all,role,offer,get active(){return active;}};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

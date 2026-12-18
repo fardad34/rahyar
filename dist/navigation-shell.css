@@ -1052,3 +1052,17 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
  position:absolute;z-index:7;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-sheet-height,112px) + 16px);
  padding:5px 9px;border-radius:8px;background:#142333e8;color:#fff;font-size:13px;pointer-events:none;
 }
+
+#nav-shell .nav-connectivity-light {
+ position:absolute; width:7px; height:7px; border-radius:50%; transform:translate(-50%,-50%);
+ background:#adbac7; box-shadow:0 0 4px #111; pointer-events:none;
+}
+#nav-shell .nav-connectivity-light[data-connected=yes] {background:#54e391}
+#nav-shell .nav-connectivity-light[data-connected=no] {background:#ff655f}
+
+.nav-route-continuity {position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none}
+.nav-route-continuity path {fill:none;stroke-linejoin:round;stroke-linecap:round}
+
+#nav-shell #nav-trip-sheet[data-state=collapsed] #nav-weather-badge:not([hidden]){
+ max-width:calc(100% - 16px);
+}

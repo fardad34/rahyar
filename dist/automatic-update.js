@@ -25,6 +25,7 @@
    }
   }catch{}finally{checking=false;}
  }
+ window.rahyarCheckForUpdate=check;
  window.addEventListener('pageshow',check);
  window.addEventListener('online',check);
  document.addEventListener('visibilitychange',check);

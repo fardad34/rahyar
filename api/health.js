@@ -1,6 +1,7 @@
 'use strict';
 module.exports = async (req,res) => {
   res.setHeader('Cache-Control','no-store');
+  if(new URL(req.url||'/', 'http://localhost').searchParams.get('connectivity')==='1')return res.status(200).json({service:'rahyar'});
   let database='unconfigured';
   if(process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY) {
     try {

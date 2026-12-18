@@ -25,3 +25,29 @@ test('reconnection retries a failed 3D map early and a lost graphics context can
  `,local);
  assert.equal(result,'1,1');
 });
+
+test('an active route has an independent SVG overlay even if its WebGL line is missing',()=>{
+ const nodes=[];
+ const attributes=()=>({values:new Map(),style:{},classList:{add(){}},setAttribute(key,value){this.values.set(key,value);},append(){}});
+ let pending;
+ const local={
+  document:{createElementNS:(namespace,tag)=>{const value=attributes();nodes.push([tag,value]);return value;}},
+  window:{},setInterval(){},requestAnimationFrame(callback){pending=callback;return 1;},
+  coords:[[0,0],[.01,0],[.02,0]],cumulative:[0,1000,2000],routeLength:2000,scale:1,watch:1,
+  navigationReady:true,navigationRouteRevision:'',navigationNight:false,routeLineWidth:8,routeLineColor:'purple',
+  routeLineColors:{purple:'#7537c6'},routeLayer:{},map:{hasLayer:()=>true},
+  project:()=>({along:1000}),hav:()=>1200,routeLineStyle:()=>({color:'#7537c6',weight:8}),
+  syncNavigationData(){},
+  navigationMap:{
+   getCanvasContainer:()=>({clientWidth:800}),getCanvas:()=>({after(){}}),on(){},
+   getCenter:()=>({lng:.01,lat:0}),getBounds:()=>({getNorthEast:()=>({lng:.025,lat:.01})}),
+   project:([lng,lat])=>({x:lng*10000,y:lat*10000+50}),
+   getStyle:()=>({}),getSource:()=>({}),getLayer:id=>id==='journey-line'?null:{},addLayer(){}
+  }
+ };
+ vm.createContext(local);vm.runInContext(fs.readFileSync('dist/map-session-guard.js','utf8'),local);
+ local.window.RahyarMapRecovery(true);
+ pending();
+ assert.equal(nodes.at(-1)[1].values.get('d'),'M0.0 50.0L100.0 50.0L200.0 50.0');
+ assert.equal(nodes.at(-1)[1].values.get('stroke'),'#7537c6');
+});

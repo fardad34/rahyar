@@ -80,14 +80,16 @@
  },15000);
  window.addEventListener('pagehide',()=>window.rahyarCheckpointTrip?.().catch(()=>{}));
  window.addEventListener('pageshow',event=>{if(event.persisted)restoreVisibleTrip();});
- window.addEventListener('online',()=>{
+ function recoverConnectedTrip(){
   if(!intent||document.visibilityState!=='visible')return;
   if(typeof recoverNavigationAfterWake==='function')recoverNavigationAfterWake(true);
   if(coords.length>1&&typeof refreshRoadContext==='function')refreshRoadContext(session,routeRevision);
   if(typeof routeRetryAt==='number')routeRetryAt=0;
   if(typeof lastRouteAt==='number'&&(guidanceOffRoute||coords.length<2))lastRouteAt=0;
   if(watch===null||Date.now()-Math.max(lastWatchAttach,gpsTime)>15000)attachLiveWatch();
- });
+ }
+ window.addEventListener('online',recoverConnectedTrip);
+ window.addEventListener('rahyar:connection',()=>{if(window.RahyarNetworkGaps?.reachable)recoverConnectedTrip();});
  window.rahyarTripInProgress=()=>intent;
  window.rahyarExitApp=async()=>{
   window.rahyarSetTripIntent(false);

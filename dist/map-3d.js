@@ -261,6 +261,7 @@ function showRasterMapFallback(reason){
   $('map').hidden=false;$('map-dimension').disabled=!navigationMap;
   if(map&&navigationMap&&!watchlistPlace){const center=navigationMap.getCenter();map.setView([center.lat,center.lng],Math.min(19,navigationMap.getZoom()),{animate:false});}
   $('map-render-status').textContent=reason;
+  if(!reason.startsWith('Loading'))window.RahyarNetworkGaps?.report(reason);
   map?.invalidateSize({pan:false});
   if(coords.length>1)drawRoute();if(lastPos)drawPosition(lastPos);
   requestAnimationFrame(()=>{
@@ -284,9 +285,11 @@ function navigationBaseTileReady(event,sourceIds){return sourceIds.has(event.sou
 function completeNavigationBasemap(event){
   if(navigationBasemapReady||navigationContextLost||!navigationBaseTileReady(event,navigationBasemapSources))return;
   if(!navigationMap.getLayer('journey-line'))return;
+  const recovered=navigationFailed;
   navigationBasemapReady=true;navigationReady=true;navigationFailed=false;styleRetryDelay=15000;clearTimeout(navigationStyleTimer);
   const host=$('navigation-map');
   window.RahyarMapRecovery?.(true);
+  if(recovered)window.RahyarNetworkGaps?.report('3D basemap restored');
   host.hidden=false;host.classList.add('ready');host.style.visibility='visible';host.style.pointerEvents='auto';
   $('map').hidden=!watchlistPlace;$('map-dimension').disabled=false;
   $('map-render-status').textContent=navigationSatellite?'Satellite · Esri World Imagery':'3D · OpenFreeMap / OpenStreetMap';
@@ -315,6 +318,25 @@ function recoverNavigationAfterWake(reconnected=false){
     Date.now()-lastStyleRetry<(reconnected===true?3000:styleRetryDelay))return;
  styleRetryDelay=Math.min(styleRetryDelay*2,90000);
  retryNavigationStyle();
+}
+let basemapCheckTimer;
+function checkRenderedBasemap(){
+ clearTimeout(basemapCheckTimer);
+ if(!navigationReady||navigationSatellite||navigationContextLost||!navigationBasemapSources.size)return;
+ basemapCheckTimer=setTimeout(()=>{
+  if(!navigationReady||navigationSatellite||navigationContextLost||document.hidden||!navigator.onLine)return;
+  const host=navigationMap.getContainer();
+  if(host.clientWidth<64||host.clientHeight<64)return;
+  const projected=lastPos&&!mainMapBrowsing?navigationMap.project(lastPos):null;
+  const x=Math.max(0,Math.min(host.clientWidth,projected?.x??host.clientWidth/2));
+  const y=Math.max(0,Math.min(host.clientHeight,projected?.y??host.clientHeight/2));
+  try{
+   if(navigationMap.queryRenderedFeatures([[x-64,y-64],[x+64,y+64]]).some(feature=>navigationBasemapSources.has(feature.source)))return;
+  }catch{return;}
+  navigationBasemapReady=false;
+  showRasterMapFallback('2D map · street tiles missing near the current view');
+  recoverNavigationAfterWake(true);
+ },2200);
 }
 function initNavigationMap(){
   initMapTheme();

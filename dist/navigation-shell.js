@@ -291,8 +291,8 @@
   for(const event of ['rotate','move','style.load'])navigationMap?.on(event,syncCompass);
   for(const event of ['rotate','move'])map?.on(event,syncCompass);
   syncCompass();
-  rail.append(button('layers','Map layers',()=>layersDialog.showModal()),button('locate','Recenter on vehicle',()=>{recoverGpsOnRecenter();recenterOnVehicle();}),nightToggle,orientation,fitRoute);
-  const guestLocation=button('locate','Show my location',()=>{recoverGpsOnRecenter();recenterOnVehicle();});
+  rail.append(button('layers','Map layers',()=>layersDialog.showModal()),button('locate','Recenter on vehicle',()=>{recoverGpsOnRecenter();recenterOnVehicle();void window.RahyarNetworkGaps?.sample(true);void window.rahyarCheckForUpdate?.();}),nightToggle,orientation,fitRoute);
+  const guestLocation=button('locate','Show my location',()=>{recoverGpsOnRecenter();recenterOnVehicle();void window.RahyarNetworkGaps?.sample(true);void window.rahyarCheckForUpdate?.();});
   guestLocation.id='nav-location-control';guestLocation.hidden=true;shell.append(guestLocation);
   const locationStatus=node('span','nav-location-status');locationStatus.id='nav-location-status';locationStatus.setAttribute('role','status');locationStatus.hidden=true;shell.append(locationStatus);
   const rightRail=node('nav','nav-right-controls');rightRail.setAttribute('aria-label','Navigation controls');rightRail.append(searchToggle,voiceControl);shell.append(rightRail);
@@ -428,6 +428,22 @@
   destination.onclick=()=>{if(dest?.coord){sheet.setState('collapsed');previewRoutePoint(dest.coord,dest.name);}};
   const destinationInfo=node('div','nav-destination-info');
   destination.replaceWith(destinationInfo);destinationInfo.append(destination,weatherBadge);
+  const connectionLight=node('span','nav-connectivity-light');
+  connectionLight.setAttribute('role','img');
+  destinationInfo.append(connectionLight);
+  function updateConnectionLight(){
+   const status=window.RahyarNetworkGaps?.reachable;
+   connectionLight.dataset.connected=status===true?'yes':status===false?'no':'unknown';
+   connectionLight.setAttribute('aria-label',status===true?'Rahyar connected':status===false?'Rahyar offline':'Checking Rahyar connection');
+   const row=destinationInfo.getBoundingClientRect(),badge=weatherBadge.getBoundingClientRect(),sheetBox=trip.getBoundingClientRect();
+   const gap=sheetBox.right-badge.right;
+   connectionLight.hidden=weatherBadge.hidden||trip.dataset.state!=='collapsed'||gap<8;
+   if(!connectionLight.hidden){
+    connectionLight.style.left=(badge.right+gap/2-row.left)+'px';
+    connectionLight.style.top=(badge.top+badge.height/2-row.top)+'px';
+   }
+  }
+  window.addEventListener('rahyar:connection',updateConnectionLight);
   const stationNotice=$('station-warning-notice');
   stationNotice.classList.add('nav-station-warning');
   const roadside=node('div','nav-roadside-alerts');
@@ -497,6 +513,7 @@
    if(vehicleDialog.open)vehicleStatus.textContent=vehiclePicker.disabled?'Pause the trip to change the vehicle.':'';
    const guest=window.rahyarMapFirst&&!window.RahyarCloud?.user;
    if(!guest)refreshWeather();
+   updateConnectionLight();
    guestLocation.hidden=!guest;
    const stale=lastPos&&gpsTime&&Date.now()-gpsTime>25000;
    locationStatus.hidden=watch!==null||(!stale&&(lastPos||!$('gps-status').classList.contains('error')));

@@ -15,7 +15,7 @@ test('a later trip prepares a learned connectivity gap while still online',async
   Date:{now:()=>now},roadPositionFresh:()=>true,hav:(a,b)=>Math.abs(a[0]-b[0]),project:point=>({along:point[0],off:0}),
   AbortController,fetch:async()=>{
    if(!reachable)throw Error('Connection lost');
-   return {redirected:false,status:200,headers:{get:()=> 'application/manifest+json'}};
+   return {redirected:false,ok:true,json:async()=>({service:'rahyar'})};
   },
   setInterval(){},setTimeout(fn){const id=timeouts.size;timeouts.set(id,fn);return id;},clearTimeout:id=>timeouts.delete(id)
  };

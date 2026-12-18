@@ -1,8 +1,8 @@
 'use strict';
 (() => {
- const interval=10000;
- const maxAge=120*86400000;
- let trip,attempted=new Set(),inFlight=false,lastProbe=0;
+ const interval=10000,maxAge=120*86400000;
+ let trip,attempted=new Set(),inFlight,lastProbe=0,connection=null;
+ let community=[],communityOwner,lastCommunity=0,communityPending=false;
  const account=()=>window.RahyarCloud?.user?.id||null;
  const storageKey=owner=>'rahyar.networkGaps.v1.'+owner;
  function known(owner){
@@ -11,71 +11,133 @@
    return Array.isArray(found)?found.filter(gap=>Date.now()-gap.at<maxAge):[];
   }catch{return [];}
  }
+ function save(owner,gaps){
+  try{localStorage.setItem(storageKey(owner),JSON.stringify(gaps.slice(0,100)));}catch{}
+ }
  function record(owner,start,end){
   if(hav(start,end)<100)return;
   const all=known(owner);
   const duplicate=all.find(gap=>hav(gap.start,start)<500&&hav(gap.end,end)<500);
-  const gap={start,end,at:Date.now()};
-  try{localStorage.setItem(storageKey(owner),JSON.stringify([gap,...all.filter(item=>item!==duplicate)].slice(0,100)));}
-  catch{}
+  save(owner,[{start,end,at:Date.now()},...all.filter(item=>item!==duplicate)]);
  }
  async function online(){
   if(!navigator.onLine)return false;
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),4500);
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),4500);
   try{
-   const response=await fetch('./manifest.webmanifest?network-check='+Date.now(),{
-    method:'HEAD',cache:'no-store',signal:controller.signal
-   });
-   return !response.redirected&&(response.status>=500||/json|manifest/.test(response.headers.get('content-type')||''));
+   const response=await fetch('/api/health?connectivity=1',{cache:'no-store',signal:controller.signal});
+   return navigator.onLine&&response.ok&&!response.redirected&&(await response.json()).service==='rahyar';
   }catch{return false;}
   finally{clearTimeout(timeout);}
  }
+ function mapState(){
+  const gl=typeof navigationReady!=='undefined'&&navigationReady;
+  return {renderer:gl?'3D':'2D',basemapFailed:typeof navigationFailed!=='undefined'&&navigationFailed,
+   visibleRouteLayer:gl
+     ?!!(typeof navigationMap!=='undefined'&&navigationMap?.getLayer?.('journey-line')&&navigationMap.getSource?.('journey'))
+     :!!(typeof routeLayer!=='undefined'&&typeof map!=='undefined'&&map?.hasLayer?.(routeLayer)),
+   routeOverlay:gl&&!!document.querySelector?.('.nav-route-continuity:not([style*="none"]) path[d^="M"]'),
+   gpsFresh:typeof roadPositionFresh==='function'&&roadPositionFresh()};
+ }
+ function report(event){
+  window.RahyarJournal?.feedback?.(event,mapState());
+ }
+ function recover(){
+  try{window.RahyarMapRecovery?.(true);}catch{}
+  try{
+   if(typeof recoverNavigationAfterWake==='function')recoverNavigationAfterWake(true);
+   if(typeof checkRenderedBasemap==='function')checkRenderedBasemap();
+  }catch{}
+  try{
+   if(typeof lastPos!=='undefined'&&lastPos&&typeof drawPosition==='function')drawPosition(lastPos);
+   if(typeof navigationMap!=='undefined')navigationMap?.triggerRepaint?.();
+   if(typeof map!=='undefined')map?.invalidateSize({pan:false});
+  }catch{}
+  report('Map recovery requested');
+  if(watch!==null&&coords.length>1){
+   const token=session;
+   setTimeout(()=>{
+    if(token!==session||watch===null)return;
+    const state=mapState();
+    report(state.visibleRouteLayer||state.routeOverlay?'Route line restored':'Route line still unavailable');
+   },750);
+  }
+ }
+ async function exchangeCoverage(owner,point){
+  const client=window.RahyarCloud?.client?.();
+  if(!client||communityPending||Date.now()-lastCommunity<120000)return;
+  communityPending=true;lastCommunity=Date.now();
+  try{
+   const pending=known(owner).filter(gap=>!gap.shared).slice(0,8);
+   if(pending.length){
+    const cells=pending.map(gap=>[0,1].map(i=>Math.floor((gap.start[i]+gap.end[i])*25)));
+    const response=await client.rpc('rahyar_record_coverage_cells',{cells});
+    if(!response.error&&account()===owner){
+     const sent=new Set(pending.map(gap=>gap.at));
+     save(owner,known(owner).map(gap=>sent.has(gap.at)?{...gap,shared:true}:gap));
+    }
+   }
+   const {data,error}=await client.rpc('rahyar_nearby_coverage_cells',{x:Math.floor(point[0]*50),y:Math.floor(point[1]*50)});
+   if(!error&&account()===owner)community=Array.isArray(data)?data:[];
+  }catch{}finally{communityPending=false;}
+ }
  async function prepareKnownGaps(owner,activeTrip){
-  for(const gap of known(owner)){
-   const start=project(gap.start),end=project(gap.end);
+  const gaps=[...known(owner),...community.flatMap(cell=>
+   Number.isInteger(cell.x_cell)&&Number.isInteger(cell.y_cell)?[{start:[(cell.x_cell+.5)/50,(cell.y_cell+.5)/50],sharedCell:true}]:[])];
+  for(const gap of gaps){
+   const start=project(gap.start),end=gap.sharedCell?start:project(gap.end);
    const key=gap.start.join(',');
-   if(attempted.has(key)||start.off>150||end.off>150||end.along<=start.along||
-      start.along-progress>20000||end.along<=progress)continue;
+   if(attempted.has(key)||start.off>(gap.sharedCell?1800:150)||end.off>(gap.sharedCell?1800:150)||
+     (!gap.sharedCell&&end.along<=start.along)||start.along-progress>20000||end.along<=progress)continue;
    attempted.add(key);
    try{await window.rahyarPrepareKnownCoverage?.(activeTrip.session);}
    catch{attempted.delete(key);}
    break;
   }
  }
- async function sample(){
-  const owner=account();
-  if(!owner||watch===null||isDemo||coords.length<2||!lastPos||!roadPositionFresh()){
-   if(watch===null)trip=null;
-   return;
-  }
-  if(!trip||trip.owner!==owner||trip.session!==session){
-   trip={owner,session,failed:0,passed:0,start:null,lastOffline:null};
-   attempted=new Set();lastProbe=0;
-  }
-  if(inFlight||Date.now()-lastProbe<interval)return;
-  inFlight=true;lastProbe=Date.now();
-  const current=trip,point=[...lastPos];
-  try{
-   const reachable=await online();
-   if(trip!==current||account()!==owner||watch===null||session!==current.session)return;
+ async function sample(force=false){
+  if(inFlight)return force?inFlight.then(value=>{if(value)recover();return value;}):inFlight;
+  if(!force&&Date.now()-lastProbe<interval)return;
+  lastProbe=Date.now();
+  inFlight=(async()=>{
+   const reachable=await online(),previous=connection;
+   connection=reachable;
+   if(previous!==reachable){
+    window.dispatchEvent?.(new Event('rahyar:connection'));
+    if(previous!==null)report(reachable?'Connection restored':'Connection lost');
+   }
+   if(reachable&&(previous===false||force))recover();
+   const owner=account();
+   if(!owner||watch===null||isDemo||coords.length<2||!lastPos||!roadPositionFresh()){
+    if(watch===null)trip=null;
+    return reachable;
+   }
+   if(!trip||trip.owner!==owner||trip.session!==session){
+    trip={owner,session,failed:0,passed:0,start:null,lastOffline:null};attempted=new Set();
+   }
+   if(communityOwner!==owner){communityOwner=owner;community=[];lastCommunity=0;}
+   const current=trip,point=[...lastPos];
    if(reachable){
     current.passed++;
     if(current.start&&current.failed>=2&&current.passed>=2){
      record(owner,current.start,current.lastOffline);
      current.start=null;current.failed=0;
-    }else if(current.failed<2){
-     current.start=null;current.failed=0;
+    }else if(current.failed<2){current.start=null;current.failed=0;}
+    if(!current.start){
+     void exchangeCoverage(owner,point);
+     void prepareKnownGaps(owner,current);
     }
-    if(!current.start)await prepareKnownGaps(owner,current);
    }else{
     current.passed=0;
     current.start??=point;current.lastOffline=point;current.failed++;
    }
-  }finally{inFlight=false;}
+   return reachable;
+  })().finally(()=>{inFlight=null;});
+  return inFlight;
  }
  setInterval(()=>{if(!document.hidden)void sample();},interval);
- window.addEventListener('online',()=>void sample());
- window.addEventListener('offline',()=>void sample());
- window.RahyarNetworkGaps={sample};
+ window.addEventListener('online',()=>void sample(true));
+ window.addEventListener('offline',()=>void sample(true));
+ document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)void sample(true);});
+ window.RahyarNetworkGaps={sample,report,mapState,get reachable(){return connection;}};
+ void sample();
 })();
