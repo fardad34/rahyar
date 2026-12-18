@@ -11,7 +11,7 @@ function setAdmin(value){state.isAdmin=value;window.dispatchEvent(new Event('rah
 function sessionLabel(){
  const user=state.user,meta=user?.user_metadata||{};
  $('cloud-account').textContent=user?'Signed in · '+(user.email||'Account'):'Signed out';
- $('cloud-signout').hidden=!user;$('cloud-auth').hidden=!!user;
+ $('cloud-signout').hidden=!user;$('cloud-auth').hidden=!!user&&!reauthenticate;
  profile.hidden=!user;
  if(user){
   profile.querySelector('.profile-role').textContent=state.isAdmin?'Administrator':'';
@@ -25,7 +25,7 @@ function sessionLabel(){
 }
 
 async function fetchReports(){
- if(!state.user)return;
+ if(!state.user||!state.client||reauthenticate||!navigator.onLine)return;
  let q=state.client.from('rahyar_road_reports').select('*').gt('expires_at',new Date().toISOString()).order('observed_at',{ascending:false}).limit(500);
  const context=window.rahyarReportContext?.()||{};
  if(context.bounds){const b=context.bounds;q=q.gte('latitude',b.south).lte('latitude',b.north).gte('longitude',b.west).lte('longitude',b.east);}
@@ -69,7 +69,7 @@ async function connectReports(){
  await fetchReports();await flush();
 }
 async function flush(){
- if(state.flushing||!state.user||!navigator.onLine)return;
+ if(state.flushing||!state.user||!state.client||reauthenticate||!navigator.onLine)return;
  state.flushing=true;
  try{
   const pending=pruneQueue(state.queue,state.user.id);
@@ -118,13 +118,37 @@ function renderReports(){
  }
  window.rahyarRenderReportMarkers?.(rows);
 }
-let sessionRevision=0, sessionChanges=Promise.resolve(), recovery, retryAdmission=false, reportsInterrupted=false;
-const admissionKey='rahyar.admittedAccount.v1';
+let sessionRevision=0, sessionChanges=Promise.resolve(), recovery, retryAdmission=false, reportsInterrupted=false, reauthenticate=false;
+const admissionKey='rahyar.admittedAccount.v1',localAccountKey=admissionKey+'.profile',signedOutKey=admissionKey+'.signedOut';
+function signedOutOnDevice(){
+ try{return localStorage.getItem(signedOutKey)==='true';}catch{return false;}
+}
+function setSignedOutOnDevice(value){
+ try{if(value)localStorage.setItem(signedOutKey,'true');else localStorage.removeItem(signedOutKey);}catch{}
+}
 function admittedAccount(){
  try{return localStorage.getItem(admissionKey);}catch{return null;}
 }
-function rememberAdmission(id){
- try{if(id)localStorage.setItem(admissionKey,id);else localStorage.removeItem(admissionKey);}catch{}
+function rememberAdmission(id,user){
+ try{
+  if(id){
+   localStorage.setItem(admissionKey,id);
+   if(user)localStorage.setItem(localAccountKey,JSON.stringify({id,email:user.email}));
+  }else{
+   localStorage.removeItem(admissionKey);
+   localStorage.removeItem(localAccountKey);
+  }
+ }catch{}
+}
+function restoreLocalAccount(){
+ if(!window.rahyarMapFirst||!admittedAccount()||state.user||signedOutOnDevice())return;
+ try{
+  const user=JSON.parse(localStorage.getItem(localAccountKey)||'null');
+  if(user?.id!==admittedAccount())return;
+  state.user=user;
+  retryAdmission=true;reportsInterrupted=true;
+  sessionLabel();
+ }catch{}
 }
 function queueSession(session,event){
  const revision=++sessionRevision;
@@ -134,11 +158,19 @@ function queueSession(session,event){
 async function applySession(session,event,revision){
  if(revision!==sessionRevision)return;
  const user=session?.user&&!session.user.is_anonymous?session.user:null;
+ if(!user&&event!=='EXPLICIT_SIGN_OUT'&&state.user&&admittedAccount()===state.user.id){
+  // A missing cloud session can require fresh credentials; retain device-local travel state.
+  reauthenticate=true;
+  sessionLabel();
+  message('Reconnect your account to use online services. Your saved trip is still available.');
+  return;
+ }
  const changed=(state.user?.id||null)!==(user?.id||null);
+ const awaitingAdmission=retryAdmission||reauthenticate;
  if(changed&&state.user){
   state.user=null;setAdmin(false);sessionLabel();
  }
- if(window.rahyarMapFirst&&user&&(changed||retryAdmission)){
+ if(window.rahyarMapFirst&&user&&(changed||retryAdmission||reauthenticate)){
   let denied=false;
   try{
    const response=await fetch('/.netlify/functions/seelane-access',{
@@ -150,12 +182,12 @@ async function applySession(session,event,revision){
    denied=response.status===403||(response.ok&&access.allowed===false);
    if(!response.ok||access.allowed!==true)throw Error(access.error||'Account access unavailable.');
    retryAdmission=false;
-   rememberAdmission(user.id);
+   rememberAdmission(user.id,user);
   }catch(error){
    if(revision!==sessionRevision)return;
    retryAdmission=!denied;
    if(denied){
-    rememberAdmission(null);
+    rememberAdmission(null);reauthenticate=false;
     if(state.user){state.user=null;setAdmin(false);sessionLabel();}
     message(error.message);return;
    }
@@ -165,9 +197,11 @@ async function applySession(session,event,revision){
  }
  if(revision!==sessionRevision)return;
  if(!user){retryAdmission=false;rememberAdmission(null);}
+ const recovered=awaitingAdmission&&!!user&&!retryAdmission;
+ if(recovered||!user)reauthenticate=false;
  state.user=user;
- if(changed||event==='USER_UPDATED'||event==='INITIAL_SESSION')sessionLabel();
- if(changed||event==='INITIAL_SESSION')void reconnectReports();
+ if(changed||recovered||event==='USER_UPDATED'||event==='INITIAL_SESSION'||event==='EXPLICIT_SIGN_OUT')sessionLabel();
+ if(changed||recovered||event==='INITIAL_SESSION')void reconnectReports();
 }
 async function reconnectReports(){
  if(!navigator.onLine){reportsInterrupted=true;return;}
@@ -194,14 +228,18 @@ function recoverAccount(){
    const config=await response.json();
    state.client=createClient(config.url,config.publishableKey,{global:{fetch:accountFetch},auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
    state.client.auth.onAuthStateChange((event,session)=>{
-    if(event!=='INITIAL_SESSION')setTimeout(()=>queueSession(session,event).catch(()=>message('Account connection interrupted. Retrying automatically.')),0);
+    if(event!=='INITIAL_SESSION'&&!signedOutOnDevice())setTimeout(()=>queueSession(session,event).catch(()=>message('Account connection interrupted. Retrying automatically.')),0);
    });
+  }
+  if(signedOutOnDevice()){
+   await state.client.auth.signOut({scope:'local'}).catch(()=>{});
+   return;
   }
   const revision=sessionRevision;
   const {data,error}=await state.client.auth.getSession();
   if(error)throw error;
   if(revision===sessionRevision)await queueSession(data.session,'RECOVERY');
-  if(state.user){
+  if(state.user&&!reauthenticate){
    window.dispatchEvent(new Event('rahyar:account-reconnected'));
    if(reportsInterrupted)void reconnectReports();
   }
@@ -213,6 +251,7 @@ function init(){
  state.started=true;
  try{state.queue=JSON.parse(localStorage.getItem(queueKey)||'[]');}catch{}
  if(!Array.isArray(state.queue))state.queue=[];
+ restoreLocalAccount();
  return recoverAccount();
 }
 const profile=document.createElement('form');
@@ -279,6 +318,7 @@ showPasswordMode(true);
 const callbackParams=new URLSearchParams(location.hash.slice(1));
 const callbackError=callbackParams.get('error_description')||new URLSearchParams(location.search).get('error_description');
 if(callbackError)message('Email sign-in failed. Request a new link or use your password.');
+if(callbackParams.has('access_token')||new URLSearchParams(location.search).has('code'))setSignedOutOnDevice(false);
 authForm.onsubmit=async event=>{
  event.preventDefault();
  if(!navigator.onLine){message('Internet is unavailable. Sign in when connected.');return;}
@@ -293,22 +333,32 @@ authForm.onsubmit=async event=>{
  }
  const signup=action==='signup';
  const result=signup?await state.client.auth.signUp({email,password,options:{emailRedirectTo:redirect}}):await state.client.auth.signInWithPassword({email,password});
- if(!result.error)passwordField.value='';
+ if(!result.error){
+  passwordField.value='';
+  if(result.data.session&&signedOutOnDevice()){
+   setSignedOutOnDevice(false);
+   void queueSession(result.data.session,'SIGNED_IN');
+  }
+ }
  message(result.error?result.error.message:signup&&!result.data.session?'Confirm your email, then return to this RAHYAR tab and sign in with your password.':(window.rahyarMapFirst?'Opening your account…':'Signed in.'));
 };
 $('cloud-signout').onclick=async()=>{
- if(!state.client)return;
- const {error}=await state.client.auth.signOut();if(error){message('Sign out failed. Retry when connected.');return;}
- ++sessionRevision;rememberAdmission(null);retryAdmission=false;state.user=null;setAdmin(false);state.reports=[];profilePhoto.value='';sessionLabel();message('Signed out.');notify();
+ setSignedOutOnDevice(true);
+ if(state.client)await state.client.auth.signOut({scope:'local'}).catch(()=>{});
+ await queueSession(null,'EXPLICIT_SIGN_OUT');
+ state.reports=[];profilePhoto.value='';message('Signed out.');notify();
 };
+window.addEventListener('storage',event=>{
+ if((event.key===admissionKey&&event.newValue===null)||(event.key===signedOutKey&&event.newValue==='true'))void queueSession(null,'EXPLICIT_SIGN_OUT');
+});
 $('shared-retry').onclick=async()=>{await flush();await fetchReports();};
 window.addEventListener('offline',()=>{reportsInterrupted=true;if(state.user)message('Offline. Your account and saved data remain available on this device.');});
 window.addEventListener('online',()=>void recoverAccount());
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void recoverAccount();});
 setInterval(()=>{
  if(!state.started||document.hidden||!navigator.onLine)return;
- if(!state.client||!state.user||retryAdmission||reportsInterrupted)void recoverAccount();
- if(state.user){void flush();notify();}
+ if(!state.client||!state.user||retryAdmission||reauthenticate||reportsInterrupted)void recoverAccount();
+ if(state.user&&!reauthenticate){void flush();notify();}
 },30000);
 window.RahyarCloud={init,submit,refresh:fetchReports,stationKey,stationStatus:(station,heading)=>stationStatus(state.reports,stationKey(station),heading),get user(){return state.user;},get isAdmin(){return state.isAdmin;},get reports(){return currentReports();},get queueLength(){return state.queue.length;},client:()=>state.client};
 if(!document.body.classList.contains('notice-required'))init();

@@ -614,7 +614,11 @@ function attachGpsWatch(){
   watch=navigator.geolocation.watchPosition(p=>{if(current())onPosition(p,token);},error=>{
     if(!current())return;
     gpsError(error);
-    if(error.code===1)stopWatch();
+    if(error.code===1){
+      if(watch!==null)navigator.geolocation.clearWatch(watch);
+      watch=null;
+      gpsWatchRevision++;
+    }
   },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
 }
 function onPosition(p,token) {

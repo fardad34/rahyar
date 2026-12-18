@@ -1004,6 +1004,7 @@
     switchMediaAccount();
     window.addEventListener('rahyar:account-state',switchMediaAccount);
     window.addEventListener('online',syncPreferences);
+    window.addEventListener('rahyar:account-reconnected',syncPreferences);
     document.addEventListener('click',event=>{if(event.target.closest?.('#nav-radio'))void syncPreferences();});
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)void syncPreferences();});
     try {

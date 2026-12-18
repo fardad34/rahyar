@@ -4,7 +4,7 @@
  if(!release||!('serviceWorker' in navigator))return;
  let pending=false,checking=false;
  function apply(){
-  if(!pending||document.hidden||!navigator.onLine||watch!==null||coords.length>1||routeBusy||
+  if(!pending||document.hidden||!navigator.onLine||window.rahyarTripInProgress?.()||watch!==null||coords.length>1||routeBusy||
      document.querySelector('dialog[open],#nav-search-panel:not([hidden])')||document.activeElement?.matches('input,textarea,select,[contenteditable=true]'))return;
   pending=false;
   location.reload();

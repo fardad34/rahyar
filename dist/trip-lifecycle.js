@@ -58,7 +58,10 @@
   if(saved?.abandonedSince&&Date.now()-saved.abandonedSince>=abandonAfter){endTrip();return;}
   if(saved?.abandonedSince){delete saved.abandonedSince;writeResume(saved);}
   farFixes=0;
-  if(intent&&(watch!==null||coords.length>1))attachLiveWatch();
+  if(intent&&(watch!==null||coords.length>1)){
+   setScreenAwakeReason('trip',true);
+   attachLiveWatch();
+  }
   else if(!intent&&ended()&&typeof startFreeDrive==='function')startFreeDrive();
   navigationMap?.resize();map?.invalidateSize({pan:false});
   if(coords.length>1){
@@ -74,10 +77,19 @@
  setInterval(()=>{
   if(!intent)return;
   if(coords.length>1)window.rahyarCheckpointTrip?.().catch(()=>{});
-  if(document.visibilityState==='visible'&&watch!==null&&Date.now()-Math.max(lastWatchAttach,gpsTime)>45000)attachLiveWatch();
+  if(document.visibilityState==='visible'&&(watch!==null||coords.length>1)&&Date.now()-Math.max(lastWatchAttach,gpsTime)>45000)attachLiveWatch();
  },15000);
  window.addEventListener('pagehide',()=>window.rahyarCheckpointTrip?.().catch(()=>{}));
  window.addEventListener('pageshow',event=>{if(event.persisted)restoreVisibleTrip();});
+ window.addEventListener('online',()=>{
+  if(!intent||document.visibilityState!=='visible')return;
+  if(typeof recoverNavigationAfterWake==='function')recoverNavigationAfterWake(true);
+  if(coords.length>1&&typeof refreshRoadContext==='function')refreshRoadContext(session,routeRevision);
+  if(typeof routeRetryAt==='number')routeRetryAt=0;
+  if(typeof lastRouteAt==='number'&&(guidanceOffRoute||coords.length<2))lastRouteAt=0;
+  if(watch===null||Date.now()-Math.max(lastWatchAttach,gpsTime)>15000)attachLiveWatch();
+ });
+ window.rahyarTripInProgress=()=>intent;
  window.rahyarExitApp=async()=>{
   window.rahyarSetTripIntent(false);
   const journal=endTrip();

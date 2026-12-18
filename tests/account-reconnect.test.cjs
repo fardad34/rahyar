@@ -31,6 +31,13 @@ test('temporary admission failure retries, while a confirmed sign-out clears acc
  await context.recoverAccount();
  assert.equal(state.user,user);
  await context.queueSession(null,'SIGNED_OUT');
+ assert.equal(state.user,user);
+ // A new app page can open its previously approved local account with no connection.
+ state.user=null;
+ context.navigator.onLine=false;
+ context.restoreLocalAccount();
+ assert.equal(state.user.id,user.id);
+ await context.queueSession(null,'EXPLICIT_SIGN_OUT');
  assert.equal(state.user,null);
  assert.equal(storage.size,0);
 });

@@ -1,7 +1,8 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const nodes=new Map(['screen-awake','focus-screen-awake'].map(id=>[id,{dataset:{}}])),events={},winEvents={};let calls=0,fail=false,pendingResolve=null,held=[];
 function sentinel(){const listeners={};return {released:false,addEventListener(k,fn){listeners[k]=fn},async release(){this.released=true;listeners.release?.()}}}
-const ctx={document:{visibilityState:'visible',getElementById:id=>nodes.get(id),addEventListener:(n,fn)=>events[n]=fn},window:{addEventListener:(n,fn)=>winEvents[n]=fn},navigator:{wakeLock:{async request(){calls++;if(fail)throw Error('denied');if(pendingResolve===true)return new Promise(r=>pendingResolve=r);const s=sentinel();held.push(s);return s}}}};vm.createContext(ctx);vm.runInContext(fs.readFileSync('dist/screen-awake.js','utf8'),ctx);
+const timers=new Map();let timerId=0;
+const ctx={setTimeout(fn){const id=++timerId;timers.set(id,fn);return id},clearTimeout(id){timers.delete(id)},document:{visibilityState:'visible',getElementById:id=>nodes.get(id),addEventListener:(n,fn)=>events[n]=fn},window:{addEventListener:(n,fn)=>winEvents[n]=fn},navigator:{wakeLock:{async request(){calls++;if(fail)throw Error('denied');if(pendingResolve===true)return new Promise(r=>pendingResolve=r);const s=sentinel();held.push(s);return s}}}};vm.createContext(ctx);vm.runInContext(fs.readFileSync('dist/screen-awake.js','utf8'),ctx);
 const run=s=>vm.runInContext(s,ctx),flush=async()=>{await new Promise(setImmediate)};
 (async()=>{
 run('initScreenAwake();setScreenAwakeReason("trip",true)');await flush();assert.equal(nodes.get('screen-awake').textContent,'Screen stays on');assert.equal(calls,1);
@@ -18,5 +19,12 @@ ctx.navigator.wakeLock={async request(){const s=sentinel();held.push(s);return s
 run('setScreenAwakeReason("app",true);setScreenAwakeReason("trip",false)');
 await flush();
 assert.equal(nodes.get('screen-awake').textContent,'Screen stays on');
+await held.at(-1).release();
+assert.equal(nodes.get('screen-awake').textContent,'Browser paused screen lock');
+assert.equal(timers.size,1);
+const [retry,callback]=timers.entries().next().value;
+timers.delete(retry);callback();
+await flush();
+assert.equal(nodes.get('screen-awake').textContent,'Screen stays on','Released foreground lock must recover without tapping');
 console.log('PASS: trip activation; focus shares lock; focus exit preserves active trip; return from background reacquires; stop releases; idle does not lock; denial is visible and retry works; stopped pending request releases; unsupported browser is reported.');
 })().catch(e=>{console.error(e);process.exitCode=1});
