@@ -33,7 +33,8 @@ function initStartScreen(){
   $('retry-weather').hidden=true;
   $('weather-status').textContent='Arrival forecasts load after you start a trip.';
   $('use-location').onclick=previewCurrentLocation;message('');updateRegionPanel();loadRegions().then(updateRegionPanel).catch(()=>{});if(!window.rahyarMapFirst)restoreLastDestination();
-  previewCurrentLocation();
+  if(navigator.geolocation)startFreeDrive();
+  else updateGpsStatus('Location unavailable in this browser.',true);
 }
 
 function openAppDialog(dialog) {

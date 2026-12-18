@@ -69,8 +69,8 @@ function resumeMapAfterGesture(){
 }
 function recoverGpsOnRecenter(){
  if(lastPos&&gpsTime&&Date.now()-gpsTime<15000){clearGpsMessage();return;}
- if(watch!==null&&navigator.geolocation)attachGpsWatch();
- else if(!lastPos||$('message').dataset.gps)previewCurrentLocation();
+ if(navigator.geolocation&&(watch!==null||(window.rahyarTripInProgress?.()&&(!window.rahyarMapFirst||window.RahyarCloud?.user))))attachGpsWatch();
+ else startFreeDrive(true);
 }
 function recenterOnVehicle(){
   cancelRoutePointPreview();
@@ -383,6 +383,7 @@ function initNavigationMap(){
       retryNavigationStyle();
     });
     let userMovingMap=false;
+    navigationMap.on('zoomstart',event=>{if(event.originalEvent&&!userMovingMap){userMovingMap=true;pauseMapForGesture();}});
     navigationMap.on('movestart',event=>{
       if(!event.originalEvent)return;
       userMovingMap=true;

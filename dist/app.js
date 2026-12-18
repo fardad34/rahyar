@@ -213,9 +213,9 @@ function drawRoute(){syncNavigationData();
   targets.filter(facilityVisible).forEach(t=>{const pin=t.routeCoord||t.coord;const m=L.circleMarker([pin[1],pin[0]],{radius:5,color:'#fff',weight:2,fillColor:t.kind&&t.kind!=='city'?'#e7be78':'#a5e7cb',fillOpacity:1}).addTo(map).bindTooltip(()=>{const label=document.createElement('span');label.textContent=t.name+' · '+kindLabel(t);return label},{direction:'top'});markers.push(m)});
   if(document.body.classList.contains('driving'))followCockpitPosition(lastPos||pointOnRoute(progress));
   else if(fitMain)map.fitBounds(routeLayer.getBounds(),{padding:[35,35]})}
-function drawPosition(c){$('main-map-center').disabled=false;
+function drawPosition(c,reset=!coords.length){$('main-map-center').disabled=false;
   if(document.body.classList.contains('driving'))followCockpitPosition(c);
-  else followNavigationPosition(c,!coords.length);
+  else followNavigationPosition(c,reset);
   if(!map)return;
   if(positionLayer)positionLayer.setLatLng([c[1],c[0]]);
   else positionLayer=L.marker([c[1],c[0]],{icon:L.divIcon({className:'',html:'<div class="gps-marker"></div>',iconSize:document.body.classList.contains('navigation-redesign')?($('route-vehicle').value==='truck'?[46,88]:[39,66]):[18,18],iconAnchor:document.body.classList.contains('navigation-redesign')?($('route-vehicle').value==='truck'?[23,44]:[19.5,33]):[9,9]})}).addTo(map).on('click',e=>{L.DomEvent.stopPropagation(e.originalEvent);$('focus-orientation').click();})}
@@ -714,24 +714,38 @@ function stopWatch(){setScreenAwakeReason('trip',false);
   $('stop').hidden=true;
   $('trip-actions').hidden=!dest;
   updateRouteGuidance()}
-let freeDriveWatch=null;
+let freeDriveWatch=null,freeDriveRevision=0;
 function stopFreeDrive(){
   if(freeDriveWatch===null)return;
   navigator.geolocation.clearWatch(freeDriveWatch);
   freeDriveWatch=null;
+  freeDriveRevision++;
 }
-function startFreeDrive(){
-  if((window.rahyarMapFirst&&!window.RahyarCloud?.user)||freeDriveWatch!==null||watch!==null||isDemo||!navigator.geolocation||
+function startFreeDrive(restartIfStale=false){
+  if(watch!==null||coords.length>1||isDemo||!navigator.geolocation||
     document.body.classList.contains('notice-required'))return;
+  if(restartIfStale&&(!gpsTime||Date.now()-gpsTime>25000))stopFreeDrive();
+  if(freeDriveWatch!==null)return;
+  const revision=++freeDriveRevision;
   freeDriveWatch=navigator.geolocation.watchPosition(p=>{
-    if(freeDriveWatch===null||watch!==null||isDemo)return;
+    if(revision!==freeDriveRevision||watch!==null||isDemo)return;
     const coord=[p.coords.longitude,p.coords.latitude];
-    if(!coord.every(Number.isFinite)||Date.now()-p.timestamp>20000)return;
-    lastPos=coord;gpsTime=Date.now();lastAccuracyMeters=p.coords.accuracy;
+    if(!coord.every(Number.isFinite)||!Number.isFinite(p.timestamp)||Date.now()-p.timestamp>20000)return;
+    const first=!lastPos;
+    lastPos=coord;gpsTime=p.timestamp;lastAccuracyMeters=p.coords.accuracy;
     lastSpeedMps=Number.isFinite(p.coords.speed)?p.coords.speed:null;
-    recordGpsHeading(p.coords,coord);clearGpsMessage();drawPosition(coord);
+    recordGpsHeading(p.coords,coord);clearGpsMessage();drawPosition(coord,first);
+    if(map&&!$('map').hidden&&!mainMapBrowsing){
+      if(first)map.setView([coord[1],coord[0]],14,{animate:false});
+      else map.panTo([coord[1],coord[0]],{animate:false});
+    }
     updateGpsStatus('GPS connected · Accuracy '+nearDistance(lastAccuracyMeters));
-  },()=>{}, {enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  },error=>{
+    if(revision!==freeDriveRevision)return;
+    updateGpsStatus(lastPos?'Last known location · waiting for GPS':
+      error.code===1?'Location permission is off':'Waiting for GPS',true);
+    if(error.code===1)stopFreeDrive();
+  }, {enableHighAccuracy:true,maximumAge:0,timeout:20000});
 }
 function endTrip(arrived=false){
   window.RahyarTripExtras?.closePreview();

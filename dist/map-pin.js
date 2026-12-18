@@ -176,6 +176,7 @@ function initMapPin() {
     $('search-status').textContent = '';
   });
   const choosePin = event => {
+    if(window.rahyarMapFirst&&!window.RahyarCloud?.user)return;
     if(event.originalEvent?._rahyarRoute||event.originalEvent?.defaultPrevented)return;
     if(showNamedMapPlace(event)||watch!==null)return;
     if(coords.length&&!confirm('Choose a new destination on the map?'))return;

@@ -141,12 +141,12 @@
     document.body.classList.toggle('rahyar-guest-map',locked);
     for(const item of menu.children)if(item!==accountMenu&&item.id!=='nav-update-app')item.inert=locked;
     for(const control of header.querySelectorAll('button,a'))if(!['nav-more-controls','nav-add-home'].includes(control.id))control.inert=locked;
-    for(const region of shell.children)if(region!==header&&region!==menuDialog&&region!==cloudDialog)region.inert=locked;
+    for(const region of shell.children)if(region!==header&&region!==menuDialog&&region!==cloudDialog&&region!==mapStage&&!['nav-location-control','nav-location-status'].includes(region.id))region.inert=locked;
     if(locked){
      for(const dialog of document.querySelectorAll('dialog[open]')){
       if(!['nav-menu-dialog','nav-cloud-dialog','site-notice'].includes(dialog.id))dialog.close();
      }
-     stopFreeDrive();
+
     }
    }
    accountMenu.querySelector('span').textContent=signedIn?'Account · Signed in':'Account · Signed out';
@@ -155,10 +155,13 @@
   window.addEventListener('rahyar:account-state',refreshAccountMenu);
   queueMicrotask(refreshAccountMenu);
   if(window.rahyarMapFirst){
-   const allowed='#nav-more-controls,#nav-menu-dialog,#nav-cloud-dialog,#site-notice,#nav-add-home';
+   const allowed='#nav-more-controls,#nav-menu-dialog,#nav-cloud-dialog,#site-notice,#nav-add-home,#nav-location-control';
    for(const type of ['click','pointerdown','keydown','submit','contextmenu']){
     document.addEventListener(type,event=>{
      if(window.RahyarCloud?.user||event.target.closest?.(allowed)||type==='keydown'&&['Tab','Escape'].includes(event.key))return;
+     const mapSurface=event.target.closest?.('#map,#navigation-map');
+     if(mapSurface&&!event.target.closest?.('button,a,input,select,[role="button"]')&&
+        (type==='pointerdown'||type==='click'||type==='keydown'))return;
      event.preventDefault();event.stopImmediatePropagation();
     },true);
    }
@@ -289,6 +292,9 @@
   for(const event of ['rotate','move'])map?.on(event,syncCompass);
   syncCompass();
   rail.append(button('layers','Map layers',()=>layersDialog.showModal()),button('locate','Recenter on vehicle',()=>{recoverGpsOnRecenter();recenterOnVehicle();}),nightToggle,orientation,fitRoute);
+  const guestLocation=button('locate','Show my location',()=>{recoverGpsOnRecenter();recenterOnVehicle();});
+  guestLocation.id='nav-location-control';guestLocation.hidden=true;shell.append(guestLocation);
+  const locationStatus=node('span','nav-location-status');locationStatus.id='nav-location-status';locationStatus.setAttribute('role','status');locationStatus.hidden=true;shell.append(locationStatus);
   const rightRail=node('nav','nav-right-controls');rightRail.setAttribute('aria-label','Navigation controls');rightRail.append(searchToggle,voiceControl);shell.append(rightRail);
   rightRail.append(...rail.children);rail.hidden=true;
   const report=$('report-open');report.innerHTML=icon('report');report.className='nav-icon nav-report';report.setAttribute('aria-label','Report road condition');rightRail.append(report);shell.append(rail);
@@ -489,7 +495,12 @@
    }
    dimension.setAttribute('aria-pressed',String(navigationPitch));dimension.innerHTML='<span class="nav-dimension-label">'+(navigationPitch?'3D':'2D')+'</span>';
    if(vehicleDialog.open)vehicleStatus.textContent=vehiclePicker.disabled?'Pause the trip to change the vehicle.':'';
-   refreshWeather();
+   const guest=window.rahyarMapFirst&&!window.RahyarCloud?.user;
+   if(!guest)refreshWeather();
+   guestLocation.hidden=!guest;
+   const stale=lastPos&&gpsTime&&Date.now()-gpsTime>25000;
+   locationStatus.hidden=watch!==null||(!stale&&(lastPos||!$('gps-status').classList.contains('error')));
+   if(!locationStatus.hidden)locationStatus.textContent=stale?'Last known location':$('gps-status').textContent;
    mapFallback.hidden=!navigationMap||!navigationFailed;
    enabled.checked=spokenAlerts;refreshAudioControl();current.title=$('hud-limit-source').textContent;current.classList.toggle('unknown',$('hud-road-limit').textContent==='—');actual.classList.toggle('over-limit',$('hud-car-ring').classList.contains('over-limit'));
    if(!routeSummary.hidden)refreshRoadSummary();

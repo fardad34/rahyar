@@ -31,7 +31,6 @@
   return saved;
  }
  window.rahyarPendingActiveTrip=pendingActiveTrip;
- const ended=()=>{try{return !!localStorage.getItem(endedKey);}catch{return false;}};
  window.rahyarMarkTripEnded=()=>{try{localStorage.setItem(endedKey,String(Date.now()));}catch{}};
  let intent=false,refreshing=false;
  try{const durable=localStorage.getItem(intentKey);intent=durable?durable==='active':sessionStorage.getItem(intentKey)==='active';}catch{try{intent=sessionStorage.getItem(intentKey)==='active';}catch{}}
@@ -62,7 +61,7 @@
    setScreenAwakeReason('trip',true);
    attachLiveWatch();
   }
-  else if(!intent&&ended()&&typeof startFreeDrive==='function')startFreeDrive();
+  else if(!intent&&typeof startFreeDrive==='function')startFreeDrive(true);
   navigationMap?.resize();map?.invalidateSize({pan:false});
   if(coords.length>1){
    window.RahyarMapRecovery?.(true);
@@ -134,11 +133,9 @@
   message('Trip restored. Reconnecting GPS…');
  };
  if(coords.length>1)window.rahyarRestoreUpgradeSession();
- if(typeof startFreeDrive==='function'&&!intent&&ended()){
-  startFreeDrive();
-  const observer=new MutationObserver(()=>{if(!document.body.classList.contains('notice-required')){observer.disconnect();if(!intent)startFreeDrive();}});
-  if(document.body.classList.contains('notice-required'))observer.observe(document.body,{attributes:true,attributeFilter:['class']});
- }
+ window.addEventListener('rahyar:account-state',()=>{
+  if(!intent&&typeof startFreeDrive==='function')startFreeDrive();
+ });
  window.rahyarUpgradeApp=async()=>{
   if(refreshing)return;refreshing=true;
   try{

@@ -1044,3 +1044,11 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
  }
  #nav-shell.nav-tablet .nav-quick-truck-stops {right:max(192px,calc(env(safe-area-inset-right) + 182px))}
 }
+
+#nav-shell #nav-location-control {
+ position:absolute;z-index:7;right:max(14px,env(safe-area-inset-right));bottom:calc(var(--nav-sheet-height,112px) + 22px);
+}
+#nav-shell .nav-location-status {
+ position:absolute;z-index:7;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-sheet-height,112px) + 16px);
+ padding:5px 9px;border-radius:8px;background:#142333e8;color:#fff;font-size:13px;pointer-events:none;
+}
