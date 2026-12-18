@@ -1066,3 +1066,5 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 #nav-shell #nav-trip-sheet[data-state=collapsed] #nav-weather-badge:not([hidden]){
  max-width:calc(100% - 16px);
 }
+
+.route-city-passage {display:block;font-size:.68em;line-height:1.2;font-weight:500;opacity:.8}

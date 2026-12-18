@@ -75,7 +75,7 @@ function refreshFocusSummary(loadForecasts=false){
   chosen.next=focusWatchRows(ahead,coords.length?cityTargets:[],chosen.final,progress);
   refreshFocusWatchOptions(ahead);
   const places=[chosen.final,...chosen.next,chosen.stop,chosen.inspection].filter(Boolean);
-  const key=[session,routeRevision,isDemo,routeLength,...places.map(c=>[c.name,c.at,c.kind,c.coord?.join(',')].join(':'))].join('|');
+  const key=[session,routeRevision,isDemo,routeLength,...places.map(c=>[c.name,c.at,c.kind,c.passage,c.coord?.join(',')].join(':'))].join('|');
   if(key!==focusRowsKey){
     focusRowsKey=key;focusRows=[];const box=$('focus-trip-summary');box.replaceChildren();
     const label=text=>{const node=document.createElement('div');node.className='focus-section-label';node.textContent=text;box.append(node)};
@@ -84,9 +84,12 @@ function refreshFocusSummary(loadForecasts=false){
       const name=document.createElement('button'),distance=document.createElement('strong'),etaBox=document.createElement('div'),eta=document.createElement('strong'),zone=document.createElement('small'),weather=document.createElement('div');
       name.type='button';
       name.className='focus-place-name';
-      name.onclick=()=>showWatchlistPlace(city);
-      el.onclick=e=>{if(!e.target.closest('button'))showWatchlistPlace(city);};
+      const mapPlace=city.passage&&city.routeCoord?{...city,coord:city.routeCoord}:city;
+      name.onclick=()=>showWatchlistPlace(mapPlace);
+      el.onclick=e=>{if(!e.target.closest('button'))showWatchlistPlace(mapPlace);};
       name.textContent=city.en||city.name;
+      const passage=cityPassageText(city.passage);
+      if(passage){const note=document.createElement('small');note.className='route-city-passage';note.textContent=window.rahyarText?.(passage)||passage;name.append(note);}
       distance.className='focus-place-distance';
       const unit=document.createElement('small');
       const value=document.createElement('span');
