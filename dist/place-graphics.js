@@ -115,7 +115,7 @@ function bindRahyarMarkerHold(node,open){
   }
   for(const [id,marker] of brandPins)if(!visible.has(id)){marker.remove();brandPins.delete(id);}
  }
- const facilitySignKinds=new Set(['small-stop','truck','rest','parking','parking-limit','parking-overnight','inspection','scale','fuel','police','arrival']);
+ const facilitySignKinds=new Set(['small-stop','truck','truck-fuel','rest','parking','parking-limit','parking-overnight','inspection','scale','fuel','police','arrival']);
  const trafficSymbols={
   'traffic-left':'M37 54V36Q37 20 22 20H13M22 11L13 20L22 29',
   'traffic-right':'M27 54V36Q27 20 42 20H51M42 11L51 20L42 29',
@@ -168,7 +168,7 @@ function bindRahyarMarkerHold(node,open){
     node.dataset.sign=kind;
     const symbol=document.createElement('b');
     const signFaces={
-     'small-stop':['▰','Emergency Stop Parking'],truck:['▰','Truck Stop'],rest:['Ⓟ','Truck Parking · Rest Area'],
+     'small-stop':['▰','Emergency Stop Parking'],truck:['▰','Truck Stop'],'truck-fuel':['⛽','Truck Stop'],rest:['Ⓟ','Truck Parking · Rest Area'+(label.endsWith(' ←')?' ←':label.endsWith(' →')?' →':'')],
      parking:['Ⓟ','Truck Parking'],'parking-limit':['Ⓟ','Truck Parking · 24 HR Only'],'parking-overnight':['▰','Truck Parking · Overnight · 24 Hours'],inspection:['▰','Inspection Station'],scale:['▰','Truck Scale'],
      fuel:['⛽','Fuel'],police:['!','Police'],arrival:['⚑','Destination'],
      'traffic-grade':[label.includes('Climb')?'◢':'◣',label],
@@ -186,6 +186,16 @@ function bindRahyarMarkerHold(node,open){
      glyph.setAttribute('fill',kind==='traffic-grade'?'#181818':'none');glyph.setAttribute('stroke','#181818');glyph.setAttribute('stroke-width','4');glyph.setAttribute('stroke-linejoin','round');
      if(kind==='traffic-grade'&&label.includes('Descent'))glyph.setAttribute('transform','translate(64 0) scale(-1 1)');
      panel.append(outline,glyph);symbol.replaceChildren(panel);
+    }
+    if(facility&&['small-stop','truck','truck-fuel','rest','parking','parking-limit','parking-overnight'].includes(kind)&&document.createElementNS){
+     const ns='http://www.w3.org/2000/svg';
+     const truck=document.createElementNS(ns,'svg');truck.setAttribute('viewBox','0 0 88 37');
+     const body=document.createElementNS(ns,'path');
+     body.setAttribute('d','M82 5H32v19h-3V11H17L11 20l-6 2v8h8a6 6 0 0 1 12 0h17a6 6 0 0 1 12 0h11a6 6 0 0 1 12 0h5Z M18 15h7v7H14Z M19 26a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M48 26a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M71 26a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z');
+     body.setAttribute('fill','currentColor');body.setAttribute('fill-rule','evenodd');truck.append(body);
+     if(['rest','parking','parking-limit'].includes(kind))symbol.replaceChildren('Ⓟ',truck);
+     else if(kind==='truck-fuel')symbol.replaceChildren(truck,'⛽');
+     else symbol.replaceChildren(truck);
     }
     face.append(symbol,caption);
    }else face.textContent=label;
@@ -311,13 +321,16 @@ function bindRahyarMarkerHold(node,open){
    for(const facility of roadFacilities){
     if(!facility.coord||facility.at<progress||facility.at-progress>1000||facility.off>180)continue;
     if(facility.osmType==='seelane'&&facility.name==='Truck stop reported from road')continue;
-    const kind=isGovernmentFacility(facility)?'inspection':facility.kind==='parking'
+    const kind=isGovernmentFacility(facility)?'inspection':facility.kind==='truck'&&facility.commercialDiesel?'truck-fuel':facility.kind==='parking'
      ?facility.maxstay==='24 hours'||facility.maxstay==='24h'?'parking-limit'
       :facility.overnight===true&&facility.openingHours==='24/7'?'parking-overnight':'parking'
      :facility.kind;
     const shared=facility.osmType==='seelane'?window.RahyarSharedPlaces?.figureActions?.(facility.osmId):null;
     if((kind==='diesel'||kind==='fuel')&&!brands.some(brand=>brand.pattern.test(facility.brand||facility.name)))show(facility.coord,'fuel',facility.name,shared,facility.at-progress,facility.osmId||facility.name);
-    if(['inspection','scale','truck','rest','parking','parking-limit','parking-overnight'].includes(kind))show(facility.coord,kind,facility.name,shared,facility.at-progress,facility.osmId||facility.name);
+    if(['inspection','scale','truck','truck-fuel','rest','parking','parking-limit','parking-overnight'].includes(kind)){
+     const arrow=kind==='rest'?{left:' ←',right:' →'}[facility.entranceDirection]||'':'';
+     show(facility.coord,kind,facility.name+arrow,shared,facility.at-progress,facility.osmId||facility.name);
+    }
    }
    for(const stop of editingStops?[]:reportedStops){
     if(stop.id===confirmation?.id)continue;
@@ -401,7 +414,7 @@ function bindRahyarMarkerHold(node,open){
   }
  }
  function alignBrandPins(){
-  const obstacles=[...figures.values()].map(marker=>marker.getElement?.()).filter(node=>node?.classList?.contains('seelane-place-figure')||node?.querySelector?.('.seelane-place-figure')).map(node=>(node.querySelector('.seelane-place-figure')||node).getBoundingClientRect());
+  const obstacles=[...figures.values()].map(marker=>marker.getElement?.()?.querySelector('.nav-posted-sign')).filter(Boolean).map(node=>node.getBoundingClientRect());
   for(const marker of brandPins.values()){
    const anchor=marker.getElement?.(),label=anchor?.matches('.nav-brand-pin')?anchor:anchor?.querySelector('.nav-brand-pin');
    if(!label)continue;

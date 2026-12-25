@@ -62,3 +62,21 @@ test('Brake Check scanning uses local road direction and skips a dismissed upstr
   assert.equal(vm.runInContext("nextBrakeCheck(5000,station=>station.sourceId!=='first')?.sourceId",context),'next');
   assert.equal(vm.runInContext("brakeCheckMatchesRoute({off:200,at:10400,directionBearing:286})",context),false);
 });
+
+test('the Calgary to Vancouver reference geometry matches five westbound Brake Checks and excludes opposing sites',()=>{
+  const {facilities}=JSON.parse(fs.readFileSync('dist/facility-catalog.json','utf8'));
+  const {sites}=JSON.parse(fs.readFileSync('tests/fixtures/bc-brake-check-westbound.json','utf8'));
+  const context=vm.createContext({
+    site:null,station:null,routeLength:1000000,
+    pointOnRoute:at=>at<context.station.at?context.site.before:context.site.after,
+    bearingBetween:(a,b)=>(Math.atan2((b[0]-a[0])*Math.cos((a[1]+b[1])*Math.PI/360),b[1]-a[1])*180/Math.PI+360)%360
+  });
+  vm.runInContext(fs.readFileSync('dist/station-alerts.js','utf8'),context);
+  const matched=[];
+  for(const site of sites){
+    context.site=site;
+    context.station={...facilities.find(facility=>facility.sourceId===site.id),at:site.distance,off:site.off};
+    if(vm.runInContext('brakeCheckMatchesRoute(station)',context))matched.push(context.station.name);
+  }
+  assert.deepEqual(matched,['Ten Mile Hill Brake Check','Illecillewaet Brake Check','Monte Creek Brake Check','Clapperton Brake Check','Zopkios Brake Check']);
+});

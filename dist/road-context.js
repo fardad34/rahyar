@@ -133,6 +133,7 @@ function classifyFacility(tags){
   if(tags.amenity==='vehicle_inspection'&&government)return 'inspection';
   if((tags.highway==='checkpoint'||tags.barrier==='checkpoint')&&['police','inspection','vehicle_inspection'].includes(tags.checkpoint))return government?'inspection':null;
   if(tags.highway==='rest_area')return 'rest';
+  if(tags.amenity==='parking'&&['yes','designated'].includes(tags.hgv))return 'parking';
   if(tags.amenity==='truck_stop'||tags.highway==='truck_stop'||tags.truck_stop==='yes')return 'truck';
   if(tags.amenity==='fuel'&&/petro[\s\p{Pd}]?pass|cardlock|\bbvd\b/iu.test(name))return 'diesel';
   if(tags.amenity==='fuel'&&(['yes','designated'].includes(tags.hgv)||/\b(love.s|pilot|flying j|travelcenters of america|ta travel|petro stopping)\b/i.test(name)))return 'truck';
@@ -152,7 +153,8 @@ function parseFacilityElements(elements){
     const direction=[tags.direction,name].find(value=>/\b(north|south|east|west)\s*bound\b|^both(?: directions)?$|^[NESW]$/i.test(value||''));
     const bearingText=String(tags.direction??'');
     const directionBearing=kind==='brake'&&/^\d{1,3}(?:\.\d+)?$/.test(bearingText)&&+bearingText<360?+bearingText:undefined;
-    found.push({name,en:name,brand:tags.brand,coord,kind,direction,directionBearing,commercialDiesel:kind==='diesel'||(tags.amenity==='fuel'&&kind==='truck'),authority:['weigh','inspection'].includes(kind)?'government':kind==='scale'?'commercial':null,access:kind==='scale'?'public':null,at:p.along,off:p.off,country:region?.country,zone,osmType:n.type,osmId:n.id,accessNote:'Near-route facility; verify travel direction and access.'});
+    found.push({name,en:name,brand:tags.brand,coord,kind,direction,directionBearing,
+      maxstay:tags.maxstay,overnight:tags.overnight==='yes',openingHours:tags.opening_hours,entranceDirection:tags['entrance:direction'],commercialDiesel:kind==='diesel'||(tags.amenity==='fuel'&&kind==='truck'),authority:['weigh','inspection'].includes(kind)?'government':kind==='scale'?'commercial':null,access:kind==='scale'?'public':null,at:p.along,off:p.off,country:region?.country,zone,osmType:n.type,osmId:n.id,accessNote:'Near-route facility; verify travel direction and access.'});
   }return found;
 }
 function mergeFacilities(items){
@@ -174,14 +176,14 @@ function mergeFacilities(items){
 }
 function facilityQuery(chunk){
   const points=chunk.flatMap(c=>[c[1].toFixed(5),c[0].toFixed(5)]).join(','),around='(around:3500,'+points+')';
-  const filters=['[highway=brake_check]','[name~"brake[ -]check|vérification des freins",i]','[highway~"^(rest_area|services|weighstation|truck_stop)$"]','[amenity~"^(weighbridge|weigh_station|weight_station|vehicle_inspection|truck_stop)$"]','[amenity=fuel][hgv~"^(yes|designated)$"]','[truck_stop=yes]','[highway=checkpoint][checkpoint~"^(police|inspection|vehicle_inspection)$"]','[barrier=checkpoint][checkpoint~"^(police|inspection|vehicle_inspection)$"]'];
+  const filters=['[highway=brake_check]','[name~"brake[ -]check|vérification des freins",i]','[highway~"^(rest_area|services|weighstation|truck_stop)$"]','[amenity~"^(weighbridge|weigh_station|weight_station|vehicle_inspection|truck_stop)$"]','[amenity=parking][hgv~"^(yes|designated)$"]','[amenity=fuel][hgv~"^(yes|designated)$"]','[truck_stop=yes]','[highway=checkpoint][checkpoint~"^(police|inspection|vehicle_inspection)$"]','[barrier=checkpoint][checkpoint~"^(police|inspection|vehicle_inspection)$"]'];
   return '[out:json][timeout:20];('+filters.map(f=>'nwr'+f+around+';').join('')+');out center tags;';
 }
 async function fetchFacilityChunk(chunk){
   const signature=chunk.map(p=>p.map(v=>v.toFixed(5)).join(',')).join(';');
   let hash=2166136261;
   for(let i=0;i<signature.length;i++)hash=Math.imul(hash^signature.charCodeAt(i),16777619);
-  const key='rahyar-facilities-v14:'+(hash>>>0);
+  const key='rahyar-facilities-v15:'+(hash>>>0);
   let cached;try{cached=JSON.parse(localStorage.getItem(key)||'null')}catch{}
   if(cached&&Date.now()-cached.time<(cached.partial?300000:86400000)&&Array.isArray(cached.elements))return cached.elements;
   const xs=chunk.map(p=>p[0]),ys=chunk.map(p=>p[1]),box=[Math.min(...xs)-.04,Math.min(...ys)-.03,Math.max(...xs)+.04,Math.max(...ys)+.03];
