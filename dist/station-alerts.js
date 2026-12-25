@@ -63,10 +63,21 @@ function stationThreshold(distance, stages) {
   const stage=[1,3,10,20].find(km=>distance<=km*1000);
   return stage&&!stages.has(stage)?stage:0;
 }
-function nextBrakeCheck(range){
-  return roadFacilities.find(f=>f.kind==='brake'&&f.at>=progress&&f.at-progress<=range&&f.off<=180&&
-   stationMatchesRoute(f));
+function brakeCheckMatchesRoute(station){
+  if(!Number.isFinite(station.off)||station.off>180)return false;
+  const direction=stationDirection(station);
+  if(direction==='both')return true;
+  if(!Number.isFinite(direction))return station.off<=45;
+  const heading=bearingBetween(pointOnRoute(Math.max(0,station.at-40)),pointOnRoute(Math.min(routeLength,station.at+40)));
+  return Number.isFinite(heading)&&Math.abs(((heading-direction+540)%360)-180)<=55;
 }
+function nextBrakeCheck(range,eligible=()=>true){
+  return roadFacilities.find(f=>f.kind==='brake'&&f.at>=progress&&f.at-progress<=range&&
+   brakeCheckMatchesRoute(f)&&eligible(f));
+}
+function dismissBrakeWarning(){brakeWarning=null;$('brake-warning-notice').hidden=true;}
+function dismissStationWarning(){clearTimeout(stationNoticeTimer);displayedStation=null;$('station-warning-notice').replaceChildren();}
+function brakeWarningKey(candidate){return candidate.sourceId||candidate.osmId||candidate.name+'|'+Math.round(candidate.at/100);}
 let brakeWarning=null,brakeRevision=-1;
 const brakeSeen=new Set();
 let displayedStation=null;
@@ -90,10 +101,10 @@ function updateStationWarning() {
   if(displayedStation&&liveDistance)liveDistance.textContent=(Math.max(0,displayedStation.at-progress)/1000).toFixed(1)+' km';
   if(brakeSign){
     if(brakeRevision!==routeRevision){brakeRevision=routeRevision;brakeWarning=null;brakeSeen.clear();}
-    const candidate=nextBrakeCheck(5000);
+    const candidate=nextBrakeCheck(5000,station=>!brakeSeen.has(brakeWarningKey(station)));
     if(brakeWarning&&(Date.now()>=brakeWarning.until||progress>brakeWarning.at))brakeWarning=null;
     if(candidate&&!brakeWarning){
-      const key=candidate.name+'|'+Math.round(candidate.at/100);
+      const key=brakeWarningKey(candidate);
       if(!brakeSeen.has(key)){
         brakeSeen.add(key);brakeWarning={...candidate,until:Date.now()+15000};
       }

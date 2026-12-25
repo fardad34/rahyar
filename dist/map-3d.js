@@ -20,7 +20,7 @@ function setRouteLineStyle(color,width){
   navigationMap.setPaintProperty('journey-outline','line-width',width+6);
  }
 }
-let watchlistMapPin;
+let watchlistMapPin,watchlistRoadLine;
 let watchlistPlace;
 function renderWatchlistPlace(){
  if(!watchlistPlace)return;
@@ -32,6 +32,7 @@ function renderWatchlistPlace(){
 }
 function showWatchlistPlace(place){
  if(!place?.coord||pickingMapPin||!map)return;
+ watchlistRoadLine?.remove();watchlistRoadLine=null;
  window.RahyarSheet?.setState('collapsed');
  pauseMapForGesture();
  watchlistPlace=place;
@@ -45,6 +46,21 @@ function showWatchlistPlace(place){
  window.RahyarMapRecovery?.();
  renderWatchlistPlace();
  resumeMapAfterGesture();
+}
+function showRouteRoadSegment(road){
+ const index=routeRoads.indexOf(road);
+ if(index<0||coords.length<2)return;
+ const start=Math.max(progress,road.at),end=routeRoads[index+1]?.at??routeLength;
+ if(end<start)return;
+ const line=[pointOnRoute(start),...coords.filter((_,i)=>cumulative[i]*scale>start&&cumulative[i]*scale<end),pointOnRoute(end)];
+ const middle=pointOnRoute((start+end)/2);
+ showWatchlistPlace({name:road.road,coord:middle});
+ if(!watchlistPlace)return;
+ if(end-start>20){
+  const path=line.map(([lon,lat])=>[lat,lon]);
+  watchlistRoadLine=L.polyline(path,{color:'#f5b641',weight:7,interactive:false}).addTo(map);
+  map.fitBounds(path,{padding:[45,65],maxZoom:14,animate:false});
+ }
 }
 let navigationBasemapReady=false,navigationContextLost=false;
 let navigationBasemapSources=new Set();
@@ -76,6 +92,7 @@ function recenterOnVehicle(){
   cancelRoutePointPreview();
   clearTimeout(recenterTimer);
   watchlistMapPin?.remove();watchlistMapPin=null;watchlistPlace=null;
+  watchlistRoadLine?.remove();watchlistRoadLine=null;
   const returnControl=$('nav-return-to-vehicle');
   if(returnControl)returnControl.hidden=true;
   $('navigation-map')?.classList.remove('nav-watchlist-background');
@@ -349,6 +366,9 @@ function initNavigationMap(){
   if(!window.maplibregl){button.disabled=true;$('map-render-status').textContent='2D fallback · 3D map library unavailable';return}
   const host=document.createElement('div');host.id='navigation-map';host.setAttribute('aria-label','3D route map');$('map').after(host);
   try{
+    host.addEventListener('dblclick',event=>{
+      if(event.target.closest?.('[data-map-place-tap]')){event.preventDefault();event.stopPropagation();}
+    },true);
     navigationMap=new maplibregl.Map({container:host,transformRequest:(url)=>typeof trafficTransformRequest==='function'?trafficTransformRequest(url):{url},style:navigationStyle(),center:[-100,50],zoom:4,pitch:navigationPitch?60:0,maxPitch:70,touchPitch:false,maxTileCacheZoomLevels:3,attributionControl:{compact:true,customAttribution:'Road markers © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'},antialias:false});
     try{
       const glCanvas=navigationMap.getCanvas();

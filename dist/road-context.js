@@ -260,7 +260,7 @@ $('retry-facilities').hidden=true;let complete=0,consecutiveFailures=0;
 function kindLabel(t){return t.final?'FINAL DESTINATION':facilityKinds[t.kind]||'CITY'}
 function initRoadControls(){
   initFuelFilters();
-  for(const id of ['show-cities','show-inspections','show-truck','show-diesel','show-rest'])$(id).onchange=()=>{render();drawRoute()};
+  for(const id of ['show-cities','show-inspections','show-truck','show-diesel','show-rest'])bindWatchlistFilter(id,()=>{focusRowsKey='';render();drawRoute();refreshFocusSummary(true);});
   $('retry-facilities').onclick=refreshFacilities;$('hud-retry-facilities').onclick=refreshFacilities;
   updateUnits();
 }

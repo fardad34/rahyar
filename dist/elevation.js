@@ -29,6 +29,7 @@ function estimatedRoadDescent(points,progress,alertedSigns){
   };
   dialog.append(title,close,readout,chart,range,size);document.body.append(dialog);
   notice=make('div');notice.className='nav-station-warning nav-grade-warning';notice.hidden=true;
+  notice.onclick=()=>{clearTimeout(hideAlert);alert=null;notice.hidden=true;};
   notice.setAttribute('role','status');notice.append(make('strong'),make('span'));
   document.querySelector('.nav-roadside-alerts')?.append(notice);
  }
@@ -110,8 +111,7 @@ function estimatedRoadDescent(points,progress,alertedSigns){
     if(!Number.isFinite(bearing)||Math.abs(((bearing-sign.bearing+540)%360)-180)>35)return [];
     return [{...sign,start:match.along}];
    }).sort((a,b)=>a.start-b.start)[0];
-   const estimated=upcoming?null:estimatedRoadDescent(samples(),progress,alertedSigns);
-   const next=upcoming||estimated;
+   const next=upcoming;
    if(next){
     alertedSigns.add(next.id);
     alert={...next,until:Date.now()+15000};
@@ -121,11 +121,11 @@ function estimatedRoadDescent(points,progress,alertedSigns){
   }
   notice.hidden=!alert;
   if(alert){
-   notice.firstElementChild.textContent=alert.value<0?'Steep Descent':'Steep Climb';
-   notice.lastElementChild.textContent=(alert.estimated?'Estimated · ':'')+Math.abs(alert.value)+'% · '+(alert.start>progress?nearDistance(alert.start-progress)+' ahead':'Current section');
+   notice.firstElementChild.textContent=alert.downhill||alert.value<0?'Steep Descent':'Steep Climb';
+   notice.lastElementChild.textContent=(Number.isFinite(alert.value)?Math.abs(alert.value)+'% · ':'')+(alert.start>progress?nearDistance(alert.start-progress)+' ahead':'Current section');
   }
   draw();
  }
- window.SeeLaneElevation={open(){init();if(!dialog.open)dialog.showModal();update();}};
+ window.SeeLaneElevation={get roadsideAlert(){return alert;},open(){init();if(!dialog.open)dialog.showModal();update();}};
  setInterval(update,1400);
 })();

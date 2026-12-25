@@ -33,21 +33,21 @@ function sameFocusCity(a,b){
 }
 function focusWatchRows(ahead,allCities,final,at){
   const first=ahead[0]||null;
-  let reset=false;
-  const manual=focusWatchSlots.map((key,index)=>{
+  const manual=focusWatchSlots.map(key=>{
     const saved=focusWatchCities.find(c=>focusCityKey(c)===key);
     if(!saved||sameFocusCity(saved,final)||(first&&sameFocusCity(saved,first)))return null;
     const mapped=allCities.find(c=>!c.final&&sameFocusCity(c,saved));
-    if(mapped&&!isDemo&&at>mapped.at+20){focusWatchSlots[index]='';reset=true;return null}
     if(mapped&&mapped.at>=at-20)return mapped;
     return null;
   });
-  if(reset)saveFocusWatch();
   const automatic=ahead.slice(1).filter(c=>!manual.some(p=>p&&sameFocusCity(c,p)));
   return [first,manual[0]||automatic.shift(),manual[1]||automatic.shift()].filter(Boolean);
 }
 function refreshFocusWatchOptions(ahead){
   const available=ahead.map(city=>focusWatchCities.find(saved=>sameFocusCity(saved,city))||city);
+  for(const saved of focusWatchCities){
+    if(focusWatchSlots.includes(focusCityKey(saved))&&!available.some(city=>sameFocusCity(city,saved)))available.push(saved);
+  }
   const key=JSON.stringify([available.map(focusCityKey),focusWatchSlots]);
   const selects=[$('focus-watch-2'),$('focus-watch-3')];
   if(selects[0].dataset.options===key)return;

@@ -28,6 +28,7 @@ function curveAdvisory(tags,forward){
   if(!notice){
    notice=document.createElement('div');notice.className='nav-station-warning nav-curve-warning';
    notice.setAttribute('role','status');notice.hidden=true;
+   notice.onclick=()=>{clearTimeout(timer);alert=null;notice.hidden=true;};
    notice.append(document.createElement('strong'),document.createElement('span'));parent.append(notice);
   }
   if(revision!==routeRevision){revision=routeRevision;alert=null;lastEnd=-Infinity;recheckAt=-Infinity;}

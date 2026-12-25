@@ -22,4 +22,4 @@ const watchResult=vm.runInContext(`
 assert.deepEqual(Array.from(watchResult,c=>c.name),['First','Fourth','Second']);
 const after=vm.runInContext('focusWatchRows([],cities,cities[0],900)',ctx);
 assert.equal(after.length,0);
-assert.equal(vm.runInContext('focusWatchSlots[0]',ctx),'');
+assert.equal(vm.runInContext('focusWatchSlots[0]',ctx),JSON.stringify(['Fourth',null]));

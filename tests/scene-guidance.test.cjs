@@ -27,13 +27,14 @@ test('posted grade requires its percent and direction, and warns the traffic fac
 });
 
 test('Exit 53 is promoted when competitive and stays selectable when slower',()=>{
- const {bcHighwayOption,markBC17Option}=loadPart('app.js','const BC_17_OPTION','function leadingBypass',{window:{}});
+ const {bcHighwayOption,markBC17Option}=loadPart('app.js','const BC_17_OPTION','function leadingBypass',{window:{},routeRetracesItself:()=>false});
  const route=(exit,duration)=>({duration,legs:[{steps:[{ref:'TCH 1'},{exits:exit},{ref:'BC 17'}]}]});
  const ordinary=route('52',1000);
  const competitive=route('53',1030);
  const slower=route('53',1250);
  assert.ok(bcHighwayOption([-122.65,49.16],[-122.95,49.16]));
  assert.equal(bcHighwayOption([-122.8,49.16],[-122.95,49.16]),null);
+ assert.match(bcHighwayOption([-122.95,49.16],[-122.65,49.16]).name,/Eastbound/);
  const ranked=[ordinary];
  markBC17Option(ranked,[competitive]);
  assert.deepEqual(ranked,[competitive,ordinary]);
@@ -121,7 +122,7 @@ test('truck-stop confirmation uses the traveled route direction and puts forward
  const context={watch:1,coords:[[0,0],[1,0]],guidanceOffRoute:false,routeLength:1000,gpsTravelHeading:270,
   project:()=>({along:500,off:12}),
   pointOnRoute:at=>[at/1000,0],bearingBetween:()=>90};
- const {passingStopHeading,reportedDirection}=loadPart('shared-map-places.js','const cardinalDirections','function coversDirection',context);
+ const {passingStopHeading,reportedDirection}=loadPart('shared-map-places.js','const cardinalDirections','function truckIcon',context);
  const {truckStopSide}=loadPart('place-graphics.js','function truckStopSide','function alignRoadside');
  const heading=passingStopHeading([.5,0]);
  assert.equal(reportedDirection('forward',heading),'Eastbound');

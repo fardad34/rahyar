@@ -85,9 +85,9 @@ function bridgeLimitValue(value,type){
   if(row.axle!==null)details.push(row.axle+' t per axle'+(axle>0?axle>row.axle?' · axle weight exceeds limit':'':' · vehicle axle load unknown'));
   return details.join(' · ');
  }
- let epoch=0,activeRoute,warningRows=[],notice,stages=new Map();
+ let epoch=0,activeRoute,warningRows=[],notice,stages=new Map(),dismissed=new Set(),displayed;
  function fetchActive(route){
-  activeRoute=route;warningRows=[];stages.clear();
+  activeRoute=route;warningRows=[];stages.clear();dismissed.clear();
   const request=++epoch;
   restrictions(route).then(({rows})=>{
    if(request!==epoch)return;
@@ -100,6 +100,7 @@ function bridgeLimitValue(value,type){
  function update(live,host){
   if(!notice){
    notice=document.createElement('div');notice.className='nav-station-warning nav-bridge-warning';notice.setAttribute('role','status');host.append(notice);
+   notice.onclick=()=>{if(displayed) dismissed.add(displayed);notice.hidden=true;};
   }
   notice.hidden=true;
   if(!live||activeRouteVehicle!=='truck'||!activeNavigationRoute)return;
@@ -107,12 +108,13 @@ function bridgeLimitValue(value,type){
   const now=Date.now(),candidates=[];
   for(const row of warningRows){
    const match=project(row.coord),d=match.along-progress,detail=describe(row,activeTruckProfile);
-   if(!detail||match.off>24||d>3000||d< -40)continue;
+   if(!detail||dismissed.has(row.id)||match.off>24||d>3000||d< -40)continue;
    if(!stages.has(row.id))stages.set(row.id,now+15000);
-   if(d<=1000||now<stages.get(row.id))candidates.push({d,detail});
+   if(d<=1000||now<stages.get(row.id))candidates.push({d,detail,id:row.id});
   }
   if(candidates.length){
    const next=candidates.sort((a,b)=>a.d-b.d)[0];
+   displayed=next.id;
    notice.textContent='Mapped bridge restriction · '+next.detail+' · '+nearDistance(Math.max(0,next.d));
    notice.hidden=false;
   }

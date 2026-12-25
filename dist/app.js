@@ -185,7 +185,10 @@ function initMap(){if(!window.L){$('map').textContent="Map unavailable. The city
   map.on('dragend',resumeMapAfterGesture);
   const zoomGesture=()=>{pauseMapForGesture();resumeMapAfterGesture()};
   host.addEventListener('wheel',zoomGesture,{passive:true});
-  host.addEventListener('dblclick',zoomGesture,true);
+  host.addEventListener('dblclick',event=>{
+    if(event.target.closest?.('[data-map-place-tap]')){event.preventDefault();event.stopPropagation();return;}
+    zoomGesture();
+  },true);
   let pinching=false;
   host.addEventListener('touchmove',event=>{
     if(event.touches.length<2)return;
@@ -381,23 +384,29 @@ function northernOntarioVia(key,[x,y],[dx,dy]){
   return atNorthBay?{...corridor,points:corridor.points.slice(1)}:corridor;
 }
 const BC_17_OPTION={name:'Exit 53 · Hwy 17',points:[[-122.89656,49.193327]]};
+const BC_17_RETURN_OPTION={name:'Hwy 17 · Eastbound connection',points:BC_17_OPTION.points};
 function bcHighwayOption([x,y],[dx,dy]){
-  return x>=-122.735&&x<=-119.7&&y>=48.95&&y<=51&&
-    dx>=-123.35&&dx<=-122.86&&dy>=49.10&&dy<=49.32 ? BC_17_OPTION : null;
+  const inland=(lon,lat)=>lon>=-122.735&&lon<=-119.7&&lat>=48.95&&lat<=51;
+  const coast=(lon,lat)=>lon>=-123.35&&lon<=-122.86&&lat>=49.10&&lat<=49.32;
+  if(inland(x,y)&&coast(dx,dy))return BC_17_OPTION;
+  if(coast(x,y)&&inland(dx,dy))return BC_17_RETURN_OPTION;
+  return null;
 }
 function usesBC17Approach(route){
   const steps=(route.legs||[]).flatMap(leg=>leg.steps||[]);
   const h17=steps.findIndex(step=>/\b(?:BC[- ]|Highway |Hwy )17\b/i.test((step.ref||'')+' '+(step.name||'')));
-  if(h17<0)return false;
-  return steps.slice(Math.max(0,h17-5),h17+1).some(step=>
-    String(step.exits||'').split(/[;,]/).some(exit=>exit.trim()==='53'));
+  if(h17>=0&&steps.slice(Math.max(0,h17-5),h17+1).some(step=>
+    String(step.exits||'').split(/[;,]/).some(exit=>exit.trim()==='53')))return true;
+  const line=route.geometry?.coordinates;
+  return line?.length>1&&window.RahyarRouteMemory?.gap(BC_17_OPTION.points[0],line)<=55;
 
 }
-function markBC17Option(routes,extra){
+function markBC17Option(routes,extra,option=BC_17_OPTION){
   const existing=routes.find(usesBC17Approach);
   const candidate=existing||extra.find(usesBC17Approach);
-  if(!candidate||window.RahyarRouteOptions?.blocked?.(candidate))return;
-  candidate.highwayName=BC_17_OPTION.name;
+  if(!candidate||routeRetracesItself(candidate)||window.RahyarRouteOptions?.blocked?.(candidate))return;
+  candidate.highwayName=option.name;
+  candidate.highwayVia=option;
   if(!existing)routes.push(candidate);
   const first=routes[0];
   if(first!==candidate&&candidate.duration<=first.duration+Math.min(first.duration*.1,480)){
@@ -519,7 +528,7 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
       if(typeof avoidTollHighways==='function'&&tollPreference!==avoidTollHighways()){tollRouteRefresh=true;return;}
       extra.push(...approach);
     }
-    if(suggested||reachesBC17)markBC17Option(routes,extra);
+    if(suggested||reachesBC17)markBC17Option(routes,extra,suggested||BC_17_OPTION);
     if(!via){
       const clean=routes.filter(route=>!routeRetracesItself(route.geometry.coordinates));
       if(clean.length)routes.splice(0,routes.length,...clean);

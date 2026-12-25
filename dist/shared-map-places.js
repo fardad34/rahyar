@@ -2,7 +2,16 @@
 (() => {
  let rows=[],markers=[],revision=0,isAdmin=false;
  let stopEditing=false,ownStops=[],stopEditorRevision=0,cancelStopPick,editableIds=new Set();
- const options=[['scale','Truck scale'],['truck','Truck stop'],['rest','Rest area'],['fuel','Commercial truck fuel'],['parking','Truck parking']];
+ const options=[['scale','Truck scale'],['truck','Truck stop'],['rest','Rest area'],['fuel','Commercial truck fuel'],['parking','Truck parking'],['restaurant','Restaurant'],['repair','Vehicle repair'],['shop','Store'],['lodging','Lodging'],['wash','Truck wash'],['other','Other service']];
+ const locationKinds=['fuel','restaurant','repair','shop','lodging','wash','other'];
+ const locationBrands={
+  fuel:['Petro-Pass','Esso','Esso Cardlock','Co-op','Co-op Cardlock','Shell','UFA','Flying J','Pilot','Love’s','TA','Petro Stopping Centers','BVD','Husky','Irving','Chevron','Fas Gas','Suncor','Sunoco','Marathon','Valero','Mobil','Ultramar','Pioneer','Canadian Tire Gas+','Costco','Circle K','7-Eleven','Speedway','Casey’s','Kwik Trip','QuikTrip','Maverik'],
+  restaurant:['Tim Hortons','McDonald’s','Starbucks','Subway','A&W','Wendy’s','Burger King','Dairy Queen','Denny’s','IHOP','Arby’s','Taco Bell','KFC','Popeyes','Boston Pizza','Harvey’s','Swiss Chalet'],
+  repair:['Kal Tire','Fountain Tire','OK Tire','Canadian Tire','NAPA AutoCare','Midas','Meineke','Goodyear','Michelin','Rush Truck Centers','Inland','Peterbilt','Kenworth','Freightliner','Volvo Trucks','Mack','International'],
+  shop:['Costco','Walmart','Canadian Tire','Real Canadian Superstore','Safeway','Sobeys','Metro','Loblaw','Target','Kroger'],
+  lodging:['Super 8','Motel 6','Days Inn','Comfort Inn','Best Western','Holiday Inn','Quality Inn','Travelodge'],
+  wash:['Blue Beacon','Truck Wash Express']
+ };
  const directions=['','Both','Northbound','Southbound','Eastbound','Westbound'];
  const guestKey='rahyar.guestTruckStops.v1';
  let guestStops=[];
@@ -31,9 +40,6 @@
    }
   }
   return gpsTravelHeading;
- }
- function coversDirection(existing,requested){
-  return existing==='Both'||existing===requested;
  }
  function truckIcon(rotation=90){
   if(rotation===90)return '<span class="truck-pair">'+truckIcon(0)+truckIcon(180)+'</span>';
@@ -156,7 +162,7 @@
   markers.forEach(marker=>marker.remove());markers=[];
   if(!map)return;
   for(const row of rows){
-   if(row.name===passByName)continue;
+   if(row.name===passByName||locationKinds.includes(row.kind))continue;
    const label=()=>{const node=element('span',row.name+' · '+options.find(([id])=>id===row.kind)?.[1]);node.className='shared-place-pin';return node;};
    const coord=[row.longitude,row.latitude];
    const circle=L.circleMarker([coord[1],coord[0]],{radius:6,color:'#63eeb4',fillOpacity:.85}).bindTooltip(label).addTo(map);
@@ -242,6 +248,67 @@
   dialog.append(title,list,name,type,direction,location,move,save,remove,close,status);
   document.body.append(dialog);dialog.addEventListener('close',()=>{if(!picking&&!dialog.open)dialog.remove();});load();dialog.showModal();
  }
+ function addLocation(){
+  const cloud=window.RahyarCloud,client=cloud?.client();
+  const dialog=element('dialog');dialog.className='nav-feature-dialog';
+  const form=element('form');
+  const category=element('select');
+  for(const [value,label] of options.filter(([key])=>locationKinds.includes(key)))category.append(new Option(label,value));
+  const name=element('input');name.required=true;name.maxLength=90;name.setAttribute('list','rahyar-location-brands');
+  const brands=element('datalist');brands.id='rahyar-location-brands';
+  category.onchange=()=>brands.replaceChildren(...(locationBrands[category.value]||[]).map(value=>new Option(value)));
+  category.onchange();
+  const address=element('input');address.required=true;address.maxLength=1800;
+  const suggestions=element('div'),status=element('p');status.setAttribute('role','status');
+  const labeled=(label,control)=>{const row=element('label',label);row.append(control);return row;};
+  const find=element('button','Find address');find.type='submit';
+  const cancel=element('button','Close');cancel.type='button';cancel.onclick=()=>dialog.close();
+  form.append(element('h2','Add location'),labeled('Category',category),labeled('Name or brand',name),brands,
+   labeled('Address, coordinates or map link',address),find,suggestions,status,cancel);
+  dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+  if(!client||!cloud.user||cloud.user.is_anonymous){find.disabled=true;status.textContent='Sign in to add a place to the shared map.';return;}
+  const invalidate=()=>suggestions.replaceChildren();
+  form.addEventListener('input',invalidate);
+  form.onsubmit=async event=>{
+   event.preventDefault();invalidate();
+   const input=address.value.trim(),value=name.value.trim(),kind=category.value,owner=cloud.user?.id;
+   if(!input||!value||!owner)return;
+   find.disabled=true;status.textContent='Looking up location…';
+   try{
+    let query=input;
+    if(/^https:\/\//i.test(input)){
+     const link=new URL(input);
+     const explicit=(link.searchParams.get('query')||link.searchParams.get('q')||'');
+     const pin=link.pathname.match(/!3d(-?[\d.]+)!4d(-?[\d.]+)/);
+     query=explicit||(pin?pin[1]+', '+pin[2]:'');
+     if(!query)throw Error('Copy the street address or the coordinates from this map link.');
+    }
+    const pin=query.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+    const matches=pin&&Math.abs(+pin[1])<=90&&Math.abs(+pin[2])<=180
+     ?[{name:query,coord:[+pin[2],+pin[1]]}]:await lookupOnlinePlaces(query,suggestionLocation(),true);
+    if(!dialog.open||input!==address.value.trim()||value!==name.value.trim()||kind!==category.value)return;
+    status.textContent=matches.length?'Select the matching address to save it on the shared map.':'No matching location found.';
+    for(const match of matches.slice(0,8)){
+     const choice=element('button',match.providerAddress||match.addressLabel||match.name);choice.type='button';
+     choice.onclick=async()=>{
+      if(cloud.user?.id!==owner||choice.disabled)return;
+      const [longitude,latitude]=match.coord;
+      if(rows.some(row=>row.kind===kind&&row.name.toLowerCase()===value.toLowerCase()&&hav(match.coord,[row.longitude,row.latitude])<75)){
+       status.textContent='This location is already on the shared map.';return;
+      }
+      const buttons=[...suggestions.children];buttons.forEach(button=>button.disabled=true);
+      try{
+       const {data,error}=await client.from('rahyar_map_places').insert({name:value,kind,longitude,latitude}).select(fields).single();
+       if(error||!data)throw Error(error?.message||'Could not save this location.');
+       revision++;rows.push(data);editableIds.add(data.id);invalidate();draw();onRoute();window.RahyarPlaceGraphics?.update();
+       status.textContent='Location saved on the shared map.';cancel.textContent='Done';
+      }catch(error){status.textContent=error.message;buttons.forEach(button=>button.disabled=false);}
+     };
+     suggestions.append(choice);
+    }
+   }catch(error){status.textContent=error.message;}finally{find.disabled=false;}
+  };
+ }
  function reportPlace(){
   const cloud=window.RahyarCloud;
   const client=cloud?.client();
@@ -297,6 +364,7 @@
  }
  let stopStatusTimer;
  async function reportPassingStop(mode){
+  if(!window.RahyarCloud?.isAdmin)return;
   const reportStatus=(text,error=false)=>{
    $('dashboard-report-status').textContent=text;message(text,error);
    if(!error){
@@ -312,11 +380,8 @@
   const heading=passingStopHeading(point);
   const direction=reportedDirection(mode,heading);
   if(!direction){reportStatus('GPS travel direction is unavailable. Try again once the direction is known.',true);return;}
-  if([...rows,...guestStops].some(row=>row.name===passByName&&coversDirection(row.direction,direction)&&hav(point,[row.longitude,row.latitude])<=75)){
-   reportStatus('This truck stop was already reported nearby.');return;
-  }
   const values={id:crypto.randomUUID(),name:passByName,kind:'rest',longitude:point[0],latitude:point[1],direction,report_orientation:mode,local:true};
-  try{saveQueue([...guestStops,values]);}
+  try{saveQueue([...guestStops.filter(row=>row.direction!==direction||hav(point,[row.longitude,row.latitude])>200||row===uploadingStop),values]);}
   catch{reportStatus('This device could not save the truck stop.',true);return;}
   window.RahyarPlaceGraphics?.confirmTruckStop(values.id,point,direction);
   draw();
@@ -325,7 +390,7 @@
  }
  async function flushStops(){
   const cloud=window.RahyarCloud,client=cloud?.client();
-  if(syncingStops||!guestStops.length||!client||!cloud.user||cloud.user.is_anonymous||!navigator.onLine)return;
+  if(syncingStops||!guestStops.length||!client||!cloud.isAdmin||!cloud.user||cloud.user.is_anonymous||!navigator.onLine)return;
   const owner=cloud.user.id;
   syncingStops=true;
   try{
@@ -337,11 +402,19 @@
      saveQueue([...guestStops]);
     }
     uploadingStop=row;
-    const {id,name,kind,latitude,longitude,direction=null,report_orientation=null}=row;
-    const {data,error}=await client.from('rahyar_map_places').insert({id,name,kind,latitude,longitude,direction,report_orientation}).select(fields).single();
-    if(error&&error.code!=='23505')break;
+    const {id,latitude,longitude,direction,report_orientation}=row;
+    if(!['forward','return'].includes(report_orientation))continue;
+    const {data,error}=await client.rpc('rahyar_record_roadside_stop',{
+     stop_id:id,lon:longitude,lat:latitude,travel_direction:direction,orientation:report_orientation
+    }).single();
+    if(error)break;
     saveQueue(guestStops.filter(stop=>stop!==row));
-    if(data){revision++;rows=[...rows.filter(stop=>stop.id!==id),data];if(stopEditing&&isAdmin)ownStops=[...ownStops.filter(stop=>stop.id!==id),data];}
+    if(data){
+     revision++;
+     const outsideDuplicate=stop=>stop.name!==passByName||stop.direction!==direction||hav([longitude,latitude],[stop.longitude,stop.latitude])>200;
+     rows=[...rows.filter(outsideDuplicate),data];
+     if(stopEditing&&isAdmin)ownStops=[...ownStops.filter(outsideDuplicate),data];
+    }
     const status=$('dashboard-report-status');
     if(!guestStops.length&&status.textContent.includes('waiting to share'))status.textContent='Truck stop saved for everyone.';
    }
@@ -364,8 +437,8 @@
   if(stopEditing)void setStopEditing(true);
   draw();window.RahyarPlaceGraphics?.update();
  }
- window.RahyarSharedPlaces={reload,onRoute,setStopEditing,draw,truckIcon,
-  quickReportStop(mode){if(window.RahyarCloud?.isAdmin&&['forward','return','both'].includes(mode))void reportPassingStop(mode);},
+ window.RahyarSharedPlaces={reload,onRoute,setStopEditing,draw,truckIcon,addLocation,
+  quickReportStop(mode){if(window.RahyarCloud?.isAdmin&&['forward','return'].includes(mode))void reportPassingStop(mode);},
   figureActions(id){
    const row=rows.find(place=>place.id===id);
    if(!row)return null;
@@ -376,12 +449,12 @@
   editableTruckStops:()=>stopEditing?[...guestStops,...ownStops].filter(row=>row.name===passByName).map(row=>({
    id:row.id,coord:[row.longitude,row.latitude],editing:true,editActions:close=>editStopActions(row,close)
   })):null,
-  reportedTruckStops:()=>[...rows,...guestStops].filter(row=>row.name===passByName).map(row=>({id:row.id,coord:[row.longitude,row.latitude],direction:row.direction,editActions:canEdit(row)?close=>editStopActions(row,close):null,actions:close=>stopActions(row,()=>element('strong','Truck stop'),close)})),nearbyFuel:()=>rows.filter(row=>row.kind==='fuel').map(row=>({name:row.name,coord:[row.longitude,row.latitude]}))};
+  reportedTruckStops:()=>[...rows,...guestStops].filter(row=>row.name===passByName).map(row=>({id:row.id,coord:[row.longitude,row.latitude],direction:row.direction,editActions:canEdit(row)?close=>editStopActions(row,close):null,actions:close=>stopActions(row,()=>element('strong','Truck stop'),close)})),mapLocations:()=>rows.filter(row=>locationKinds.includes(row.kind)).map(row=>({name:row.name,coord:[row.longitude,row.latitude],sharedBrand:{label:options.find(([key])=>key===row.kind)[1],retail:row.kind!=='fuel'}}))};
  const contribute=element('button','Fuel / truck rest area');contribute.type='button';contribute.className='secondary';contribute.onclick=reportPlace;
  const choices=element('div');choices.className='truck-stop-report-options';
  choices.setAttribute('role','group');choices.setAttribute('aria-label','Truck stop direction');
  const reportButtons=$('report-dialog').querySelector('.report-buttons');
- for(const [mode,label,rotation] of [['forward','Your direction',0],['return','Opposite direction',180],['both','Both directions',90]]){
+ for(const [mode,label,rotation] of [['forward','Your direction',0],['return','Opposite direction',180]]){
   const button=element('button');button.type='button';button.className='secondary';
   button.innerHTML=truckIcon(rotation);
   button.append(element('span',label));
@@ -393,6 +466,8 @@
  const secondaryChoices=element('div');secondaryChoices.className='truck-stop-report-options report-other-options';
  secondaryChoices.prepend(contribute);
  reportButtons.append(title,choices,secondaryChoices);
+ function updateReportControls(){title.hidden=choices.hidden=sync.hidden=!window.RahyarCloud?.isAdmin;}
+
  const sync=element('button','Share truck stops saved on this device');sync.type='button';sync.className='secondary';
  sync.onclick=async()=>{
   const status=$('cloud-status');
@@ -401,6 +476,9 @@
   status.textContent=guestStops.length?'Truck stops are saved on this device and will retry automatically.':'Saved truck stops are shared.';
  };
  $('cloud-signout').after(sync);
+ window.addEventListener('rahyar:account-role',updateReportControls);
+ window.addEventListener('rahyar:account-state',updateReportControls);
+ updateReportControls();
  const admin=element('button','Add or edit permanent map places');admin.id='shared-place-admin';admin.type='button';admin.className='secondary';admin.hidden=true;
  admin.onclick=()=>edit().catch(error=>message(error.message,true));
  $('report-dialog').append(admin);

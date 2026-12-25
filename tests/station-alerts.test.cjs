@@ -46,3 +46,19 @@ test('Rush Bay remains an Ontario eastbound station', () => {
   context.heading=270;
   assert.equal(vm.runInContext('stationMatchesRoute(station)',context),false);
 });
+
+test('Brake Check scanning uses local road direction and skips a dismissed upstream site',()=>{
+  const context=vm.createContext({
+    pointOnRoute:d=>[d,0],bearingBetween:(a,b)=>b[0]-a[0]<=80?286:90,
+    roadFacilities:[
+      {kind:'brake',at:10100,off:23,directionBearing:286,sourceId:'first'},
+      {kind:'brake',at:10200,off:23,directionBearing:106,sourceId:'opposite'},
+      {kind:'brake',at:10300,off:30,sourceId:'next'}
+    ],
+    routeLength:50000,progress:10000
+  });
+  vm.runInContext(fs.readFileSync('dist/station-alerts.js','utf8'),context);
+  assert.equal(vm.runInContext('nextBrakeCheck(5000)?.sourceId',context),'first');
+  assert.equal(vm.runInContext("nextBrakeCheck(5000,station=>station.sourceId!=='first')?.sourceId",context),'next');
+  assert.equal(vm.runInContext("brakeCheckMatchesRoute({off:200,at:10400,directionBearing:286})",context),false);
+});

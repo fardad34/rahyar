@@ -351,8 +351,9 @@
   const sample=({geometry})=>{
    const line=geometry.coordinates,lengths=[0];
    for(let i=1;i<line.length;i++)lengths.push(lengths.at(-1)+hav(line[i-1],line[i]));
-   return [.15,.29,.43,.57,.71,.85].map(f=>{
-    const at=f*lengths.at(-1),i=lengths.findIndex(d=>d>=at);
+   return [.08,.24,.40,.56,.72,.88].map(f=>{
+    const remaining=Math.min(35000,lengths.at(-1));
+    const at=lengths.at(-1)-remaining+f*remaining,i=lengths.findIndex(d=>d>=at);
     if(i<=0)return line[0];
     const ratio=(at-lengths[i-1])/Math.max(1,lengths[i]-lengths[i-1]);
     return line[i-1].map((x,j)=>x+(line[i][j]-x)*ratio);
