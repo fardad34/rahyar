@@ -798,11 +798,6 @@ function endTrip(arrived=false){
   return journal;
 }
 let sharedRouteSuggestion=null;
-function resetWatchListFilters(){
-  for(const id of ['show-cities','show-inspections','show-truck','show-diesel','show-rest']){
-    const filter=$(id);if(filter)filter.checked=id==='show-cities';
-  }
-}
 function start(previewPlace){
   window.RahyarTripExtras?.closePreview();
   if(!dest){message('Choose a city or street address before starting the trip.',true);$('query').focus();return}
@@ -818,7 +813,6 @@ function start(previewPlace){
     }
     persistTruckProfile(profile);
   }
-  resetWatchListFilters();
   if(!navigationWarningMuted&&navigationAlertVolume>0)primeNavigationAudio();
   resetMapHeading();
   if(!navigator.geolocation){updateGpsStatus("Location is not available in this browser. Open this link in Safari or Chrome.",true);
@@ -903,7 +897,6 @@ function previewDestinationOnMap(city){
 }
 function selectDestination(city,startNow=true){
   if(!city)return;
-  resetWatchListFilters();
   clearTruckProfileStart();
   const active=watch!==null,wasDemo=isDemo;
   dest=city;
@@ -1289,7 +1282,7 @@ $('query').onkeydown=e=>{if(e.key==='Enter')search()};
 $('fit').onclick=()=>{if(map&&routeLayer){if(document.body.classList.contains('driving')){cockpitMapFollow=false;
       updateCockpitMapState()}else pauseMainMapFollow();
     map.fitBounds(routeLayer.getBounds(),{padding:[30,30]});
-    fitNavigationRoute()}};
+    fitNavigationRoute();window.RahyarTripExtras?.showAllStops(true)}};
 function driving(){enterCockpit();
   setScreenAwakeReason('focus',true);
   requestFocusFullscreen(false)}$('drive').onclick=driving;

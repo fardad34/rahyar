@@ -90,6 +90,7 @@ function recoverGpsOnRecenter(){
 }
 function recenterOnVehicle(){
   cancelRoutePointPreview();
+  window.RahyarTripExtras?.showAllStops(false);
   clearTimeout(recenterTimer);
   watchlistMapPin?.remove();watchlistMapPin=null;watchlistPlace=null;
   watchlistRoadLine?.remove();watchlistRoadLine=null;

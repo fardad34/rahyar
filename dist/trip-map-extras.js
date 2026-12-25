@@ -140,10 +140,64 @@
    map.fitBounds(coordinates,{padding:[48,48],animate:false});
   }
   window.RahyarRouteOptions?.render();
-  restartOverview();
+  update();restartOverview();
  }
  function schedulePreview(){clearTimeout(timer);timer=setTimeout(()=>closePreview(true),7000);}
  document.addEventListener('pointerdown',()=>{if(satellite&&!confirmedPreview)schedulePreview();},{passive:true});
+ const stopMarkers=new Map(),stopProjections=new Map();
+ let fullStopRoute=null,stopProjectionRevision=-1;
+ function clearStopMarkers(){
+  for(const entry of stopMarkers.values())entry.marker.remove();
+  stopMarkers.clear();
+ }
+ function refreshStopMarkers(host){
+  const showAll=!!selectOverview||fullStopRoute===session;
+  if(!host||coords.length<2||!showAll&&!$('show-route-stops-map')?.checked){
+   clearStopMarkers();return;
+  }
+  if(stopProjectionRevision!==routeRevision){stopProjections.clear();stopProjectionRevision=routeRevision;}
+  const liveStops=(window.RahyarSharedPlaces?.reportedTruckStops?.()||[]).map(stop=>{
+   const key=stop.coord.join(',');
+   if(!stopProjections.has(key))stopProjections.set(key,project(stop.coord));
+   const match=stopProjections.get(key);
+   return {...stop,kind:'small-stop',at:match.along,off:match.off};
+  }).filter(stop=>stop.off<=150&&(!stop.direction||stationMatchesRoute(stop)));
+  const facilities=roadFacilities.filter(place=>['truck','rest','parking','service'].includes(place.kind)&&place.off<=2500);
+  const visible=new Set();
+  const zoom=host.getZoom();
+  const places=[...liveStops,...facilities].sort((a,b)=>a.at-b.at);
+  for(const place of places){
+   if(!place.coord||!Number.isFinite(place.at)||!showAll&&place.at<progress-20)continue;
+   const id=place.id??[place.kind,place.coord.join(',')].join(':');
+   visible.add(id);
+   const type={'small-stop':'Small truck stop',truck:'Truck stop',rest:'Rest area',parking:'Truck parking',service:'Service area'}[place.kind];
+   const name=place.name||type;
+   let entry=stopMarkers.get(id);
+   if(!entry){
+    const dot=make('button');dot.type='button';dot.className='route-stop-map-dot';dot.dataset.mapPlaceTap='true';
+    const label=make('span');dot.append(label);
+    dot.onclick=event=>{event.stopPropagation();dot.classList.toggle('route-stop-expanded');};
+    const marker=navigationReady&&navigationMap===host
+     ?new maplibregl.Marker({element:dot,anchor:'center'}).setLngLat(place.coord).addTo(host)
+     :L.marker([place.coord[1],place.coord[0]],{bubblingMouseEvents:false,icon:L.divIcon({html:dot,className:'route-stop-leaflet',iconSize:[18,18],iconAnchor:[9,9]})}).addTo(host);
+    entry={marker,dot,label,position:place.coord.join(',')};stopMarkers.set(id,entry);
+   }
+   const remaining=place.at-progress;
+   const distance=nearDistance(Math.abs(remaining))+(remaining<0?' behind':' ahead');
+   const description=name+' · '+distance;
+   const position=place.coord.join(',');
+   if(entry.position!==position){
+    entry.marker.setLngLat?.(place.coord);
+    entry.marker.setLatLng?.([place.coord[1],place.coord[0]]);
+    entry.position=position;
+   }
+   entry.dot.setAttribute('aria-label',description);
+   entry.dot.title=description;
+   entry.dot.classList.toggle('route-stop-named',zoom>=11&&!!place.name);
+   entry.label.textContent=description;
+  }
+  for(const [id,entry] of stopMarkers)if(!visible.has(id)){entry.marker.remove();stopMarkers.delete(id);}
+ }
  const cityMarkers=new Map();
  let bumpMarker,bumps=[],bumpKey,justSaved;
  function loadBumps(){
@@ -260,7 +314,8 @@
   loadBumps();
   const active=coords.length>1&&(watch!==null||!!dest);
   const host=navigationReady&&navigationMap&&!watchlistPlace?navigationMap:map;
-  if(markerHost!==host){cityMarkers.forEach(entry=>entry.marker.remove());cityMarkers.clear();bumpMarker?.marker?.remove();bumpMarker=null;markerHost=host;}
+  if(markerHost!==host){clearStopMarkers();cityMarkers.forEach(entry=>entry.marker.remove());cityMarkers.clear();bumpMarker?.marker?.remove();bumpMarker=null;markerHost=host;}
+  refreshStopMarkers(host);
   const visible=new Set();
   const borders=active&&watch!==null&&typeof borderCrossings!=='undefined'?borderCrossings
    .filter(crossing=>crossing.at>progress)
@@ -292,7 +347,7 @@
   if(bumpMarker)apart(bumpMarker.marker,22);
  }
  setInterval(update,1000);
- window.RahyarTripExtras={via,remember,preview,overview,overviewActive:()=>!!selectOverview,selectOverview(index){if(!selectOverview)return false;selectOverview(index);return true;},closePreview,confirming:()=>confirmedPreview,update,saveBump,apart,clearStops(){clearTimeout(recalculate.timer);stops.length=0;stopsRevision++;repaint();},
+ window.RahyarTripExtras={via,remember,preview,overview,showAllStops(show){fullStopRoute=show?session:null;update();},overviewActive:()=>!!selectOverview,selectOverview(index){if(!selectOverview)return false;selectOverview(index);return true;},closePreview,confirming:()=>confirmedPreview,update,saveBump,apart,clearStops(){clearTimeout(recalculate.timer);stops.length=0;stopsRevision++;repaint();},
   get stopsRevision(){return stopsRevision;},
   passed(points){
    const remaining=stops.filter(stop=>!points.some(point=>hav(stop.coord,point.coord)<15));

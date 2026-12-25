@@ -263,6 +263,7 @@ function kindLabel(t){return t.final?'FINAL DESTINATION':facilityKinds[t.kind]||
 function initRoadControls(){
   initFuelFilters();
   for(const id of ['show-cities','show-inspections','show-truck','show-diesel','show-rest'])bindWatchlistFilter(id,()=>{focusRowsKey='';render();drawRoute();refreshFocusSummary(true);});
+  bindWatchlistFilter('show-route-stops-map',()=>window.RahyarTripExtras?.update());
   $('retry-facilities').onclick=refreshFacilities;$('hud-retry-facilities').onclick=refreshFacilities;
   updateUnits();
 }

@@ -450,7 +450,7 @@
   editableTruckStops:()=>stopEditing?[...guestStops,...ownStops].filter(row=>row.name===passByName).map(row=>({
    id:row.id,coord:[row.longitude,row.latitude],editing:true,editActions:close=>editStopActions(row,close)
   })):null,
-  reportedTruckStops:()=>[...rows,...guestStops].filter(row=>row.name===passByName).map(row=>({id:row.id,coord:[row.longitude,row.latitude],direction:row.direction,editActions:canEdit(row)?close=>editStopActions(row,close):null,actions:close=>stopActions(row,()=>element('strong','Truck stop'),close)})),mapLocations:()=>rows.filter(row=>locationKinds.includes(row.kind)).map(row=>({name:row.name,coord:[row.longitude,row.latitude],sharedBrand:{label:options.find(([key])=>key===row.kind)[1],symbol:locationSymbols[row.kind],retail:row.kind!=='fuel'}}))};
+  reportedTruckStops:()=>[...rows,...guestStops].filter(smallStop).map(row=>({id:row.id,name:row.name===passByName?null:row.name,coord:[row.longitude,row.latitude],direction:row.direction,editActions:canEdit(row)?close=>editStopActions(row,close):null,actions:close=>stopActions(row,()=>element('strong','Truck stop'),close)})),mapLocations:()=>rows.filter(row=>locationKinds.includes(row.kind)).map(row=>({name:row.name,coord:[row.longitude,row.latitude],sharedBrand:{label:options.find(([key])=>key===row.kind)[1],symbol:locationSymbols[row.kind],retail:row.kind!=='fuel'}}))};
  const contribute=element('button','Fuel / truck rest area');contribute.type='button';contribute.className='secondary';contribute.onclick=reportPlace;
  const choices=element('div');choices.className='truck-stop-report-options';
  choices.setAttribute('role','group');choices.setAttribute('aria-label','Truck stop direction');

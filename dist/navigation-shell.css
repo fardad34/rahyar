@@ -1104,3 +1104,19 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
  display:grid;place-items:center;width:36px;height:36px;border:2px solid white;border-radius:9px;
  background:#07578b;color:white;font:700 20px system-ui;box-shadow:0 2px 4px #162939a8;
 }
+
+.route-stop-map-dot {
+ display:grid;place-items:center;width:20px;height:20px;padding:0;border:0;
+ background:none;cursor:pointer;touch-action:manipulation;
+}
+.route-stop-map-dot::before {
+ content:'';width:8px;height:8px;border-radius:50%;background:#1686f9;
+ border:2px solid white;box-shadow:0 1px 4px #052847ad;
+}
+.route-stop-map-dot span {
+ display:none;position:absolute;left:50%;bottom:100%;transform:translateX(-50%);
+ width:max-content;max-width:180px;padding:3px 6px;white-space:normal;
+ border-radius:5px;background:#153d60;color:white;font:700 12px system-ui;
+}
+.route-stop-map-dot:is(.route-stop-named,.route-stop-expanded,:focus-visible) span {display:block}
+.route-stop-expanded,.route-stop-map-dot:focus-visible {z-index:1}
