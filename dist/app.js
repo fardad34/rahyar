@@ -542,7 +542,7 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
       routes.splice(0,routes.length,preferred,...distinctVehicleAlternatives(preferred,available,5));}
     let index=remembered?.length?0:via||selectedAlternative?preferredRouteIndex(routes):preferredBypassIndex(routes);
     if(eligibleForPreference&&!remembered?.length&&routes.length>1&&window.RahyarJournal?.cohortChoice){
-      const ranked=await Promise.race([window.RahyarJournal.cohortChoice(tripQuery,routes).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),850))]);
+      const ranked=await Promise.race([window.RahyarJournal.cohortChoice(tripQuery,routes).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),1600))]);
       if(token!==session)return;
       if(typeof avoidTollHighways==='function'&&tollPreference!==avoidTollHighways()){tollRouteRefresh=true;return;}
       if(ranked!==null&&routes[ranked].duration<=routes[index].duration*1.2&&!window.RahyarRouteOptions?.blocked?.(routes[ranked])){

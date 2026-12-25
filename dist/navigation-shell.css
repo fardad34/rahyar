@@ -1100,3 +1100,7 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .nav-traffic-sign span b {display:block;width:62px}
 .nav-traffic-sign svg {display:block;width:100%;height:auto;filter:drop-shadow(0 1px 2px #19150088)}
 .nav-facility-sign span b svg {width:58px;height:auto;vertical-align:middle}
+.nav-place-category-icon {
+ display:grid;place-items:center;width:36px;height:36px;border:2px solid white;border-radius:9px;
+ background:#07578b;color:white;font:700 20px system-ui;box-shadow:0 2px 4px #162939a8;
+}

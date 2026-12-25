@@ -54,6 +54,8 @@ function bindRahyarMarkerHold(node,open){
   if(brand.icon){
    const image=document.createElement('img');image.src='brand-icons/'+brand.icon+'.png?v='+(brand.icon==='petropass'?'20261209-petropass':'20261208-guidance');image.alt=brand.label;node.append(image);
 
+  }else if(brand.symbol){
+   const icon=document.createElement('span');icon.className='nav-place-category-icon';icon.textContent=brand.symbol;icon.setAttribute('aria-hidden','true');node.append(icon);
   }else node.textContent=brand.label;
   node.setAttribute('aria-label','Add stop at '+(place.name||brand.label));
   const coord=place.coord;

@@ -348,19 +348,27 @@
  }
  async function cohortChoice(query,routes){
   if(!window.RahyarCloud?.user||routes.length<2||!navigator.onLine)return null;
-  const sample=({geometry})=>{
+  const sample=({geometry},nearDestination)=>{
    const line=geometry.coordinates,lengths=[0];
    for(let i=1;i<line.length;i++)lengths.push(lengths.at(-1)+hav(line[i-1],line[i]));
    return [.08,.24,.40,.56,.72,.88].map(f=>{
     const remaining=Math.min(35000,lengths.at(-1));
-    const at=lengths.at(-1)-remaining+f*remaining,i=lengths.findIndex(d=>d>=at);
+    const start=nearDestination?lengths.at(-1)-remaining:0;
+    const at=start+f*remaining,i=lengths.findIndex(d=>d>=at);
     if(i<=0)return line[0];
     const ratio=(at-lengths[i-1])/Math.max(1,lengths[i]-lengths[i-1]);
     return line[i-1].map((x,j)=>x+(line[i][j]-x)*ratio);
    });
   };
-  const response=await client().rpc('rahyar_cohort_route_choice',{...query,options:routes.slice(0,6).map(sample)});
-  return !response.error&&Number.isInteger(response.data)&&routes[response.data]?response.data:null;
+  const options=routes.slice(0,6);
+  const arrival=options.map(route=>sample(route,true)),departure=options.map(route=>sample(route,false));
+  const vote=async points=>{
+   const response=await client().rpc('rahyar_cohort_route_choice',{...query,options:points});
+   return !response.error&&Number.isInteger(response.data)&&routes[response.data]?response.data:null;
+  };
+  if(JSON.stringify(arrival)===JSON.stringify(departure))return vote(arrival);
+  const [atDestination,atDeparture]=await Promise.all([vote(arrival),vote(departure)]);
+  return atDeparture??atDestination;
  }
 
  window.RahyarJournal={feedback,testerDiagnostics,preferredPoints,cohortChoice,begin,routeSelected,routeOptions,record,finish,checkpoint,show:()=>show().catch(e=>status(e.message)),shared,all,role,offer,get active(){return active;}};
