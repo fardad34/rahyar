@@ -1034,7 +1034,7 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 @media(min-width:701px) {
  #nav-shell .destination-satellite-preview {width:min(480px,calc(100% - 32px))}
 }
-.nav-overview-bridge-warning {position:absolute;z-index:8;left:12px;top:30%;max-width:min(320px,65%);padding:8px;background:var(--nav-surface);border-radius:8px;pointer-events:none}
+.nav-overview-bridge-warning {position:absolute;z-index:8;left:12px;top:30%;max-width:min(320px,65%);padding:8px;background:var(--nav-surface);border-radius:8px;pointer-events:auto;cursor:pointer}
 .route-overview-leaflet-label > button {width:max-content;transform:translate(-50%,-100%)}
 @media(max-height:580px) {
  #nav-shell.nav-tablet {--nav-speed-right:max(26px,env(safe-area-inset-right))}

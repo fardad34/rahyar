@@ -116,6 +116,7 @@
    if(activeRouteVehicle!=='truck'||!window.RahyarBridgeWarnings)return;
    overviewWarning=make('div');overviewWarning.className='nav-overview-bridge-warning';
    overviewWarning.setAttribute('role','status');overviewWarning.hidden=true;
+   const notice=overviewWarning;notice.onclick=()=>{notice.hidden=true;};
    shell.append(overviewWarning);
    window.RahyarBridgeWarnings.overview(routes[index],overviewWarning,true);
   }

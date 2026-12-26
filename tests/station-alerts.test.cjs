@@ -80,3 +80,39 @@ test('the Calgary to Vancouver reference geometry matches five westbound Brake C
   }
   assert.deepEqual(matched,['Ten Mile Hill Brake Check','Illecillewaet Brake Check','Monte Creek Brake Check','Clapperton Brake Check','Zopkios Brake Check']);
 });
+
+test('inspection notices expire at the last stage, and tapping prevents repeats for the same station',async()=>{
+  let timerId=0;
+  const timers=new Map();
+  const make=()=>({
+    dataset:{},children:[],append(...children){this.children.push(...children);},
+    replaceChildren(...children){this.children=children;},setAttribute(){},remove(){},
+    querySelector(){return null;},querySelectorAll(){return this.children;}
+  });
+  const notice=make(),station={name:'Inspection fixture',kind:'inspection',osmId:123,coord:[0,0],at:1000,off:4};
+  const c=vm.createContext({
+    session:1,routeRevision:2,watch:1,isDemo:false,activeRouteVehicle:'truck',coords:[[0,0],[1,0]],
+    guidanceOffRoute:false,gpsTime:Date.now(),lastAccuracyMeters:5,progress:500,
+    roadFacilities:[station],lastPos:[0,0],hav:()=>500,isGovernmentFacility:()=>true,
+    $:id=>id==='station-warning-notice'?notice:null,document:{createElement:make},
+    setTimeout(fn,delay){const id=++timerId;timers.set(id,{fn,delay});return id;},
+    clearTimeout:id=>timers.delete(id),window:{rahyarSubmitStation:async()=>({queued:false})}
+  });
+  vm.runInContext(fs.readFileSync('dist/station-alerts.js','utf8'),c);
+  const advance=delay=>{
+    const [id,timer]=[...timers].find(([,value])=>value.delay===delay);
+    timers.delete(id);timer.fn();
+  };
+  c.updateStationWarning();
+  assert.equal(notice.children.length,5);
+  await notice.children[3].children[0].onclick();
+  advance(30000);assert.equal(notice.dataset.leaving,'true');
+  advance(350);assert.equal(notice.children.length,0);
+  c.session++;c.progress=0;station.at=9500;c.updateStationWarning();
+  assert(notice.children.length>0);
+  c.dismissStationWarning();
+  assert.equal(notice.children.length,0);assert.equal(timers.size,0);
+  c.progress=9000;c.routeRevision++;c.updateStationWarning();assert.equal(notice.children.length,0);
+  c.roadFacilities=[{...station,osmId:456,at:9700}];
+  c.updateStationWarning();assert(notice.children.length>0);
+});

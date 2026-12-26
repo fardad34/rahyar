@@ -76,17 +76,26 @@ function nextBrakeCheck(range,eligible=()=>true){
    brakeCheckMatchesRoute(f)&&eligible(f));
 }
 function dismissBrakeWarning(){brakeWarning=null;$('brake-warning-notice').hidden=true;}
-function dismissStationWarning(){clearTimeout(stationNoticeTimer);displayedStation=null;$('station-warning-notice').replaceChildren();}
+function clearStationNotice(){
+  clearTimeout(stationNoticeTimer);
+  stationNoticeTimer=undefined;
+  displayedStation=null;
+  $('station-warning-notice').replaceChildren();
+}
+function dismissStationWarning(){
+  if(displayedStation)stationDismissed.add(displayedStation.key);
+  clearStationNotice();
+}
 function brakeWarningKey(candidate){return candidate.sourceId||candidate.osmId||candidate.name+'|'+Math.round(candidate.at/100);}
 let brakeWarning=null,brakeRevision=-1;
 const brakeSeen=new Set();
+const stationDismissed=new Set();
 let displayedStation=null;
 function updateStationWarning() {
   if (stationWarningSession !== session) {
-    stationWarnings.clear();displayedStation=null;
+    stationWarnings.clear();stationDismissed.clear();
     stationWarningSession = session;
-    clearTimeout(stationNoticeTimer);
-    $('station-warning-notice').replaceChildren();
+    clearStationNotice();
     const brake=$('brake-warning-notice');if(brake)brake.hidden=true;
   }
   const brakeSign=$('brake-warning-notice');
@@ -95,7 +104,7 @@ function updateStationWarning() {
       !Number.isFinite(lastAccuracyMeters) || lastAccuracyMeters > 50) {if(brakeSign)brakeSign.hidden=true;return;}
   const notice = $('station-warning-notice');
   if(displayedStation&&(displayedStation.revision!==routeRevision||progress>displayedStation.at)){
-    clearTimeout(stationNoticeTimer);notice.replaceChildren();displayedStation=null;
+    clearStationNotice();
   }
   const liveDistance=notice.querySelector('.station-live-distance');
   if(displayedStation&&liveDistance)liveDistance.textContent=(Math.max(0,displayedStation.at-progress)/1000).toFixed(1)+' km';
@@ -120,7 +129,8 @@ function updateStationWarning() {
   const stage = stationThreshold(Math.max(0,station.at-progress),stages);
   if (!stage) return;
   for(const threshold of [1,3,10,20])if(threshold>=stage)stages.add(threshold);
-  displayedStation={at:station.at,revision:routeRevision};
+  const current={key,at:station.at,revision:routeRevision};
+  displayedStation=current;
   const government=isGovernmentFacility(station);
   const observation = currentStationObservation(station);
   const status = observation && observation.status!=='unknown' ? 'Drivers report '+observation.status+'; not official' : 'Current status unknown';
@@ -151,9 +161,9 @@ function updateStationWarning() {
       }
       const controls=[...actions.querySelectorAll('button')];
       controls.forEach(control=>control.disabled=true);
-      clearTimeout(stationNoticeTimer);
       try{
         const result=await window.rahyarSubmitStation(station,state);
+        if(displayedStation!==current)return;
         notice.dataset.status=state;
         actions.remove();
         feedback.textContent=result.queued?'Observation queued offline.':'Observation shared.';
@@ -166,22 +176,22 @@ function updateStationWarning() {
     actions.append(button);
   }
   notice.replaceChildren(lamps,name,detail,...(stage===1?[actions,feedback]:[]));
-  clearTimeout(stationNoticeTimer);
-  if(stage!==1)dismissStationWarning(notice);
+  scheduleStationWarningExpiry(notice,current);
   if(typeof speedAlertBeep==='function')speedAlertBeep(3);
   if(typeof speakNavigationText==='function')speakNavigationText(message);
 }
 
-function dismissStationWarning(notice){
+function scheduleStationWarningExpiry(notice,current){
   clearTimeout(stationNoticeTimer);
   stationNoticeTimer=setTimeout(()=>{
+    if(displayedStation!==current)return;
     notice.dataset.leaving='true';
-    stationNoticeTimer=setTimeout(()=>notice.replaceChildren(),350);
+    stationNoticeTimer=setTimeout(()=>{if(displayedStation===current)clearStationNotice();},350);
   },30000);
 }
 
 function nextAlertStation() {
-  return roadFacilities.find(station=>station.at>=progress-50 && (isGovernmentFacility(station)||station.kind==='scale') && Number.isFinite(station.off) && station.off<=(isGovernmentFacility(station)?350:150)) || null;
+  return roadFacilities.find(station=>station.at>=progress-50 && !stationDismissed.has(stationIdentity(station)) && (isGovernmentFacility(station)||station.kind==='scale') && Number.isFinite(station.off) && station.off<=(isGovernmentFacility(station)?350:150)) || null;
 }
 
 function createStationReportPanel(station) {

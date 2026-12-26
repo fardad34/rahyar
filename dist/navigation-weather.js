@@ -167,7 +167,7 @@ function setupRouteWeatherWarning(host){
   if(!warning){card.hidden=true;currentStage=null;return;}
   const stage=warning.remaining<=10000?10:warning.remaining<=30000?30:50;
   currentStage={risk:warning.risk,at:warning.at,stage};
-  if(dismissed?.stage===stage&&dismissed.risk===warning.risk&&Math.abs(dismissed.at-warning.at)<=25000){card.hidden=true;return;}
+  if(dismissed?.risk===warning.risk&&Math.abs(dismissed.at-warning.at)<=25000){card.hidden=true;return;}
   const metric=!usesMiles(currentCountry);
   const distance=Math.max(1,Math.round(warning.remaining/(metric?1000:1609.344)));
   const fa=alertLanguage==='fa';
