@@ -37,7 +37,7 @@ function showRoadMapMarkers(points) {
   roadMarkers = [];
   for (const {kind,lat,lon,source} of points) {
     const {icon,label:defaultLabel} = roadMarkerKinds[kind];
-    const label=source?'Mapped traffic signals · '+source:defaultLabel;
+    const label=source?defaultLabel.split(' · ')[0]+' · '+source:defaultLabel;
     if (map) {
       const marker = L.marker([lat,lon],{interactive:false,keyboard:false,
         icon:L.divIcon({className:'road-map-marker',html:icon,iconSize:[28,28]})}).addTo(map);

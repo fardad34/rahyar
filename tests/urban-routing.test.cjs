@@ -61,3 +61,17 @@ test('municipal traffic lights are served in all four cities during a map data o
   assert(result.points.some(point=>point.kind==='signals'&&point.lat===lat&&point.lon===lon));
  }
 });
+
+test('stored OSM stop signs remain visible when the live source is unavailable',async()=>{
+ const handler=createHandler({fetcher:async()=>({ok:false})});
+ const data=require('../api/data/osm-urban-stops.json');
+ for(const stops of Object.values(data.cities)){
+  const [id,lon,lat]=stops[0];
+  const cell=Math.floor(lat/.014)+','+Math.floor(lon/.014);
+  const res={status(code){this.code=code;return this;},setHeader(){},json(value){return value;}};
+  const result=await handler({method:'GET',url:'/api/urban-signs?cell='+cell},res);
+  assert.equal(res.code,200);
+  assert.equal(result.osmStatus,'snapshot');
+  assert(result.points.some(point=>point.kind==='stop'&&point.id===id));
+ }
+});

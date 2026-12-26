@@ -1,5 +1,6 @@
 'use strict';
 const municipal=require('./data/urban-signals.json');
+const stopSnapshot=require('./data/osm-urban-stops.json');
 const grid=.014;
 const maximumAge=7*24*60*60*1000;
 const upstreams=['https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
@@ -67,15 +68,18 @@ function createHandler({store,fetcher=fetch,now=Date.now}={}){
     const points=source.points.filter(([x,y])=>y>=bounds[0]&&y<=bounds[2]&&x>=bounds[1]&&x<=bounds[3]);
     return points.length?[{name:source.name,licence:source.licence,points}]:[];
   });
-  if(!entry&&!nearby.length)return res.status(503).json({error:'Road inventory unavailable'});
-  const points=[...(entry?.points||[])];
+  const archivedStops=entry?[]:Object.values(stopSnapshot.cities).flatMap(list=>list.filter(([,x,y])=>
+    y>=bounds[0]&&y<=bounds[2]&&x>=bounds[1]&&x<=bounds[3]));
+  if(!entry&&!nearby.length&&!archivedStops.length)return res.status(503).json({error:'Road inventory unavailable'});
+  const points=entry?.points?[...entry.points]:[...new Map(archivedStops.map(([id,lon,lat,direction])=>
+    [id,{id,lon,lat,direction,kind:'stop',source:'OpenStreetMap'}])).values()];
   for(const source of nearby)for(const [lon,lat] of source.points){
     const alreadyMapped=points.some(point=>point.kind==='signals'&&
       Math.hypot(point.lat-lat,(point.lon-lon)*Math.cos(lat*Math.PI/180))<.00022);
     if(!alreadyMapped)points.push({kind:'signals',lat,lon,source:source.name});
   }
   res.setHeader('Cache-Control','public, max-age=120, s-maxage=3600');
-  return res.status(200).json({...entry,points,osmStatus:entry?(entry.stale?'stale':'available'):'unavailable',...(nearby.length?{
+  return res.status(200).json({...entry,points,osmStatus:entry?(entry.stale?'stale':'available'):archivedStops.length?'snapshot':'unavailable',...(archivedStops.length?{osmSnapshotDate:stopSnapshot.updatedAt}:{}),...(nearby.length?{
     municipalUpdatedAt:municipal.updatedAt,
     municipalSources:nearby.map(({name,licence})=>({name,licence}))
   }:{})});
