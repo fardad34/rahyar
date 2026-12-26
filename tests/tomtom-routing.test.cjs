@@ -55,3 +55,14 @@ test('TomTom coalesces exact requests and preserves distinct vehicle profiles an
  assert.equal(charged,3);
  assert.equal(requests,3);
 });
+
+test('near the device limit, optional TomTom traffic is held back without charging an active reroute',()=>{
+ const objects=new Map([['rahyar.tomtom-key','test_key_123456789'],['rahyar.tomtom-routing-usage',JSON.stringify({month:new Date().toISOString().slice(0,7),count:900})]]);
+ const c={URL,Date,window:{},document:{readyState:'loading',addEventListener(){}},localStorage:{getItem:key=>objects.get(key)||null,setItem:(key,value)=>objects.set(key,value)}};
+ vm.createContext(c);vm.runInContext(fs.readFileSync('dist/routing-settings.js','utf8'),c);
+ const {takeTomTomRequest}=c.window.RahyarRoutingSettings;
+ assert.throws(()=>takeTomTomRequest('local-corridor'),{code:'TomTomOptionalBudget'});
+ assert.equal(JSON.parse(objects.get('rahyar.tomtom-routing-usage')).count,900);
+ assert.equal(takeTomTomRequest('off-route'),'test_key_123456789');
+ assert.deepEqual(JSON.parse(objects.get('rahyar.tomtom-routing-usage')).reasons,{'off-route':1});
+});

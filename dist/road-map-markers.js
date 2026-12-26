@@ -2,6 +2,7 @@
 
 const roadPointSVG=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'+path+'</svg>';
 const roadMarkerKinds={
+ stop:{icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 1h10l6 6v10l-6 6H7l-6-6V7Z" fill="#bc1727" stroke="white"/><text x="12" y="14" fill="white" text-anchor="middle" font-size="6" font-weight="bold">STOP</text></svg>',label:'Mapped stop sign · OpenStreetMap'},
  signals:{icon:roadPointSVG('<rect x="7" y="2" width="10" height="19" rx="3"/><circle cx="12" cy="6" r="1" fill="#ec6262"/><circle cx="12" cy="11" r="1" fill="#f8ce54"/><circle cx="12" cy="16" r="1" fill="#55d998"/>'),label:'Mapped traffic signals · OpenStreetMap'},
  speed:{icon:roadPointSVG('<path d="M3 7h5l2-3h5l2 3h4v14H3z"/><circle cx="12" cy="13" r="4"/>'),label:'Mapped speed camera · OpenStreetMap, coverage incomplete'},
  redlight:{icon:roadPointSVG('<rect x="3" y="7" width="18" height="14" rx="2"/><circle cx="12" cy="14" r="4"/><circle cx="5" cy="3" r="2" fill="#ec6262"/>'),label:'Mapped red-light camera · OpenStreetMap, coverage incomplete'},
@@ -22,7 +23,7 @@ function mappedRoadPoints(elements) {
   }
   return elements.filter(node => node.type === 'node' && Number.isFinite(node.lat) && Number.isFinite(node.lon)).flatMap(node => {
     const kind = cameras.get(node.id) || (node.tags?.highway === 'speed_camera' ? 'speed' :
-      node.tags?.highway === 'traffic_signals' ? 'signals' : null);
+      node.tags?.highway === 'traffic_signals' ? 'signals' : node.tags?.highway === 'stop' ? 'stop' : null);
     return kind ? [{kind,lat:node.lat,lon:node.lon}] : node.tags?.highway==='motorway_junction'?[{kind:'junction',lat:node.lat,lon:node.lon}]:[];
   });
 }
@@ -30,8 +31,9 @@ function mappedRoadPoints(elements) {
 function showRoadMapMarkers(points) {
   for (const marker of roadMarkers) marker.remove();
   roadMarkers = [];
-  for (const {kind,lat,lon} of points) {
-    const {icon,label} = roadMarkerKinds[kind];
+  for (const {kind,lat,lon,source} of points) {
+    const {icon,label:defaultLabel} = roadMarkerKinds[kind];
+    const label=source?'Mapped traffic signals · '+source:defaultLabel;
     if (map) {
       const marker = L.marker([lat,lon],{interactive:false,keyboard:false,
         icon:L.divIcon({className:'road-map-marker',html:icon,iconSize:[28,28]})}).addTo(map);
@@ -142,6 +144,40 @@ function mappedTrafficSigns(elements){
  });
 }
 
+let urbanSignCell;
+const municipalAttributions=new Set();
+function paintMunicipalAttribution(sources){
+ const attribution=map?.attributionControl;
+ if(!attribution)return;
+ for(const source of sources){
+  if(municipalAttributions.has(source.name))continue;
+  const links={
+   'City of Calgary':'https://data.calgary.ca/d/Open-Data-Terms/u45n-7awa',
+   'City of Vancouver':'https://opendata.vancouver.ca/pages/licence/',
+   'City of Winnipeg':'https://data.winnipeg.ca/open-data/open-government-licence',
+   'City of Toronto':'https://open.toronto.ca/open-data-license/'
+  };
+  if(!Object.hasOwn(links,source.name))continue;
+  const text='Signals © <a href="'+links[source.name]+'">'+source.name+'</a>';
+  attribution.addAttribution(text);
+  if(navigationMap&&typeof maplibregl!=='undefined')navigationMap.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:text}),'bottom-right');
+  municipalAttributions.add(source.name);
+ }
+}
+function paintRoadPoints(cell,lat,lng){
+ const mapped=urbanSignCell?.cell===cell?urbanSignCell.points:null;
+ const points=[...roadMarkerPoints,...(mapped||[])];
+ const shared=new Map(points.map(point=>[[point.kind,point.lat.toFixed(6),point.lon.toFixed(6)].join(':'),point]));
+ const zoom=(navigationReady&&!navigationFailed?navigationMap:map)?.getZoom()||0;
+ const closest=[...shared.values()].filter(point=>{
+  if(point.kind==='junction')return zoom>=15&&globalThis.rahyarShowJunctions!==false;
+  if(['signals','stop'].includes(point.kind))return zoom>=13;
+  return true;
+ }).sort((a,b)=>Math.hypot(a.lat-lat,a.lon-lng)-Math.hypot(b.lat-lat,b.lon-lng)).slice(0,90);
+ showRoadMapMarkers(closest);
+ return closest;
+}
+let roadMarkerPoints=[];
 async function refreshRoadMapMarkers() {
   const visibleMap=navigationReady&&!navigationFailed?navigationMap:map;
   if (!visibleMap || visibleMap.getZoom() < (watch!==null||roadPositionFresh()?11:14)) {
@@ -149,7 +185,8 @@ async function refreshRoadMapMarkers() {
     activeRoadMarkerCell = '';
     return;
   }
-  const center=typeof roadPositionFresh==='function'&&roadPositionFresh()?{lat:lastPos[1],lng:lastPos[0]}:visibleMap.getCenter();
+  const browsing=(typeof cockpitMapFollow!=='undefined'&&!cockpitMapFollow)||(typeof mainMapBrowsing!=='undefined'&&mainMapBrowsing);
+  const center=!browsing&&typeof roadPositionFresh==='function'&&roadPositionFresh()?{lat:lastPos[1],lng:lastPos[0]}:visibleMap.getCenter();
   const {lat,lng}=center;
   const grid = .014;
   const y = Math.floor(lat/grid)*grid;
@@ -163,12 +200,19 @@ async function refreshRoadMapMarkers() {
     mappedBrandPlaces=places;
     window.RahyarPlaceGraphics?.update();
   });
-  if(cell===activeRoadMarkerCell){const data=await roadMarkerCache.get(cell);if(data){activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[];mappedCoveredWays=data.coveredWays||[];activeGradeSigns=data.gradeSigns||[];activeTrafficSigns=data.trafficSigns||[];mappedRoadSurfaces=data.roadSurfaces||[];updateKilometreMarker(data.milestones);}return;}
-  activeRoadMarkerCell = cell;
+  if(cell===activeRoadMarkerCell){const data=await roadMarkerCache.get(cell);if(data){activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[];mappedCoveredWays=data.coveredWays||[];activeGradeSigns=data.gradeSigns||[];activeTrafficSigns=data.trafficSigns||[];mappedRoadSurfaces=data.roadSurfaces||[];updateKilometreMarker(data.milestones);paintRoadPoints(cell,lat,lng);}return;}
+  activeRoadMarkerCell = cell;roadMarkerPoints=[];
+  const inventoryCell=Math.floor(lat/grid)+','+Math.floor(lng/grid);
+  void getJSON('/api/urban-signs?cell='+encodeURIComponent(inventoryCell),{},10000).then(inventory=>{
+    if(activeRoadMarkerCell!==cell||!Array.isArray(inventory.points))return;
+    urbanSignCell={cell,points:inventory.points,sources:inventory.municipalSources||[]};
+    paintMunicipalAttribution(urbanSignCell.sources);
+    paintRoadPoints(cell,lat,lng);
+  }).catch(()=>{});
   if (!roadMarkerCache.has(cell)) {
     if (roadMarkerCache.size >= 50) roadMarkerCache.delete(roadMarkerCache.keys().next().value);
     const box = [y-grid/2,x-grid/2,y+grid*1.5,x+grid*1.5].map(n=>n.toFixed(5)).join(',');
-    const query = '[out:json][timeout:10];(node["highway"~"^(traffic_signals|speed_camera|motorway_junction|milestone)$"]('+box+');' +
+    const query = '[out:json][timeout:10];(node["highway"~"^(traffic_signals|stop|speed_camera|motorway_junction|milestone)$"]('+box+');' +
       'node[traffic_sign~"uphill|climb|upgrade|downhill|descent|downgrade|US:W7-1|DE:10[8]|DE:110|US:W1-[25]|US:W4-1|US:R5-2|no[_ -]trucks|winding[_ -]road|left[_ -]curve|right[_ -]curve|merge",i]('+brandBox+');'+
       'rel["type"="enforcement"]["enforcement"~"^(maxspeed|traffic_signals)$"]('+box+');'+
       ');out body;node(r:"device");out body;' +
@@ -186,12 +230,12 @@ async function refreshRoadMapMarkers() {
       }));
   }
   const data = await roadMarkerCache.get(cell);
-  const points=data.points.filter(point=>point.kind!=='junction'||globalThis.rahyarShowJunctions===true);
   if (activeRoadMarkerCell !== cell) return;
   activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[];mappedCoveredWays=data.coveredWays||[];activeGradeSigns=data.gradeSigns||[];activeTrafficSigns=data.trafficSigns||[];mappedRoadSurfaces=data.roadSurfaces||[];
-  if(data.unavailable){updateKilometreMarker(lastKilometreMarkers);return;}
-  const closest = points.sort((a,b)=>Math.hypot(a.lat-lat,a.lon-lng)-Math.hypot(b.lat-lat,b.lon-lng)).slice(0,60);
-  showRoadMapMarkers(closest);updateKilometreMarker(data.milestones);const status=document.getElementById('nav-road-data-status');if(status)status.textContent=data.unavailable?'Road data service is unavailable. Signals/cameras/milestones cannot be confirmed; retrying later.':'OpenStreetMap: '+closest.length+' mapped road symbols and '+data.milestones.length+' milestone records nearby. Missing records do not mean no cameras or restrictions exist.';
+  if(data.unavailable){paintRoadPoints(cell,lat,lng);updateKilometreMarker(lastKilometreMarkers);return;}
+  roadMarkerPoints=data.points;
+  const closest=paintRoadPoints(cell,lat,lng);
+  updateKilometreMarker(data.milestones);const status=document.getElementById('nav-road-data-status');if(status)status.textContent=data.unavailable?'Road data service is unavailable. Signals/cameras/milestones cannot be confirmed; retrying later.':'OpenStreetMap: '+closest.length+' mapped road symbols and '+data.milestones.length+' milestone records nearby. Missing records do not mean no cameras or restrictions exist.';
 }
 
 globalThis.rahyarRefreshJunctions=()=>{

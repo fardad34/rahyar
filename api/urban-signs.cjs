@@ -1,0 +1,85 @@
+'use strict';
+const municipal=require('./data/urban-signals.json');
+const grid=.014;
+const maximumAge=7*24*60*60*1000;
+const upstreams=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+
+function normalize(elements){
+ const points=new Map(),junctions=new Map();
+ for(const element of elements){
+  const {id,lat,lon,tags}=element;
+  if(element.type==='node'&&Number.isFinite(lat)&&Number.isFinite(lon)){
+   const kind={traffic_signals:'signals',stop:'stop'}[tags?.highway];
+   if(kind)points.set(id,{kind,lat,lon,id,direction:tags.direction||tags['traffic_signals:direction']||null});
+  }
+  if(element.type!=='way'||tags?.access==='private'||!Array.isArray(element.nodes))continue;
+  element.nodes.forEach((nodeId,index)=>{
+   const point=element.geometry?.[index];
+   if(!point)return;
+   const entry=junctions.get(nodeId)||{...point,links:new Set()};
+   if(index)entry.links.add(element.nodes[index-1]);
+   if(index+1<element.nodes.length)entry.links.add(element.nodes[index+1]);
+   junctions.set(nodeId,entry);
+  });
+ }
+ for(const [id,{lat,lon,links}] of junctions){
+  if(links.size>=3&&!points.has(id)&&Number.isFinite(lat)&&Number.isFinite(lon))points.set(id,{kind:'junction',lat,lon,id});
+ }
+ return [...points.values()];
+}
+
+function createHandler({store,fetcher=fetch,now=Date.now}={}){
+ const pending=new Map();
+ async function load(key,box,cached){
+  const query='[out:json][timeout:5];(node[highway~"^(stop|traffic_signals)$"]('+box+');way[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"]('+box+'););out geom;';
+  for(const url of upstreams){
+   try{
+    const response=await fetcher(url,{method:'POST',body:new URLSearchParams({data:query}),signal:AbortSignal.timeout(4500)});
+    if(!response.ok)continue;
+    const data=await response.json();
+    if(data.remark||!Array.isArray(data.elements))continue;
+    const entry={updatedAt:now(),source:'OpenStreetMap',points:normalize(data.elements)};
+    try{await store?.setJSON(key,entry);}catch{ /* The current inventory is still usable. */ }
+    return entry;
+   }catch{ /* Try the next inventory endpoint. */ }
+  }
+  return cached?{...cached,stale:true}:null;
+ }
+ return async(req,res)=>{
+  if(req.method!=='GET')return res.status(405).json({error:'Use GET'});
+  const {searchParams}=new URL(req.url,'http://localhost');
+  const value=searchParams.get('cell')||'';
+  if(!/^-?\d{1,5},-?\d{1,5}$/.test(value))return res.status(400).json({error:'Invalid map cell'});
+  const [i,j]=value.split(',').map(Number),lat=i*grid,lon=j*grid;
+  if(lat< -90||lat>90||lon< -180||lon>180)return res.status(400).json({error:'Invalid map cell'});
+  const bounds=[Math.max(-90,lat-grid/2),Math.max(-180,lon-grid/2),Math.min(90,lat+grid*1.5),Math.min(180,lon+grid*1.5)];
+  const key='urban-sign-v1/'+i+'/'+j;
+  let entry;
+  try{entry=await store?.get(key,{type:'json'});}catch{ /* Try the upstream inventory. */ }
+  if(!entry||now()-entry.updatedAt>=maximumAge){
+   if(!pending.has(key)){
+    const box=bounds.map(n=>n.toFixed(6)).join(',');
+    pending.set(key,load(key,box,entry).finally(()=>pending.delete(key)));
+   }
+   entry=await pending.get(key);
+  }
+  const nearby=municipal.sources.flatMap(source=>{
+    const points=source.points.filter(([x,y])=>y>=bounds[0]&&y<=bounds[2]&&x>=bounds[1]&&x<=bounds[3]);
+    return points.length?[{name:source.name,licence:source.licence,points}]:[];
+  });
+  if(!entry&&!nearby.length)return res.status(503).json({error:'Road inventory unavailable'});
+  const points=[...(entry?.points||[])];
+  for(const source of nearby)for(const [lon,lat] of source.points){
+    const alreadyMapped=points.some(point=>point.kind==='signals'&&
+      Math.hypot(point.lat-lat,(point.lon-lon)*Math.cos(lat*Math.PI/180))<.00022);
+    if(!alreadyMapped)points.push({kind:'signals',lat,lon,source:source.name});
+  }
+  res.setHeader('Cache-Control','public, max-age=120, s-maxage=3600');
+  return res.status(200).json({...entry,points,...(nearby.length?{
+    municipalUpdatedAt:municipal.updatedAt,
+    municipalSources:nearby.map(({name,licence})=>({name,licence}))
+  }:{})});
+ };
+}
+
+module.exports={createHandler,normalize};

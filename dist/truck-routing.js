@@ -128,18 +128,18 @@ function routeEntersUnitedStates(route) {
   return false;
 }
 
-async function requestRoadRoutes(points, alternatives = 2, timeout, heading, canadaOnly = false, {through=false}={}) {
+async function requestRoadRoutes(points, alternatives = 2, timeout, heading, canadaOnly = false, {through=false,optional=false}={}) {
   if(points.length>2&&alternatives>0&&typeof requestSegmentedVehicleRoute==='function'){
     if(canadaOnly&&points.some(point=>regionAt(point)?.country==='US'))throw Object.assign(new Error('A location is in the United States'),{code:'CanadaOnlyWaypoint'});
     return segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternatives);
   }
-  if (!canadaOnly) return fetchVehicleRoutes(points, alternatives, timeout, heading,{through});
+  if (!canadaOnly) return fetchVehicleRoutes(points, alternatives, timeout, heading,{through,requestPurpose:optional?'optional-route':''});
   if (points.some(point => regionAt(point)?.country === 'US')) {
     throw Object.assign(new Error('A location is in the United States'), {code: 'CanadaOnlyWaypoint'});
   }
-  const routes = await fetchVehicleRoutes(points, alternatives, timeout, heading, {canadaOnly,through});
+  const routes = await fetchVehicleRoutes(points, alternatives, timeout, heading, {canadaOnly,through,requestPurpose:optional?'optional-route':''});
   const domestic = routes.filter(route => !routeEntersUnitedStates(route));
-  if (domestic.length) return domestic;
+  if (domestic.length||optional) return domestic;
   if (points.length === 2) {
     const through = prairieHighwayThroughPoints(points);
     if (through.length) {
@@ -169,11 +169,12 @@ async function vehicleRoutingRequest(request,timeout,purpose=''){
     const body=JSON.stringify({...request,provider:'tomtom',...(avoidTollHighways()?{avoidTolls:true}:{})});
     const credential=settings.getTomTomKey?.();
     if(credential!==tomtomCacheCredential){tomtomRouteCache.clear();tomtomCacheCredential=credential;}
-    const cacheable=!!credential&&!(typeof guidanceOffRoute!=='undefined'&&guidanceOffRoute);
+    const offRoute=typeof guidanceOffRoute!=='undefined'&&guidanceOffRoute;
+    const cacheable=!!credential;
     const cached=cacheable&&tomtomRouteCache.get(body);
-    if(cached&&cached.until>Date.now())return structuredClone(await cached.pending);
+    if(cached&&cached.until>Date.now()&&(!offRoute||cached.until===Infinity))return structuredClone(await cached.pending);
 
-    const key=settings.takeTomTomRequest();
+    const key=settings.takeTomTomRequest(purpose|| (offRoute?'off-route':'route'));
     const pending=getJSON('/api/route',{method:'POST',headers:{'Content-Type':'application/json','X-Rahyar-TomTom-Key':key},body},timeout??32000);
     if(!cacheable)return pending;
     const entry={until:Infinity,pending};
@@ -181,7 +182,8 @@ async function vehicleRoutingRequest(request,timeout,purpose=''){
     if(tomtomRouteCache.size>24)tomtomRouteCache.delete(tomtomRouteCache.keys().next().value);
     try{
       const data=await pending;
-      entry.until=Date.now()+60000;
+      if(offRoute)tomtomRouteCache.delete(body);
+      else entry.until=Date.now()+60000;
       return structuredClone(data);
     }catch(error){
       if(tomtomRouteCache.get(body)===entry)tomtomRouteCache.delete(body);
@@ -231,7 +233,7 @@ async function fetchVehicleRoutes(points, alternatives, timeout, heading, {canad
   try { result = await vehicleRoutingRequest(request,timeout,requestPurpose); }
   catch(error) {
     const canSplit=typeof requestSegmentedVehicleRoute==='function'&&typeof hav==='function';
-    if(!segmenting&&canSplit&&(error.code==='DistanceExceeded'||error.errorCode===154||((error.name==='TimeoutError'||error.name==='TypeError'||error.status>=500)&&points.some((p,i)=>i>0&&hav(points[i-1],p)>150000))))return segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternatives);
+    if(requestPurpose!=='optional-route'&&!segmenting&&canSplit&&(error.code==='DistanceExceeded'||error.errorCode===154||((error.name==='TimeoutError'||error.name==='TypeError'||error.status>=500)&&points.some((p,i)=>i>0&&hav(points[i-1],p)>150000))))return segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternatives);
     throw error;
   }
   if (result.code !== 'Ok') return [];
@@ -239,7 +241,7 @@ async function fetchVehicleRoutes(points, alternatives, timeout, heading, {canad
     Number.isFinite(route.distance) && Number.isFinite(route.duration) &&
     route.geometry?.coordinates?.length >= 2 && route.legs?.some(leg => leg.steps?.length)
   ).slice(0, 6);
-  if(typeof window!=='undefined'&&result.provider!=='tomtom'&&points.length===2&&alternatives>0&&valid.length&&valid.length<3&&(!segmenting||valid.length===1||localWindow))return diversifyVehicleRoutes(request,valid,r=>vehicleRoutingRequest(r,Math.min(timeout??10000,10000),requestPurpose),reserveExtra,canadaOnly);
+  if(requestPurpose!=='optional-route'&&typeof window!=='undefined'&&result.provider!=='tomtom'&&points.length===2&&alternatives>0&&valid.length&&valid.length<3&&(!segmenting||valid.length===1||localWindow))return diversifyVehicleRoutes(request,valid,r=>vehicleRoutingRequest(r,Math.min(timeout??10000,10000),requestPurpose),reserveExtra,canadaOnly);
   return valid;
 }
 

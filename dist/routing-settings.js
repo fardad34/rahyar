@@ -39,17 +39,22 @@ function validateRoutingEndpoint(value) {
   const usageKey='rahyar.tomtom-routing-usage',monthlyLimit=1000;
   function monthlyUsage(){
     const now=new Date(),month=now.toISOString().slice(0,7);
-    const usage=JSON.parse(localStorage.getItem(usageKey)||'{}');
+    let usage={};
+    try{usage=JSON.parse(localStorage.getItem(usageKey)||'{}')||{};}catch{}
     const count=usage.month===month?Math.max(0,Number(usage.count)||0):0;
     const reset=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,1)).toISOString().slice(0,10);
-    return {month,count,reset};
+    return {month,count,reset,reasons:usage.month===month?usage.reasons||{}:{}};
   }
-  function tomtomRequest() {
+  function tomtomRequest(purpose='route') {
     const apiKey=getTomTomKey();
     if (!apiKey) throw new Error('Add your TomTom key in Traffic setup before selecting TomTom routing.');
-    const {month,count,reset}=monthlyUsage();
+    const {month,count,reset,reasons}=monthlyUsage();
     if(count>=monthlyLimit)throw new Error('TomTom device limit reached (1,000 requests). Resets '+reset+' at 00:00 UTC. Choose a provider in Settings → Routing provider.');
-    localStorage.setItem(usageKey,JSON.stringify({month,count:count+1}));
+    const reason=['off-route','optional-route','local-corridor'].includes(purpose)?purpose:'route';
+    if(count>=monthlyLimit-100&&['optional-route','local-corridor'].includes(reason)){
+      throw Object.assign(new Error('Remaining TomTom requests are reserved for active navigation.'),{code:'TomTomOptionalBudget'});
+    }
+    localStorage.setItem(usageKey,JSON.stringify({month,count:count+1,reasons:{...reasons,[reason]:(Number(reasons[reason])||0)+1}}));
     window.dispatchEvent?.(new Event('rahyar:tomtom-usage'));
     return apiKey;
   }
@@ -79,8 +84,8 @@ function validateRoutingEndpoint(value) {
     const updateStatus=()=>{
       if(provider()!=='tomtom'){providerStatus.textContent='Valhalla selected for future requests.';return;}
       try{
-        const {count,reset}=monthlyUsage();
-        providerStatus.textContent='TomTom on this device · '+count.toLocaleString()+' used / '+Math.max(0,monthlyLimit-count).toLocaleString()+' remaining · resets '+reset+' at 00:00 UTC.';
+        const {count,reset,reasons}=monthlyUsage();
+        providerStatus.textContent='TomTom on this device · '+count.toLocaleString()+' used / '+Math.max(0,monthlyLimit-count).toLocaleString()+' remaining · resets '+reset+' at 00:00 UTC. Route '+(reasons.route||0)+' · Off-route '+(reasons['off-route']||0)+' · Additional '+((reasons['optional-route']||0)+(reasons['local-corridor']||0))+'.';
       }catch{providerStatus.textContent='TomTom usage is unavailable on this device.';}
     };
     select.onchange=()=>{localStorage.setItem('rahyar.routingProvider',select.value);window.dispatchEvent?.(new Event('rahyar:routing-provider'));updateStatus();};

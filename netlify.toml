@@ -88,3 +88,9 @@ path = "/road-test"
 [[edge_functions]]
 function = "seelane-beta"
 path = "/index"
+
+[[redirects]]
+from = "/api/urban-signs"
+to = "/.netlify/functions/urban-signs"
+status = 200
+force = true

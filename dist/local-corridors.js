@@ -13,6 +13,9 @@
   const remaining=activeNavigationRoute.distance-progress;
   const finalLeg=!pendingVia&&remaining>2000&&remaining<=35000;
   const firstArrivalCheck=finalLeg&&!state.arrivalAttempted;
+  // TomTom already returned advertised alternatives with the main calculation.
+  if(window.RahyarRoutingSettings?.getProvider?.()==='tomtom'&&!manual&&
+    (!firstArrivalCheck||routeChoices.length>1))return;
   const refreshUrban=finalLeg&&state.origin&&hav(state.origin,lastPos)>=5000&&Date.now()-state.at>=90000;
   if((manual||afterExit)&&state.at&&Date.now()-state.at<30000)return;
   if(!firstArrivalCheck&&force&&!manual&&state.at&&Date.now()-state.at<300000&&state.origin&&hav(state.origin,lastPos)<30000)return;

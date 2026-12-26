@@ -276,7 +276,7 @@
   widthLabel.append(width);routeColor.onchange=width.oninput=()=>setRouteLineStyle(routeColor.value,Number(width.value));
   const junctionLabel=node('label','nav-display-field','Show road junction markers');
   const junction=node('input');junction.type='checkbox';
-  try{junction.checked=localStorage.getItem('rahyar.show-junctions')==='1';}catch{}
+  try{junction.checked=localStorage.getItem('rahyar.show-junctions')!=='0';}catch{}
   window.rahyarShowJunctions=junction.checked;
   junction.onchange=()=>{window.rahyarShowJunctions=junction.checked;try{localStorage.setItem('rahyar.show-junctions',junction.checked?'1':'0');}catch{}window.rahyarRefreshJunctions?.();};
   junctionLabel.append(junction);layersDialog.append(colorLabel,widthLabel,junctionLabel);

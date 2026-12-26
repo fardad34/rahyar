@@ -71,7 +71,7 @@ function convert(data){
    section.startPointIndex>=0&&section.endPointIndex<coordinates.length&&section.startPointIndex<section.endPointIndex&&
    Number.isFinite(section.maxSpeedLimitInKmh)&&section.maxSpeedLimitInKmh>0&&section.maxSpeedLimitInKmh<255
   ).map(section=>({first:section.startPointIndex,last:section.endPointIndex,limit:section.maxSpeedLimitInKmh}));
-  return {distance,duration,geometry:{type:'LineString',coordinates},legs,provider:'tomtom',speedLimits,hasTolls:(route.sections||[]).some(section=>section.sectionType==='TOLL')};
+  return {distance,duration,geometry:{type:'LineString',coordinates},legs,provider:'tomtom',speedLimits,...(Number.isFinite(route.summary.trafficDelayInSeconds)?{trafficDelay:route.summary.trafficDelayInSeconds}:{}),hasTolls:(route.sections||[]).some(section=>section.sectionType==='TOLL')};
  })};
 }
 async function handle(req,res,request){
