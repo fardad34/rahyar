@@ -10,6 +10,7 @@ const roadMarkerKinds={
 };
 const roadMarkerCache = new Map();
 let roadMarkers = [];
+let roadMarkerRenderKey='',roadMarkerRenderMap,roadMarkerRenderNavigation;
 let activeRoadMarkerCell = '';
 let roadMarkerTimer;
 
@@ -29,6 +30,9 @@ function mappedRoadPoints(elements) {
 }
 
 function showRoadMapMarkers(points) {
+  const key=points.map(p=>[p.kind,p.lat,p.lon,p.source].join(':')).join('|');
+  if(key===roadMarkerRenderKey&&roadMarkerRenderMap===map&&roadMarkerRenderNavigation===navigationMap)return;
+  roadMarkerRenderKey=key;roadMarkerRenderMap=map;roadMarkerRenderNavigation=navigationMap;
   for (const marker of roadMarkers) marker.remove();
   roadMarkers = [];
   for (const {kind,lat,lon,source} of points) {
@@ -181,7 +185,8 @@ let roadMarkerPoints=[];
 async function refreshRoadMapMarkers() {
   const visibleMap=navigationReady&&!navigationFailed?navigationMap:map;
   if (!visibleMap || visibleMap.getZoom() < (watch!==null||roadPositionFresh()?11:14)) {
-    if (activeRoadMarkerCell&&watch===null) showRoadMapMarkers([]);updateKilometreMarker([]);
+    if(activeRoadMarkerCell)showRoadMapMarkers([]);
+    updateKilometreMarker([]);
     activeRoadMarkerCell = '';
     return;
   }
@@ -235,7 +240,7 @@ async function refreshRoadMapMarkers() {
   if(data.unavailable){paintRoadPoints(cell,lat,lng);updateKilometreMarker(lastKilometreMarkers);return;}
   roadMarkerPoints=data.points;
   const closest=paintRoadPoints(cell,lat,lng);
-  updateKilometreMarker(data.milestones);const status=document.getElementById('nav-road-data-status');if(status)status.textContent=data.unavailable?'Road data service is unavailable. Signals/cameras/milestones cannot be confirmed; retrying later.':'OpenStreetMap: '+closest.length+' mapped road symbols and '+data.milestones.length+' milestone records nearby. Missing records do not mean no cameras or restrictions exist.';
+  updateKilometreMarker(data.milestones);const status=document.getElementById('nav-road-data-status');if(status)status.textContent=closest.length+' mapped road symbols and '+data.milestones.length+' milestone records nearby. Sources include OpenStreetMap and supported municipal inventories.';
 }
 
 globalThis.rahyarRefreshJunctions=()=>{
