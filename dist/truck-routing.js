@@ -128,16 +128,16 @@ function routeEntersUnitedStates(route) {
   return false;
 }
 
-async function requestRoadRoutes(points, alternatives = 2, timeout, heading, canadaOnly = false, {through=false,optional=false}={}) {
+async function requestRoadRoutes(points, alternatives = 2, timeout, heading, canadaOnly = false, {through=false,optional=false,fresh=false}={}) {
   if(points.length>2&&alternatives>0&&typeof requestSegmentedVehicleRoute==='function'){
     if(canadaOnly&&points.some(point=>regionAt(point)?.country==='US'))throw Object.assign(new Error('A location is in the United States'),{code:'CanadaOnlyWaypoint'});
     return segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternatives);
   }
-  if (!canadaOnly) return fetchVehicleRoutes(points, alternatives, timeout, heading,{through,requestPurpose:optional?'optional-route':''});
+  if (!canadaOnly) return fetchVehicleRoutes(points, alternatives, timeout, heading,{through,requestPurpose:fresh?'corridor-safety':optional?'optional-route':''});
   if (points.some(point => regionAt(point)?.country === 'US')) {
     throw Object.assign(new Error('A location is in the United States'), {code: 'CanadaOnlyWaypoint'});
   }
-  const routes = await fetchVehicleRoutes(points, alternatives, timeout, heading, {canadaOnly,through,requestPurpose:optional?'optional-route':''});
+  const routes = await fetchVehicleRoutes(points, alternatives, timeout, heading, {canadaOnly,through,requestPurpose:fresh?'corridor-safety':optional?'optional-route':''});
   const domestic = routes.filter(route => !routeEntersUnitedStates(route));
   if (domestic.length||optional) return domestic;
   if (points.length === 2) {
@@ -199,15 +199,16 @@ async function vehicleRoutingRequest(request,timeout,purpose=''){
       tomtomCacheCredential=credential;
     }
     const offRoute=typeof guidanceOffRoute!=='undefined'&&guidanceOffRoute;
+    const safetyCheck=purpose==='corridor-safety';
     const cacheable=!!credential;
     const rounded=value=>Math.round(value*1000)/1000;
-    const cacheKey=offRoute?body:JSON.stringify({...JSON.parse(body),locations:request.locations.map((point,index)=>
+    const cacheKey=safetyCheck?'corridor:'+body:offRoute?body:JSON.stringify({...JSON.parse(body),locations:request.locations.map((point,index)=>
       index===0||index===request.locations.length-1?{...point,lat:rounded(point.lat),lon:rounded(point.lon)}:point)});
     // Direction, in-between stops, truck profile, exclusions and toll preference remain exact.
     const cached=cacheable&&tomtomRouteCache.get(cacheKey);
     if(cached&&cached.until>Date.now()&&(!offRoute||cached.until===Infinity))return structuredClone(await cached.pending);
 
-    if(cacheable&&!offRoute){
+    if(cacheable&&!offRoute&&!safetyCheck){
       const saved=readTomTomRoutes(account).find(row=>row.key===cacheKey);
       if(saved)return structuredClone(saved.data);
     }
@@ -222,8 +223,8 @@ async function vehicleRoutingRequest(request,timeout,purpose=''){
       if(tomtomRouteCache.get(cacheKey)===entry){
         if(offRoute)tomtomRouteCache.delete(cacheKey);
         else {
-          entry.until=Date.now()+(data.routes?.length?tomtomRouteTTL:60000);
-          storeTomTomRoute(account,cacheKey,entry.until,data);
+          entry.until=Date.now()+(!safetyCheck&&data.routes?.length?tomtomRouteTTL:60000);
+          if(!safetyCheck)storeTomTomRoute(account,cacheKey,entry.until,data);
         }
       }
       return structuredClone(data);

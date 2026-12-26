@@ -348,7 +348,7 @@ function activateRoute(route,via,c,token) {
   viaRouteDistance=routeViaPlace?(route.legs?.[0]?.distance??null):null;
   let along=0;
   highwayWaypoints=(via?.points||[]).map((coord,index)=>{
-    const leg=route.legs?.[index]?.distance;
+    const leg=route.ontarioTruckPolicy?null:route.legs?.[index]?.distance;
     along=Number.isFinite(leg)?along+leg:project(coord).along;
     return {coord,at:along};
   });
@@ -376,7 +376,40 @@ const ONTARIO_HIGHWAYS={
   'on-11':{name:'Hwy 11 · North Bay to Nipigon',points:[[-79.44322,46.312769],[-79.748986,46.927422],[-80.330601,48.430449],[-82.998646,49.551972],[-88.320757,49.010646]]},
   'on-17':{name:'Hwy 17 · North Bay to Nipigon',points:[[-79.44322,46.312769],[-79.656131,46.359229],[-81.05644,46.443109],[-84.291892,46.539192],[-85.916306,48.691448],[-88.320757,49.010646]]},
 };
+function ontarioCorridorSide([x,y],gap){
+  if(x<=-88.25&&y>=47.6&&y<=52)return 'west';
+  if(x>=-81.4&&x<=-75&&y>=43&&y<=47.15&&(x>=-79.62||y<=45.6))return 'east';
+  if(x> -88.25&&x< -79.62&&y>47.1&&y<51&&gap([x,y],ONTARIO_HIGHWAYS['on-11'].points)<75000)return 'middle';
+  return null;
+}
+function ontarioTruckCorridor(points,gap){
+  if(typeof gap!=='function')return null;
+  const sides=points.map(point=>ontarioCorridorSide(point,gap));
+  const [start,end]=[sides[0],sides.at(-1)];
+  const compatible=start&&end&&(start!==end||start==='middle'&&Math.abs(points[0][0]-points.at(-1)[0])>1.5);
+  if(!compatible)return null;
+  // A real stop along the Superior corridor is an intentional exception.
+  if(points.slice(1,-1).some((point,index)=>!sides[index+1]&&point[0]>-88.25&&point[0]<-79.62&&gap(point,ONTARIO_HIGHWAYS['on-17'].points)<85000))return null;
+  const anchors=ONTARIO_HIGHWAYS['on-11'].points;
+  const routePoints=[points[0]],required=[];
+  points.slice(1).forEach((end,i)=>{
+    const from=points[i],westbound=end[0]<from[0];
+    const [lo,hi]=[Math.min(from[0],end[0]),Math.max(from[0],end[0])];
+    const leg=anchors.filter(point=>point[0]>lo+.035&&point[0]<hi-.035);
+    if(!westbound)leg.reverse();
+    routePoints.push(...leg,end);required.push(...leg);
+  });
+  return required.length?{points:routePoints,required,name:'Hwy 11 · Northern Ontario truck corridor'}:null;
+}
+function matchesOntarioTruckCorridor(route,corridor,gap){
+  const line=route.geometry?.coordinates;
+  return !!line?.length&&corridor.required.every(point=>gap(point,line)<2200)&&!routeRetracesItself(line);
+}
 function northernOntarioVia(key,[x,y],[dx,dy]){
+  if(key==='on-11'){
+    const via=ontarioTruckCorridor([[x,y],[dx,dy]],window.RahyarRouteMemory?.gap);
+    if(via)return {name:via.name,points:via.required};
+  }
   const atNorthBay=x>=-79.55&&x<=-79.40&&y>=46.31&&y<=46.43;
   const approaching=x>-79.40||(x>=-83.5&&y<46.31);
   if((!atNorthBay&&!approaching)||dx>-88.32||dy<47.4)return null;
@@ -528,9 +561,42 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
       throw Object.assign(new Error('Different routing regions'), {code:'RouteRegionMismatch'});
     }
     const canadaOnly=startCountry==='CA'&&destinationCountry==='CA';
+    const gap=window.RahyarRouteMemory?.gap;
+    const policyPoints=[c,...(via?.userStops?via.points:via?.coord?[via.coord]:[]),dest.coord];
+    const ontarioPolicy=canadaOnly&&activeRouteVehicle==='truck'?ontarioTruckCorridor(policyPoints,gap):null;
+    let ontarioFallback=false;
+    if(ontarioPolicy){
+      let candidates=[];
+      try{
+        candidates=await requestRoadRoutes(ontarioPolicy.points,0,undefined,heading,canadaOnly,{through:true,fresh:true});
+      }catch(error){
+        if(!['NoRoute','NO_ROUTE','NoRouteFound','SegmentNoRoute'].includes(error.code)&&![170,171,442].includes(error.errorCode)&&error.status!==422)throw error;
+        ontarioFallback=true;
+      }
+      if(token!==session||stopsRevision!==window.RahyarTripExtras?.stopsRevision)return;
+      if(typeof avoidTollHighways==='function'&&tollPreference!==avoidTollHighways()){tollRouteRefresh=true;return;}
+      const matching=candidates.filter(route=>matchesOntarioTruckCorridor(route,ontarioPolicy,gap));
+      const allowed=matching.filter(route=>!window.RahyarRouteOptions?.blocked?.(route));
+      if(allowed.length){
+        const index=fastestRouteIndex(allowed);
+        const routes=allowed.map(route=>({...window.RahyarRouteMemory.throughRoute(route),highwayName:ontarioPolicy.name,ontarioTruckPolicy:true,preferenceReason:'Highway 11 truck corridor'}));
+        const retainedVia=via?.userStops||via?.coord?via:null;
+        window.RahyarJournal?.routeOptions(routes,index,heading);
+        displayRouteChoices(routes,index);
+        const overview=!coords.length;
+        pendingVia=retainedVia;
+        activateRoute(routes[index],retainedVia,c,token);
+        if(overview&&watch!==null)window.RahyarTripExtras?.overview(routes,index,dest,token);
+        return;
+      }
+      ontarioFallback||=matching.length>0;
+      if(!ontarioFallback)throw Object.assign(new Error('Highway 11 could not be verified for this truck. Current route retained. Check posted restrictions and retry.'),{code:'OntarioTruckCorridorUnverified'});
+      if(!via?.userStops&&!via?.coord)via=null;
+    }
+    const directPoints=ontarioFallback?policyPoints:points;
     const suggested=!via&&activeRouteVehicle==='truck'?bcHighwayOption(c,dest.coord):null;
     const tripQuery={origin:c,destination:dest.coord,vehicle:activeRouteVehicle,profile:activeTruckProfile};
-    const eligibleForPreference=!via&&!coords.length&&!guidanceOffRoute;
+    const eligibleForPreference=!ontarioFallback&&!via&&!coords.length&&!guidanceOffRoute;
     const preference=eligibleForPreference?(await Promise.race([window.RahyarJournal?.preferredPoints(tripQuery).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),1200))])
       ||window.RahyarRouteMemory?.find(tripQuery)):null;
     if(token!==session)return;
@@ -538,7 +604,7 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
     const usingTomTom=window.RahyarRoutingSettings?.getProvider?.()==='tomtom';
     const range=hav(c,dest.coord);
     const [routes,extra,remembered]=await Promise.all([
-      requestRoadRoutes(points,range<=35000?5:undefined,undefined,heading,canadaOnly).catch(error=>{if(preference){directError=error;return [];}throw error;}),
+      requestRoadRoutes(directPoints,range<=35000?5:undefined,undefined,heading,canadaOnly,{fresh:ontarioFallback}).catch(error=>{if(preference){directError=error;return [];}throw error;}),
       suggested&&(!usingTomTom||!preference)?requestRoadRoutes([c,...suggested.points,dest.coord],0,15000,heading,canadaOnly,{through:true,optional:true}).catch(()=>[]):[],
       preference?requestRoadRoutes([c,...preference.points,dest.coord],0,undefined,heading,canadaOnly,{through:true,optional:true}).catch(()=>[]):[],
     ]);
@@ -570,6 +636,10 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
       if(clean.length)routes.splice(0,routes.length,...clean);
       else if(repairDetour)return;
     }
+    if(ontarioFallback){
+      const openRoutes=routes.filter(route=>!window.RahyarRouteOptions?.blocked?.(route));
+      routes.splice(0,routes.length,...openRoutes);
+    }
     if(!routes.length&&!remembered?.length)throw directError||Error('No route returned');
     if(routes.length>1)routes.splice(1,routes.length-1,...distinctVehicleAlternatives(routes[0],routes.slice(1),5));
     if(remembered?.length){const preferred=window.RahyarRouteMemory.throughRoute(remembered[0]);
@@ -588,6 +658,7 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
       }
     }
     if(stopsRevision!==window.RahyarTripExtras?.stopsRevision)return;
+    if(ontarioFallback){routes[index].preferenceReason='Highway 11 unavailable for this trip';routes[index].ontarioTruckPolicy=true;}
     if(!via&&!selectedAlternative&&!routes[index].preferenceReason){
       routes[index].preferenceReason=index===fastest?'Fastest estimated travel time':'Comparable travel time via bypass';
     }
@@ -596,13 +667,14 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
     pendingVia=routes[index].highwayVia||routes[index].cityVia||via;
     const overview=!coords.length;
     activateRoute(routes[index],pendingVia,c,token);
+    if(ontarioFallback)message('Highway 11 is unavailable for the selected trip. An alternative truck route is shown.');
     if(overview&&watch!==null)window.RahyarTripExtras?.overview(routes,index,dest,token);
     window.RahyarLocalCorridors?.discover({force:true}).catch(()=>{});
   } catch(error) {
     if(token!==session)return;
     console.warn('Route loading failed',error);
     if(repairDetour)return;
-    const routeError = error.code==='AssistantCorridorUnavailable'?error.message:truckRouteErrorMessage(error);
+    const routeError = ['AssistantCorridorUnavailable','OntarioTruckCorridorUnverified'].includes(error.code)?error.message:truckRouteErrorMessage(error);
     routeRetryAt=(!Number.isFinite(error.status)||error.status>=500)&&!['RouteRegionMismatch','RouteCountryUnavailable','AssistantCorridorUnavailable'].includes(error.code)?Date.now()+30000:Infinity;
     message(routeError,true);
     $('hero-state').textContent='Route unavailable';
