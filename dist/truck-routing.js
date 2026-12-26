@@ -162,31 +162,73 @@ async function segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternat
   const {alternativeRoutes=[],...primary}=route;const provider=typeof window!=='undefined'&&window.RahyarRoutingSettings?.getProvider?.()==='tomtom'?'tomtom':null;return [primary,...alternativeRoutes].slice(0,6).map(r=>provider?{...r,provider}:r);
 }
 const tomtomRouteCache=new Map();
-let tomtomCacheCredential;
+const tomtomRouteTTL=24*60*60*1000;
+let tomtomCacheCredential,tomtomCacheAccount;
+function tomtomCacheStorageKey(){
+  return 'rahyar.tomtom.route-cache.v1.'+(window.RahyarCloud?.user?.id||'guest');
+}
+function readTomTomRoutes(storageKey){
+  try{
+    const rows=JSON.parse(localStorage.getItem(storageKey)||'[]');
+    return Array.isArray(rows)?rows.filter(row=>typeof row?.key==='string'&&row.until>Date.now()&&Array.isArray(row.data?.routes)):[];
+  }catch{return [];}
+}
+function storeTomTomRoute(storageKey,key,until,data){
+  if(!Array.isArray(data?.routes)||!data.routes.length)return;
+  try{
+    const row={key,until,data};
+    if(JSON.stringify(row).length>800000)return;
+    const entries=[row,...readTomTomRoutes(storageKey).filter(entry=>entry.key!==key)].slice(0,10);
+    while(JSON.stringify(entries).length>1000000)entries.pop();
+    localStorage.setItem(storageKey,JSON.stringify(entries));
+  }catch{ /* In-memory reuse still works when browser storage is restricted. */ }
+}
+function clearTomTomRouteCache(){
+  tomtomRouteCache.clear();
+  try{localStorage.removeItem(tomtomCacheStorageKey());}catch{}
+}
 async function vehicleRoutingRequest(request,timeout,purpose=''){
   const settings=typeof window!=='undefined'?window.RahyarRoutingSettings:null;
   if(settings?.getProvider?.()==='tomtom'){
     const body=JSON.stringify({...request,provider:'tomtom',...(avoidTollHighways()?{avoidTolls:true}:{})});
     const credential=settings.getTomTomKey?.();
-    if(credential!==tomtomCacheCredential){tomtomRouteCache.clear();tomtomCacheCredential=credential;}
+    const account=tomtomCacheStorageKey();
+    if(tomtomCacheAccount!==account){tomtomRouteCache.clear();tomtomCacheAccount=account;tomtomCacheCredential=undefined;}
+    if(credential!==tomtomCacheCredential){
+      if(tomtomCacheCredential!==undefined)clearTomTomRouteCache();
+      tomtomCacheCredential=credential;
+    }
     const offRoute=typeof guidanceOffRoute!=='undefined'&&guidanceOffRoute;
     const cacheable=!!credential;
-    const cached=cacheable&&tomtomRouteCache.get(body);
+    const rounded=value=>Math.round(value*1000)/1000;
+    const cacheKey=offRoute?body:JSON.stringify({...JSON.parse(body),locations:request.locations.map((point,index)=>
+      index===0||index===request.locations.length-1?{...point,lat:rounded(point.lat),lon:rounded(point.lon)}:point)});
+    // Direction, in-between stops, truck profile, exclusions and toll preference remain exact.
+    const cached=cacheable&&tomtomRouteCache.get(cacheKey);
     if(cached&&cached.until>Date.now()&&(!offRoute||cached.until===Infinity))return structuredClone(await cached.pending);
 
+    if(cacheable&&!offRoute){
+      const saved=readTomTomRoutes(account).find(row=>row.key===cacheKey);
+      if(saved)return structuredClone(saved.data);
+    }
     const key=settings.takeTomTomRequest(purpose|| (offRoute?'off-route':'route'));
     const pending=getJSON('/api/route',{method:'POST',headers:{'Content-Type':'application/json','X-Rahyar-TomTom-Key':key},body},timeout??32000);
     if(!cacheable)return pending;
     const entry={until:Infinity,pending};
-    tomtomRouteCache.set(body,entry);
+    tomtomRouteCache.set(cacheKey,entry);
     if(tomtomRouteCache.size>24)tomtomRouteCache.delete(tomtomRouteCache.keys().next().value);
     try{
       const data=await pending;
-      if(offRoute)tomtomRouteCache.delete(body);
-      else entry.until=Date.now()+60000;
+      if(tomtomRouteCache.get(cacheKey)===entry){
+        if(offRoute)tomtomRouteCache.delete(cacheKey);
+        else {
+          entry.until=Date.now()+(data.routes?.length?tomtomRouteTTL:60000);
+          storeTomTomRoute(account,cacheKey,entry.until,data);
+        }
+      }
       return structuredClone(data);
     }catch(error){
-      if(tomtomRouteCache.get(body)===entry)tomtomRouteCache.delete(body);
+      if(tomtomRouteCache.get(cacheKey)===entry)tomtomRouteCache.delete(cacheKey);
       throw error;
     }
   }
@@ -207,7 +249,7 @@ async function fetchVehicleRoutes(points, alternatives, timeout, heading, {canad
   if (vehicle === 'truck' && !activeTruckProfile) throw new Error('Truck profile is required');
   const costingOptions = vehicle === 'truck' ? {
     ...activeTruckProfile,
-    use_truck_route: 0.7,
+    use_truck_route: 1.0,
     hgv_no_access_penalty: 43200,
   } : {};
   if(avoidTollHighways())costingOptions.use_tolls=0;
@@ -220,7 +262,10 @@ async function fetchVehicleRoutes(points, alternatives, timeout, heading, {canad
     shape_format: 'geojson',
     alternates: points.length === 2 ? alternatives : 0,
   };
-  const avoids=typeof window!=='undefined'?window.RahyarMapPlaces?.avoids?.(vehicle):null;if(avoids?.length)request.exclude_locations=avoids.map(p=>({lon:p.coord[0],lat:p.coord[1]}));
+  const avoids=typeof window!=='undefined'?window.RahyarMapPlaces?.avoids?.(vehicle):null;
+  const exclusions=(avoids||[]).filter(place=>place.coord?.length===2&&place.coord.every(Number.isFinite))
+    .slice(0,12).map(({coord:[lon,lat]})=>({lon,lat}));
+  if(exclusions.length)request.exclude_locations=exclusions;
   if (through) {
     for (const waypoint of request.locations.slice(1, -1)) waypoint.type = 'through';
   }

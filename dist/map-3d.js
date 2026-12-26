@@ -117,12 +117,15 @@ function recenterOnVehicle(){
   }
 }
 function navigationFeatures(){return {type:'FeatureCollection',features:targets.filter(t=>t.coord&&facilityVisible(t)).map(t=>({type:'Feature',geometry:{type:'Point',coordinates:t.routeCoord||t.coord},properties:{name:t.name,kind:kindLabel(t),government:isGovernmentFacility(t)}}))}}
+let lastStopsSource,lastStopsContent;
 function syncNavigationData(){
   if(!navigationReady||!navigationMap.getSource('journey')||!navigationMap.getSource('stops'))return;
   const key=session+':'+routeRevision+':'+coords.length;
   if(navigationRouteRevision!==key){navigationRouteRevision=key;
     navigationMap.getSource('journey').setData(coords.length>1?{type:'Feature',geometry:{type:'LineString',coordinates:coords},properties:{}}:{type:'FeatureCollection',features:[]})}
-  navigationMap.getSource('stops').setData(navigationFeatures());
+  const source=navigationMap.getSource('stops'),features=navigationFeatures();
+  const content=JSON.stringify(features);
+  if(source!==lastStopsSource||content!==lastStopsContent){source.setData(features);lastStopsSource=source;lastStopsContent=content;}
   const driving=typeof watch!=='undefined'&&watch!==null&&coords.length>1&&!(typeof isDemo!=='undefined'&&isDemo);
   for(const layer of navigationMap.getStyle?.()?.layers||[]){
    if(layer.type!=='symbol'||!['transportation_name','transportation-name','road_name'].includes(layer['source-layer']))continue;
@@ -131,19 +134,55 @@ function syncNavigationData(){
   }
 }
 function navigationBearing(){return mapHeadingUp?(mapDisplayHeading??gpsTravelHeading??0):0}
+let displayedVehicle=null,vehicleMotion=null,vehicleFrame=null,lastVehicleFix=null;
+function animateVehicle(coord,heading,duration){
+ const marker=navigationMarker;
+ if(!marker)return;
+ const render=(point,bearing)=>{
+  displayedVehicle={point,bearing,marker};
+  const mapBearing=navigationMap?.getBearing?.()??(document.body.classList.contains('driving')?navigationBearing():0);
+  marker.setLngLat(point).setRotation(bearing-mapBearing);
+ };
+ if(vehicleFrame!==null&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(vehicleFrame);
+ vehicleFrame=null;
+ const origin=displayedVehicle;
+ if(!duration||origin?.marker!==marker||typeof requestAnimationFrame!=='function'){vehicleMotion=null;render(coord,heading);return;}
+ const now=performance.now();
+ const angle=((heading-origin.bearing+540)%360)-180;
+ const longitude=((coord[0]-origin.point[0]+540)%360)-180;
+ const motion={coord,heading};vehicleMotion=motion;
+ function frame(time){
+  if(vehicleMotion!==motion||navigationMarker!==marker)return;
+  const t=Math.max(0,Math.min(1,(time-now)/duration));
+  render([origin.point[0]+longitude*t,origin.point[1]+(coord[1]-origin.point[1])*t],(origin.bearing+angle*t+360)%360);
+  if(t<1)vehicleFrame=requestAnimationFrame(frame);
+  else {vehicleFrame=null;vehicleMotion=null;}
+ }
+ vehicleFrame=requestAnimationFrame(frame);
+}
 function followNavigationPosition(coord,reset=false){
-  if(!coord)return;navigationLastPosition=coord;
-  if(!navigationMarker&&navigationReady)createNavigationMarker(coord);
-  if(navigationMarker)navigationMarker.setLngLat(coord).setRotation((gpsTravelHeading??mapDisplayHeading??0)-(document.body.classList.contains('driving')?navigationBearing():0));
-  if(!navigationMap||!navigationReady||window.RahyarTripExtras?.confirming())return;
+  if(!coord)return;
+  const previous=navigationLastPosition;
+  const heading=gpsTravelHeading??mapDisplayHeading??0;
   const focused=document.body.classList.contains('driving');
+  const same=previous&&previous[0]===coord[0]&&previous[1]===coord[1];
+  navigationLastPosition=coord;
+  if(!navigationMarker&&navigationReady)createNavigationMarker(coord);
+  const fix=typeof gpsTime==='number'&&gpsTime>0?gpsTime:Date.now();
+  const elapsed=lastVehicleFix===null?850:fix-lastVehicleFix;
+  if(!same)lastVehicleFix=fix;
+  const duration=reset||!displayedVehicle||elapsed>4000?0:Math.max(280,Math.min(1800,elapsed>0?elapsed:850));
+  if(!same||reset||(!vehicleMotion&&displayedVehicle?.bearing!==heading))animateVehicle(coord,heading,duration);
+  if(!navigationMap||!navigationReady||window.RahyarTripExtras?.confirming())return;
   if(focused?!cockpitMapFollow:mainMapBrowsing)return;
   const mapHeight=navigationMap.getContainer().clientHeight;
   const focusDrop=focused?Math.min(document.body.classList.contains('map-expanded')?38:76,mapHeight*.19):0;
   const autoZoom=typeof followingZoom==='function'?followingZoom():null;
-  const camera={center:coord,bearing:focused?navigationBearing():0,pitch:navigationPitch?60:0,...(autoZoom!==null?{zoom:autoZoom}:reset?{zoom:focused?16.5:14}:{}),padding:document.body.classList.contains('navigation-redesign')&&typeof rahyarCameraFrame==='function'?rahyarCameraFrame(navigationMap.getContainer().clientWidth,mapHeight).padding:focused?{top:Math.round(mapHeight*.4+focusDrop*2)+16,bottom:16,left:0,right:0}:{top:0,bottom:0,left:0,right:0}};
-  if(reset)navigationMap.jumpTo(camera);
-  else navigationMap.easeTo({...camera,duration:350,easing:t=>t});
+  const bearing=focused?navigationBearing():0;
+  const camera={center:coord,bearing,pitch:navigationPitch?60:0,...(autoZoom!==null?{zoom:autoZoom}:reset?{zoom:focused?16.5:14}:{}),padding:document.body.classList.contains('navigation-redesign')&&typeof rahyarCameraFrame==='function'?rahyarCameraFrame(navigationMap.getContainer().clientWidth,mapHeight).padding:focused?{top:Math.round(mapHeight*.4+focusDrop*2)+16,bottom:16,left:0,right:0}:{top:0,bottom:0,left:0,right:0}};
+  if(reset||!duration)navigationMap.jumpTo(camera);
+  else if(!same||Math.abs(((bearing-(navigationMap.getBearing?.()??bearing)+540)%360)-180)>1.5)
+   navigationMap.easeTo({...camera,duration,easing:t=>t});
 }
 function fitNavigationRoute(){
   if(!navigationReady||coords.length<2||window.RahyarTripExtras?.confirming())return;
@@ -169,7 +208,20 @@ try{
 const satelliteRoadTiles='https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}';
 const satelliteRoadCredit='Road labels © Esri';
 let fallbackRoadLabels;
+const mapProviderKey='rahyar.street-map-provider';
+let streetTilesBlocked=false;
+function tomTomStreetTiles(){
+  try{
+    if(streetTilesBlocked||localStorage.getItem(mapProviderKey)!=='tomtom')return null;
+    const key=window.RahyarRoutingSettings?.getTomTomKey?.();
+    return key?'https://api.tomtom.com/map/1/tile/basic/main/{z}/{x}/{y}.png?key='+encodeURIComponent(key):null;
+  }catch{return null;}
+}
 function navigationStyle(){
+  const tiles=!navigationSatellite&&tomTomStreetTiles();
+  if(tiles)return {version:8,sources:{'tomtom-streets':{
+    type:'raster',tiles:[tiles],tileSize:256,maxzoom:19,attribution:'© TomTom'
+  }},layers:[{id:'tomtom-streets',type:'raster',source:'tomtom-streets',paint:{'raster-brightness-max':navigationNight ? .72 : 1,'raster-contrast':navigationNight ? .12 : 0}}]};
   if(!navigationSatellite)return 'https://tiles.openfreemap.org/styles/'+(navigationNight?'dark':'liberty');
   return {version:8,sources:{
     imagery:{type:'raster',tiles:[imageryTiles],tileSize:256,maxzoom:19,attribution:imageryCredit},
@@ -279,6 +331,7 @@ function showRasterMapFallback(reason){
   $('map').hidden=false;$('map-dimension').disabled=!navigationMap;
   if(map&&navigationMap&&!watchlistPlace){const center=navigationMap.getCenter();map.setView([center.lat,center.lng],Math.min(19,navigationMap.getZoom()),{animate:false});}
   $('map-render-status').textContent=reason;
+  if(typeof scheduleRoadMapMarkers==='function')scheduleRoadMapMarkers();
   if(!reason.startsWith('Loading'))window.RahyarNetworkGaps?.report(reason);
   map?.invalidateSize({pan:false});
   if(coords.length>1)drawRoute();if(lastPos)drawPosition(lastPos);
@@ -298,7 +351,7 @@ function waitForNavigationStyle(){
     showRasterMapFallback('2D map · primary basemap unavailable. Retry map in Map layers.');
   },20000);
 }
-function navigationBaseSourceIds(style,satellite){if(satellite&&style.sources?.imagery)return new Set(['imagery']);return new Set(Object.entries(style.sources||{}).filter(([id,source])=>source.type===(satellite?'raster':'vector')).map(([id])=>id));}
+function navigationBaseSourceIds(style,satellite){if(style.sources?.['tomtom-streets'])return new Set(['tomtom-streets']);if(satellite&&style.sources?.imagery)return new Set(['imagery']);return new Set(Object.entries(style.sources||{}).filter(([id,source])=>source.type===(satellite?'raster':'vector')).map(([id])=>id));}
 function navigationBaseTileReady(event,sourceIds){return sourceIds.has(event.sourceId)&&event.tile?.state==='loaded';}
 function completeNavigationBasemap(event){
   if(navigationBasemapReady||navigationContextLost||!navigationBaseTileReady(event,navigationBasemapSources))return;
@@ -310,11 +363,12 @@ function completeNavigationBasemap(event){
   if(recovered)window.RahyarNetworkGaps?.report('3D basemap restored');
   host.hidden=false;host.classList.add('ready');host.style.visibility='visible';host.style.pointerEvents='auto';
   $('map').hidden=!watchlistPlace;$('map-dimension').disabled=false;
-  $('map-render-status').textContent=navigationSatellite?'Satellite · Esri World Imagery':'3D · OpenFreeMap / OpenStreetMap';
+  $('map-render-status').textContent=navigationSatellite?'Satellite · Esri World Imagery':tomTomStreetTiles()?'Street map · TomTom':'3D · OpenFreeMap / OpenStreetMap';
   navigationRouteRevision='';syncNavigationData();navigationMap.resize();
   const position=navigationLastPosition||lastPos||(coords.length?pointOnRoute(progress):null);
   if(position)followNavigationPosition(position,true);else if(coords.length)fitNavigationRoute();
   window.RahyarPlaceGraphics?.update();
+  if(typeof scheduleRoadMapMarkers==='function')scheduleRoadMapMarkers();
   window.RahyarSharedPlaces?.draw();
   window.RahyarMapPlaces?.draw();
   window.RahyarRouteOptions?.render();if(typeof syncTrafficLayers==='function')syncTrafficLayers(true);
@@ -356,8 +410,25 @@ function checkRenderedBasemap(){
   recoverNavigationAfterWake(true);
  },2200);
 }
+function initStreetMapProvider(){
+  const settings=$('settings-display-app');
+  if(!settings||$('street-map-provider'))return;
+  const label=document.createElement('label');label.textContent='Street map ';
+  const select=document.createElement('select');select.id='street-map-provider';
+  select.append(new Option('OpenFreeMap','openfreemap'),new Option('TomTom street tiles','tomtom'));
+  try{select.value=localStorage.getItem(mapProviderKey)==='tomtom'?'tomtom':'openfreemap';}catch{}
+  select.onchange=()=>{
+    if(select.value==='tomtom'&&!window.RahyarRoutingSettings?.getTomTomKey?.()){
+      select.value='openfreemap';message('Add your TomTom key in Traffic setup to use TomTom street tiles.',true);return;
+    }
+    try{localStorage.setItem(mapProviderKey,select.value);}catch{return;}
+    streetTilesBlocked=false;retryNavigationStyle();
+  };
+  label.append(select);settings.append(label);
+}
 function initNavigationMap(){
   initMapTheme();
+  initStreetMapProvider();
   const button=$('map-dimension');
   button.onclick=()=>{if(navigationMap&&(!navigationReady||navigationFailed)){navigationPitch=true;try{localStorage.setItem('rahyar.map-pitch','3D');}catch{}retryNavigationStyle();return;}navigationPitch=!navigationPitch;
     try{localStorage.setItem('rahyar.map-pitch',navigationPitch?'3D':'2D');}catch{}
@@ -400,6 +471,12 @@ function initNavigationMap(){
     }
     navigationMap.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-left');
     navigationMap.on('sourcedata',completeNavigationBasemap);
+    navigationMap.on('error',event=>{
+      if((event.sourceId==='tomtom-streets'||event.error?.url?.includes('api.tomtom.com/map/'))&&
+         [401,403,429].includes(event.error?.status)&&!streetTilesBlocked){
+        streetTilesBlocked=true;retryNavigationStyle();
+      }
+    });
     navigationMap.on('moveend',()=>{if(mainMapBrowsing)recoverNavigationAfterWake();});
     navigationMap.on('style.load',()=>{
       const firstStyle=!host.classList.contains('ready');

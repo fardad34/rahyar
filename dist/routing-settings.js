@@ -93,6 +93,9 @@ function validateRoutingEndpoint(value) {
     window.addEventListener('rahyar:tomtom-usage',updateStatus);
     window.addEventListener('storage',event=>{if(event.key===usageKey)updateStatus();});
     updateStatus();
+    const refresh=document.createElement('button');
+    refresh.type='button';refresh.className='secondary';refresh.textContent='Recalculate fresh route';
+    refresh.onclick=()=>{if(typeof recalculateFreshRoute==='function')recalculateFreshRoute();};
     const label = document.createElement('label');
     label.textContent = 'Custom Valhalla endpoint (only used when Valhalla is selected) ';
     const input = document.createElement('input');
@@ -143,7 +146,7 @@ function validateRoutingEndpoint(value) {
         status.textContent = 'Device storage unavailable.';
       }
     };
-    section.append(summary, providerLabel, providerStatus, label, save, reset, note, status);
+    section.append(summary, providerLabel, providerStatus, refresh, label, save, reset, note, status);
     for(const id of ['routing-traffic-controls','traffic-map-status','routing-location-controls']){
       const control=document.getElementById(id);
       if(control)section.append(control);

@@ -15,11 +15,10 @@ function recordGpsHeading(fix,coord){
   if(accurate&&(!lastHeadingFix||(now-lastHeadingFix.time>=1000&&hav(lastHeadingFix.coord,coord)>=8)))lastHeadingFix={coord:[...coord],time:now};
 }
 function updateCockpitBearing(){
-  if(!map||typeof map.setBearing!=='function')return;
-  if(!document.body.classList.contains('driving')||!mapHeadingUp){map.setBearing(0);return}
+  if(!document.body.classList.contains('driving')||!mapHeadingUp){map?.setBearing?.(0);return}
   let target=gpsTravelHeading;
   if(target===null&&coords.length>1&&routeLength>progress+3)target=bearingBetween(pointOnRoute(progress),pointOnRoute(Math.min(routeLength,progress+60)));
-  if(target!==null){mapDisplayHeading=blendBearing(mapDisplayHeading,target);map.setBearing(-mapDisplayHeading)}
+  if(target!==null){mapDisplayHeading=blendBearing(mapDisplayHeading,target);map?.setBearing?.(-mapDisplayHeading)}
 }
 function initMapHeading(){
   $('focus-orientation').onclick=()=>{mapHeadingUp=!mapHeadingUp;

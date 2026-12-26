@@ -40,3 +40,30 @@ pendingRecenters.values().next().value();
 assert.equal(vm.runInContext('cockpitMapFollow',c),true);
 assert.equal(pendingRecenters.size,0);
 assert.deepEqual(jumps.at(-1),[.8,.8]);
+
+const motion=vm.createContext({
+ Date,window:{},document:{body:{classList:{contains:()=>true}}},
+ performance:{now:()=>0},requestAnimationFrame:callback=>{motion.frame=callback;return 1;},
+ cancelAnimationFrame(){},mapHeadingUp:true,mapDisplayHeading:0
+});
+vm.runInContext(fs.readFileSync('dist/map-3d.js','utf8'),motion);
+vm.runInContext(`navigationMarker={setLngLat(point){globalThis.drawn=point;return this},setRotation(angle){globalThis.rotation=angle;return this}};
+ animateVehicle([0,0],350,0);animateVehicle([2,0],10,1000)`,motion);
+assert.equal(motion.drawn[0],0);
+motion.frame(500);assert.equal(motion.drawn[0],1);assert.equal(motion.rotation,0);
+motion.frame(1000);assert.equal(motion.drawn[0],2);
+const heading=vm.createContext({map:null,document:{body:{classList:{contains:()=>true}}}});
+vm.runInContext(fs.readFileSync('dist/map-heading.js','utf8'),heading);
+assert.equal(vm.runInContext('gpsTravelHeading=90;updateCockpitBearing();mapDisplayHeading',heading),90);
+
+const streets=vm.createContext({localStorage:{getItem:key=>key==='rahyar.street-map-provider'?'tomtom':null},
+ window:{RahyarRoutingSettings:{getTomTomKey:()=> 'tile-fixture'}}});
+vm.runInContext(fs.readFileSync('dist/map-3d.js','utf8'),streets);
+const day=streets.navigationStyle();
+const night=vm.runInContext('navigationNight=true;navigationStyle()',streets);
+const source=night.sources['tomtom-streets'];
+assert.equal(source.attribution,'© TomTom');
+assert(source.maxzoom>=17);
+assert.equal(day.layers[0].paint['raster-brightness-max'],1);
+assert(night.layers[0].paint['raster-brightness-max']<1);
+assert(night.layers[0].paint['raster-contrast']>0);

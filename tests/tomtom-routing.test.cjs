@@ -66,3 +66,41 @@ test('near the device limit, optional TomTom traffic is held back without chargi
  assert.equal(takeTomTomRequest('off-route'),'test_key_123456789');
  assert.deepEqual(JSON.parse(objects.get('rahyar.tomtom-routing-usage')).reasons,{'off-route':1});
 });
+
+test('TomTom shares near-identical endpoints without rounding actual requests or intermediate stops',async()=>{
+ const received=[];
+ const c={structuredClone,avoidTollHighways:()=>false,window:{RahyarRoutingSettings:{
+  getProvider:()=>'tomtom',getTomTomKey:()=>'test',takeTomTomRequest:()=> 'test'
+ }},getJSON:async(url,options)=>{received.push(JSON.parse(options.body));return {routes:[]};}};
+ vm.createContext(c);vm.runInContext(fs.readFileSync('dist/truck-routing.js','utf8'),c);
+ const request={...truck,locations:[{lat:49.0001,lon:-97},{lat:50,lon:-98},{lat:51,lon:-99}]};
+ await c.vehicleRoutingRequest(request);
+ await c.vehicleRoutingRequest({...request,locations:[{lat:49.0002,lon:-97},...request.locations.slice(1)]});
+ assert.equal(received.length,1);
+ assert.equal(received[0].locations[0].lat,49.0001);
+ await c.vehicleRoutingRequest({...request,locations:[request.locations[0],{lat:50.0002,lon:-98},request.locations[2]]});
+ assert.equal(received.length,2);
+});
+
+test('a saved TomTom route survives reload for 24 hours and manual refresh bypasses it',async()=>{
+ const storage=new Map();
+ let now=100000,requests=0;
+ const load=()=>{
+  const context=vm.createContext({structuredClone,Date:{now:()=>now},avoidTollHighways:()=>false,
+   localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
+   window:{RahyarCloud:{user:{id:'driver'}},RahyarRoutingSettings:{
+    getProvider:()=>'tomtom',getTomTomKey:()=>'example-credential',takeTomTomRequest:()=>'example-credential'
+   }},getJSON:async()=>({routes:[{distance:++requests}]})});
+  vm.runInContext(fs.readFileSync('dist/truck-routing.js','utf8'),context);
+  return context;
+ };
+ assert.equal((await load().vehicleRoutingRequest(truck)).routes[0].distance,1);
+ now+=24*60*60*1000-1;
+ assert.equal((await load().vehicleRoutingRequest(truck)).routes[0].distance,1);
+ now++;
+ const session=load();
+ assert.equal((await session.vehicleRoutingRequest(truck)).routes[0].distance,2);
+ session.clearTomTomRouteCache();
+ assert.equal((await session.vehicleRoutingRequest(truck)).routes[0].distance,3);
+ assert(![...storage.values()].some(value=>value.includes('example-credential')));
+});

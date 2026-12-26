@@ -56,7 +56,7 @@ for(const [key,name,x,y,zone] of [
 ])destinations[key]={name,en:name,coord:[x,y],zone};
 
 let dest=null, coords=[],cumulative=[],routeLength=0,scale=1,targets=[],progress=0,watch=null,lastPos=null,lastRouteAt=0,routeBusy=false,session=0,isDemo=false,map,routeLayer,positionLayer,markers=[],gpsTime=0,requestId=0,routeRevision=0,discoveryBusy=false,routeGrid=new Map(),catalogPromise;
-let pendingVia=null, viaRouteDistance=null, offRouteFixes=0;
+let pendingVia=null, viaRouteDistance=null, offRouteFixes=0, lastDeviationFix=null;
 let highwayWaypoints=[];
 let routeViaPlace=null;
 const CITY_CORRIDOR_METERS=16000;
@@ -355,7 +355,7 @@ function activateRoute(route,via,c,token) {
   const point=project(lastPos||c);
   progress=point.off<=Math.max(45,(lastAccuracyMeters||0)*2)?point.along:0;
   guidanceOffRoute=false;
-  offRouteFixes=0;
+  offRouteFixes=0;lastDeviationFix=null;
   resetSpeedContext();
   roadFacilities=[];
   facilityLoadRevision++;
@@ -621,8 +621,7 @@ function trackRoadSnapFix(coord,fix,token){
 }
 async function tryOffRouteRecovery(coord,token,heading){
   if(routeBusy||snapPending)return;
-  if(lastOffRouteAttempt?.token===token&&Date.now()-lastOffRouteAttempt.time<60000&&
-     hav(coord,lastOffRouteAttempt.coord)<120)return;
+  if(lastOffRouteAttempt?.token===token&&Date.now()-lastOffRouteAttempt.time<30000)return;
   lastOffRouteAttempt={coord,time:Date.now(),token};
   const settings=window.RahyarRoutingSettings;
   const key=settings?.getProvider()==='tomtom'?settings.getTomTomKey():'';
@@ -708,16 +707,19 @@ function onPosition(p,token) {
   const point=project(c);
   window.rahyarObserveTripDeviation?.(point.off,lastAccuracyMeters);
   const reliable=Number.isFinite(lastAccuracyMeters)&&lastAccuracyMeters<=50;
-  const off=point.off>Math.max(45,lastAccuracyMeters*2);
+  const off=point.off>45||(guidanceOffRoute&&point.off>30);
   if(confirmTripArrival(c,p.timestamp,point.along)){endTrip(true);return}
   const policyChanged=typeof activeRouteMatchesTollPreference==='function'&&!activeRouteMatchesTollPreference();
   if(off||policyChanged||(guidanceOffRoute&&!reliable)) {
-    offRouteFixes=reliable?offRouteFixes+1:0;
-    guidanceOffRoute=true;
+    if(!reliable){offRouteFixes=0;lastDeviationFix=null;}
+    else if(point.off>45&&p.timestamp!==lastDeviationFix){
+      offRouteFixes++;lastDeviationFix=p.timestamp;
+    }else if(point.off<=45){offRouteFixes=0;lastDeviationFix=null;}
+    guidanceOffRoute=guidanceOffRoute||policyChanged||offRouteFixes>=3;
     drawPosition(c);
     updateRegionPanel();
     updateRouteGuidance();
-    if(mayRetry&&reliable&&(offRouteFixes>=2||point.off>=150)){
+    if(mayRetry&&reliable&&(offRouteFixes>=3||policyChanged)){
       if(typeof tryOffRouteRecovery==='function')tryOffRouteRecovery(c,token,heading);
       else calculate(c,token,heading);
     }
@@ -728,10 +730,10 @@ function onPosition(p,token) {
     if(typeof routeRetryAt==='number')routeRetryAt=0;
   }
   guidanceOffRoute=false;
-  offRouteFixes=0;
+  offRouteFixes=0;lastDeviationFix=null;
   progress=Math.max(0,point.along);
   window.RahyarRouteOptions?.onProgress?.(progress);
-  drawPosition(c);
+  drawPosition(reliable&&point.off<=30&&typeof pointOnRoute==='function'?pointOnRoute(progress):c);
   if(pendingVia?.points&&reliable&&highwayWaypoints[0]?.at<=progress-15){
     const passed=highwayWaypoints.filter(point=>point.at<=progress-15);
     highwayWaypoints=highwayWaypoints.filter(point=>point.at>progress-15);
@@ -870,7 +872,7 @@ function start(previewPlace){
   pendingVia=sharedRouteSuggestion||selectedVia()||(pendingVia?.memoryRoute?pendingVia:null);
   sharedRouteSuggestion=null;
   viaRouteDistance=null;
-  offRouteFixes=0;
+  offRouteFixes=0;lastDeviationFix=null;
   setScreenAwakeReason('trip',true);
   isDemo=false;
   tripDeparture=null;
@@ -911,7 +913,13 @@ function start(previewPlace){
   message('');
   attachGpsWatch();
   updateRouteGuidance()}
-$('retry-route').onclick=()=>{if(lastPos&&!isDemo&&!routeBusy)calculate(lastPos,session)};
+function recalculateFreshRoute(){
+  if(routeBusy){message('A route calculation is already running.');return;}
+  clearTomTomRouteCache();
+  if(lastPos&&dest&&!isDemo&&watch!==null){calculate(lastPos,session);return;}
+  message('Saved routes cleared. The next trip will request a fresh route.');
+}
+$('retry-route').onclick=recalculateFreshRoute;
 for(const id of ['route-choice','focus-route-choice'])$(id).onchange=()=>chooseRoute(Number($(id).value));
 $('route-via').onchange=()=>{if(!$('route-via').value)pendingVia=null;
   $('route-via-note').textContent='';
