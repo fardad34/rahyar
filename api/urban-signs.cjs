@@ -2,7 +2,7 @@
 const municipal=require('./data/urban-signals.json');
 const grid=.014;
 const maximumAge=7*24*60*60*1000;
-const upstreams=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+const upstreams=['https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 
 function normalize(elements){
  const points=new Map(),junctions=new Map();
@@ -34,7 +34,7 @@ function createHandler({store,fetcher=fetch,now=Date.now}={}){
   const query='[out:json][timeout:5];(node[highway~"^(stop|traffic_signals)$"]('+box+');way[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"]('+box+'););out geom;';
   for(const url of upstreams){
    try{
-    const response=await fetcher(url,{method:'POST',body:new URLSearchParams({data:query}),signal:AbortSignal.timeout(4500)});
+    const response=await fetcher(url+'?'+new URLSearchParams({data:query}),{signal:AbortSignal.timeout(5500)});
     if(!response.ok)continue;
     const data=await response.json();
     if(data.remark||!Array.isArray(data.elements))continue;

@@ -209,9 +209,9 @@ async function refreshRoadMapMarkers() {
   activeRoadMarkerCell = cell;roadMarkerPoints=[];
   const inventoryCell=Math.floor(lat/grid)+','+Math.floor(lng/grid);
   const inventoryQuery='?cell='+encodeURIComponent(inventoryCell);
-  void getJSON('/api/urban-signs'+inventoryQuery,{},10000).catch(error=>{
+  void getJSON('/api/urban-signs'+inventoryQuery,{},18000).catch(error=>{
     if(error.status!==404)throw error;
-    return getJSON('/.netlify/functions/urban-signs'+inventoryQuery,{},10000);
+    return getJSON('/.netlify/functions/urban-signs'+inventoryQuery,{},18000);
   }).then(inventory=>{
     if(activeRoadMarkerCell!==cell||!Array.isArray(inventory.points))return;
     urbanSignCell={cell,points:inventory.points,sources:inventory.municipalSources||[]};
