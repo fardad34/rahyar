@@ -1100,3 +1100,20 @@ body.driving .cloud-panel { display:none; }
 #map,#navigation-map,.speed-dials,#offline-route-canvas { direction:ltr; }
 
 :root[data-theme="mockup-navy"] { --bg:#0a1425;--panel:#101c31;--line:#354664;--ink:#f6f8ff;--muted:#bdc9dc;--accent:#80b9ff;--theme-control:#20304b;--theme-hover:#2c4366;--theme-input:#142139;--theme-highlight:#243e66;--theme-on-accent:#0a1425;--theme-alert:#ffbf9c;color-scheme:dark; }
+
+.roadside-map-sign {
+  display: block;
+  width: 40px;
+  height: 60px;
+  background: transparent;
+  pointer-events: none;
+}
+.roadside-map-sign svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 1px 2px #0008);
+}
+
+/* Suppress the retired intersection glyph in a mixed-version map shell. */
+.road-map-marker:has(path[d="M12 2v20M2 12h20"]){display:none!important}

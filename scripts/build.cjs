@@ -16,10 +16,19 @@ for(const file of ['leaflet.js','leaflet.css'])copyFileSync('node_modules/leafle
 cpSync('node_modules/leaflet/dist/images','dist/vendor/leaflet/images',{recursive:true});
 copyFileSync('node_modules/leaflet/LICENSE','dist/vendor/leaflet/LICENSE');
 const release=process.env.COMMIT_REF;
-if(/^[a-f0-9]{40}$/i.test(release||'')){
- const page=readFileSync('dist/index.html','utf8');
- writeFileSync('dist/index.html',page.replace(/(<meta name="rahyar-release" content=")[^"]+/, (_match,prefix)=>prefix+release));
+const {execFileSync}=require('node:child_process');
+const published=/^[a-f0-9]{40}$/i.test(release||'');
+let page=readFileSync('dist/index.html','utf8');
+try{
+ const commitTime=execFileSync('git',['show','-s','--format=%ct',published?release:'HEAD'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
+ const utc=new Date(Number(commitTime)*1000).toISOString();
+ const version=utc.slice(0,10).replaceAll('-','')+'.'+utc.slice(11,19).replaceAll(':','');
+ page=page.replace(/(<meta name="rahyar-version" content=")[^"]+/,(_match,prefix)=>prefix+version);
+}catch(error){
+ if(published)throw error;
 }
+if(published)page=page.replace(/(<meta name="rahyar-release" content=")[^"]+/,(_match,prefix)=>prefix+release);
+writeFileSync('dist/index.html',page);
 writeFileSync('dist/road-test.html',require('./recovery-entry.cjs').recoveryHTML(readFileSync('dist/index.html','utf8')));
 const assets=files('dist').filter(p=>!p.endsWith('.json')&&!p.endsWith('offline-manifest.json')&&!p.endsWith('/_headers')&&!p.endsWith('/_redirects'));
 writeFileSync('dist/offline-manifest.json',JSON.stringify({version:require('node:crypto').createHash('sha256').update(assets.map(p=>p+require('node:crypto').createHash('sha256').update(readFileSync(p)).digest('hex')).join('|')).digest('hex').slice(0,16),files:assets.map(p=>p.replace(/^dist\//,'')),bytes:assets.reduce((n,p)=>n+statSync(p).size,0)}));

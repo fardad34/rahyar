@@ -162,7 +162,7 @@
    if(!stopProjections.has(key))stopProjections.set(key,project(stop.coord));
    const match=stopProjections.get(key);
    return {...stop,kind:'small-stop',at:match.along,off:match.off};
-  }).filter(stop=>stop.off<=150&&(!stop.direction||stationMatchesRoute(stop)));
+  }).filter(stop=>stop.off<=150);
   const facilities=roadFacilities.filter(place=>['truck','rest','parking','service'].includes(place.kind)&&place.off<=2500);
   const visible=new Set();
   const zoom=host.getZoom();

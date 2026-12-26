@@ -350,10 +350,10 @@ function bindRahyarMarkerHold(node,open){
    }
    for(const stop of editingStops?[]:reportedStops){
     if(stop.id===confirmation?.id)continue;
-    const {coord,direction}=stop;
+    const {coord}=stop;
     if(hav(lastPos,coord)>3250)continue;
     const point=project(coord);
-    if(point.off<=100&&point.along>=progress&&point.along-progress<=3000&&(!direction||stationMatchesRoute({direction,at:point.along,off:point.off}))){
+    if(point.off<=150&&point.along>=progress&&point.along-progress<=3000){
      show(coord,'small-stop','Driver-reported truck stop',stop,point.along-progress);
     }
    }

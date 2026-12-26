@@ -10,7 +10,7 @@ function normalize(elements){
  for(const element of elements){
   const {id,lat,lon,tags}=element;
   if(element.type==='node'&&Number.isFinite(lat)&&Number.isFinite(lon)){
-   const kind={traffic_signals:'signals',stop:'stop'}[tags?.highway];
+   const kind=tags?.railway==='level_crossing'?'rail_crossing':{traffic_signals:'signals',stop:'stop'}[tags?.highway];
    if(kind)points.set(id,{kind,lat,lon,id,direction:tags.direction||tags['traffic_signals:direction']||null});
   }
   if(element.type!=='way'||tags?.access==='private'||!Array.isArray(element.nodes))continue;
@@ -32,7 +32,7 @@ function normalize(elements){
 function createHandler({store,fetcher=fetch,now=Date.now}={}){
  const pending=new Map();
  async function load(key,box,cached){
-  const query='[out:json][timeout:5];(node[highway~"^(stop|traffic_signals)$"]('+box+');way[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"]('+box+'););out geom;';
+  const query='[out:json][timeout:5];(node[highway~"^(stop|traffic_signals)$"]('+box+');node[railway=level_crossing]('+box+');way[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"]('+box+'););out geom;';
   for(const url of upstreams){
    try{
     const response=await fetcher(url+'?'+new URLSearchParams({data:query}),{signal:AbortSignal.timeout(5500)});
@@ -54,7 +54,7 @@ function createHandler({store,fetcher=fetch,now=Date.now}={}){
   const [i,j]=value.split(',').map(Number),lat=i*grid,lon=j*grid;
   if(lat< -90||lat>90||lon< -180||lon>180)return res.status(400).json({error:'Invalid map cell'});
   const bounds=[Math.max(-90,lat-grid/2),Math.max(-180,lon-grid/2),Math.min(90,lat+grid*1.5),Math.min(180,lon+grid*1.5)];
-  const key='urban-sign-v1/'+i+'/'+j;
+  const key='urban-sign-v2/'+i+'/'+j;
   let entry;
   try{entry=await store?.get(key,{type:'json'});}catch{ /* Try the upstream inventory. */ }
   if(!entry||now()-entry.updatedAt>=maximumAge){

@@ -117,10 +117,14 @@ function recenterOnVehicle(){
   }
 }
 function navigationFeatures(){return {type:'FeatureCollection',features:targets.filter(t=>t.coord&&facilityVisible(t)).map(t=>({type:'Feature',geometry:{type:'Point',coordinates:t.routeCoord||t.coord},properties:{name:t.name,kind:kindLabel(t),government:isGovernmentFacility(t)}}))}}
-let lastStopsSource,lastStopsContent;
+let lastStopsSource,lastStopsContent,lastRoadSignsRoute;
 function syncNavigationData(){
-  if(!navigationReady||!navigationMap.getSource('journey')||!navigationMap.getSource('stops'))return;
   const key=session+':'+routeRevision+':'+coords.length;
+  if(lastRoadSignsRoute!==key&&typeof refreshRoadSignsForRoute==='function'){
+    lastRoadSignsRoute=key;
+    refreshRoadSignsForRoute();
+  }
+  if(!navigationReady||!navigationMap.getSource('journey')||!navigationMap.getSource('stops'))return;
   if(navigationRouteRevision!==key){navigationRouteRevision=key;
     navigationMap.getSource('journey').setData(coords.length>1?{type:'Feature',geometry:{type:'LineString',coordinates:coords},properties:{}}:{type:'FeatureCollection',features:[]})}
   const source=navigationMap.getSource('stops'),features=navigationFeatures();

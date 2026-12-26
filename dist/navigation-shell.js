@@ -265,7 +265,10 @@
    $('settings-display-app').append(setting);
   }
   menuItem('report','Official alerts & carrier reviews',()=>{extraDialog.showModal();$('tools-menu').open=true;});
-  menuItem('route','Update app',()=>window.rahyarUpgradeApp?.()).id='nav-update-app';
+  const updateApp=menuItem('route','Update app',()=>window.rahyarUpgradeApp?.());
+  updateApp.id='nav-update-app';
+  const appVersion=document.querySelector('meta[name="rahyar-version"]')?.content;
+  if(appVersion)updateApp.append(node('small','nav-app-version','v'+appVersion));
   menuItem('close','Exit',()=>window.rahyarExitApp?.());
   const colorLabel=node('label','nav-display-field','Route color');
   const routeColor=node('select');routeColor.setAttribute('aria-label','Route color');
@@ -274,12 +277,7 @@
   const widthLabel=node('label','nav-display-field','Route thickness');
   const width=node('input');width.type='range';width.min='4';width.max='16';width.value=String(routeLineWidth);
   widthLabel.append(width);routeColor.onchange=width.oninput=()=>setRouteLineStyle(routeColor.value,Number(width.value));
-  const junctionLabel=node('label','nav-display-field','Show road junction markers');
-  const junction=node('input');junction.type='checkbox';
-  try{junction.checked=localStorage.getItem('rahyar.show-junctions')!=='0';}catch{}
-  window.rahyarShowJunctions=junction.checked;
-  junction.onchange=()=>{window.rahyarShowJunctions=junction.checked;try{localStorage.setItem('rahyar.show-junctions',junction.checked?'1':'0');}catch{}window.rahyarRefreshJunctions?.();};
-  junctionLabel.append(junction);layersDialog.append(colorLabel,widthLabel,junctionLabel);
+  layersDialog.append(colorLabel,widthLabel);
   const voiceControl=button('voice','Navigation sound',()=>{cycleNavigationAudio();refreshAudioControl();});voiceControl.id='nav-audio-toggle';const dimension=button('cube','Switch 2D or 3D map',()=>{ $('map-dimension').click(); });dimension.id='nav-dimension-toggle';dimension.hidden=true;
   const nightToggle=button('moon','Night Map',()=>$('map-night').click());nightToggle.id='nav-night-map';
   const fitRoute=button('fit','Fit Route',()=>{$('fit').click();});fitRoute.id='nav-fit-route';
