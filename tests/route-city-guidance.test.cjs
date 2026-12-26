@@ -40,7 +40,7 @@ assert.equal(vm.runInContext('routeRoads[1].at',ctx),1200);
 assert.equal(vm.runInContext("maneuverInstruction({name:'Main Street',maneuver:{type:'off ramp',modifier:'right'}})",ctx),
   'Take the exit on the right onto Main Street');
 
-assert.equal(vm.runInContext("maneuverInstruction({name:'Trans-Canada Highway',ref:'1',maneuver:{type:'fork',modifier:'right'}},{name:'Trans-Canada Highway',ref:'1'})",ctx),'Stay on Trans-Canada Highway · 1');
+assert.equal(vm.runInContext("maneuverInstruction({name:'Trans-Canada Highway',ref:'1',maneuver:{type:'fork',modifier:'right'}},{name:'Trans-Canada Highway',ref:'1'})",ctx),'Keep right to stay on Trans-Canada Highway · 1');
 assert.match(vm.runInContext("maneuverInstruction({name:'Trans-Canada Highway',ref:'1',exits:'36',maneuver:{type:'fork',modifier:'right'}},{name:'Trans-Canada Highway',ref:'1'})",ctx),/^Take exit 36/);
 
 const test = require('node:test');
@@ -58,4 +58,34 @@ test('Trans-Canada route samples recognize Moose Jaw, Regina and Brandon beyond 
   assert.equal(ctx.routeCityCandidates(cities, destination, 600000, locate).length, 0);
   const found = ctx.routeCityCandidates(cities, destination, 600000, locate, null, null, boundaries, samples);
   assert.deepEqual(Array.from(found, city => city.name), ['Moose Jaw', 'Regina', 'Brandon']);
+});
+
+test('real Highway 1 carriageways and beltways include the four cities even without boundary or road-name responses',()=>{
+ const reference=require('./fixtures/prairie-bypass-geometry.json');
+ const runtime=vm.createContext({searchKey:value=>value.toLowerCase()});
+ vm.runInContext('let coords=[],cumulative=[],routeGrid=new Map(),scale=1,routeLength=0;',runtime);
+ vm.runInContext(app.match(/const CITY_(?:CORRIDOR|CENTER_FALLBACK)_METERS=\d+;/g).join('\n'),runtime);
+ vm.runInContext(app.slice(app.indexOf('function hav('),app.indexOf('function loadCatalog')),runtime);
+ vm.runInContext(fs.readFileSync('dist/road-context.js','utf8').split('function calculateBorderCrossings')[0],runtime);
+ vm.runInContext(fs.readFileSync('dist/route-cities.js','utf8'),runtime);
+ vm.runInContext(app.slice(app.indexOf('function routeCityCandidates'),app.indexOf('function setTargets')),runtime);
+ const cities=[
+  {name:'Calgary',coord:[-114.07,51.05],country:'CA'},
+  {name:'Moose Jaw',coord:[-105.534,50.40],country:'CA'},
+  {name:'Regina',coord:[-104.618,50.45],country:'CA'},
+  {name:'Brandon',coord:[-99.953,49.847],country:'CA'}
+ ];
+ const inspect=line=>{
+  const length=line.slice(1).reduce((sum,point,index)=>sum+runtime.hav(line[index],point),0);
+  runtime.prepare(line,length);
+  return Array.from(runtime.routeCityCandidates(cities,{name:'Destination',coord:line.at(-1)},length,
+   runtime.project,null,null,new Map(),[],runtime.pointOnRoute),city=>[city.name,city.passage,city.along]);
+ };
+ const east=inspect(reference.eastbound),west=inspect(reference.westbound);
+ const expected=[['Calgary','bypass'],['Moose Jaw','nearby'],['Regina','bypass'],['Brandon','nearby']];
+ assert.deepEqual(east.map(row=>row.slice(0,2)),expected);
+ assert.deepEqual(west.map(row=>row.slice(0,2)),expected.slice().reverse());
+ assert(east.every((row,i)=>i===0||row[2]>east[i-1][2]));
+ const unrelated=inspect([[-100.14,50.015],[-99.82,50.015]]);
+ assert.equal(unrelated.length,0);
 });

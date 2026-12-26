@@ -5,6 +5,7 @@ let pendingMapPin = null;
 let mapPinLookupPending = false;
 let leafletDestinationPin = null;
 let navigationDestinationPin = null;
+let mapPlacePopup = null;
 
 function setMapPinPicking(enabled) {
   pickingMapPin = enabled;
@@ -33,6 +34,17 @@ function drawMapPin(coord) {
 }
 
 async function findMapPinAddress([lon, lat]) {
+  const key=typeof tomtomPlacesKey==='function'&&tomtomPlacesKey();
+  if(key){
+    try{
+      const query=new URLSearchParams({key,returnSpeedLimit:'false'});
+      const data=await getJSON('https://api.tomtom.com/search/2/reverseGeocode/'+lat+','+lon+'.json?'+query,{},6500);
+      const address=data.addresses?.[0]?.address;
+      if(address?.freeformAddress)return {label:address.freeformAddress,locality:address.municipality,
+       regionLabel:address.countrySubdivision,country:address.countryCode};
+    }catch{}
+    return null;
+  }
   try {
     const params = new URLSearchParams({location:`${lon},${lat}`,f:'json',featureTypes:'PointAddress,StreetAddress'});
     const {address} = await getJSON('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?'+params,{},6500);
@@ -96,6 +108,56 @@ async function selectMapPin(lngLat) {
     'No nearby address found. Select the coordinates to navigate to the pin.';
 }
 
+function showNamedMapPlace(event) {
+  if (!navigationMap || !event.point || pickingMapPin) return false;
+  const {x,y}=event.point;
+  const isNamedPlace=feature=>{
+    const layer=feature.sourceLayer||feature.layer?.['source-layer'];
+    return /^(poi|amenity|transit|station|building)$/.test(layer) &&
+      typeof (feature.properties?.['name:en']||feature.properties?.name)==='string' &&
+      Boolean((feature.properties['name:en']||feature.properties.name).trim());
+  };
+  let feature;
+  try {
+    feature=navigationMap.queryRenderedFeatures(event.point).find(isNamedPlace) ||
+      navigationMap.queryRenderedFeatures([[x-8,y-8],[x+8,y+8]]).find(isNamedPlace);
+  } catch { return false; }
+  if (!feature) return false;
+
+  const props=feature.properties;
+  const name=props['name:en']||props.name;
+  const coord=feature.geometry?.type==='Point'?feature.geometry.coordinates.slice(0,2):event.lngLat.toArray();
+  const details=document.createElement('div');
+  details.className='map-place-details';
+  const title=document.createElement('strong');
+  title.dir='auto';
+  title.textContent=name;
+  details.append(title);
+
+  const category=props.subclass||props.class||props.amenity;
+  if (typeof category==='string'&&category) {
+    const kind=document.createElement('div');
+    kind.textContent=category.replaceAll('_',' ');
+    details.append(kind);
+  }
+  const address=document.createElement('div');
+  const currentAddress=props.address||[props['addr:housenumber'],props['addr:street']].filter(Boolean).join(' ');
+  address.textContent=currentAddress||'Looking up nearby address…';
+  address.dir='auto';
+  details.append(address);
+
+  mapPlacePopup?.remove();
+  const popup=new maplibregl.Popup({maxWidth:'min(280px, 80vw)'})
+    .setLngLat(coord).setDOMContent(details).addTo(navigationMap);
+  mapPlacePopup=popup;
+  popup.on('close',()=>{if(mapPlacePopup===popup)mapPlacePopup=null;});
+  if(!currentAddress)void findMapPinAddress(coord).then(match=>{
+    if(mapPlacePopup!==popup)return;
+    address.textContent=match?'Nearby address · '+match.label:'Address unavailable';
+  });
+  return true;
+}
+
 function initMapPin() {
   $('pick-map-pin').onclick = () => {
     if (pickingMapPin) {
@@ -113,6 +175,14 @@ function initMapPin() {
     $('results').replaceChildren();
     $('search-status').textContent = '';
   });
-  map?.on('click', event => selectMapPin(event.latlng));
-  navigationMap?.on('click', event => selectMapPin(event.lngLat));
+  const choosePin = event => {
+    if(window.rahyarMapFirst&&!window.RahyarCloud?.user)return;
+    if(event.originalEvent?._rahyarRoute||event.originalEvent?.defaultPrevented)return;
+    if(showNamedMapPlace(event)||watch!==null)return;
+    if(coords.length&&!confirm('Choose a new destination on the map?'))return;
+    setMapPinPicking(true);
+    selectMapPin(event.lngLat || event.latlng);
+  };
+  map?.on('click', choosePin);
+  navigationMap?.on('click', choosePin);
 }

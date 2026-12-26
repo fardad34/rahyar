@@ -1,5 +1,54 @@
 'use strict';
 
+// Reference points on the mapped carriageways. Both points must match one continuous route segment.
+const prairieCityPassages={
+  'moose jaw': {kind:'nearby',road:/trans[ -]canada highway/i,anchors:[
+    [[-105.535107,50.423383],[-105.515409,50.418916]]
+  ]},
+  brandon: {kind:'nearby',road:/trans[ -]canada highway/i,anchors:[
+    [[-100.053803,49.886457],[-99.938945,49.886791]]
+  ]},
+  regina: {kind:'bypass',road:/\b(?:regina bypass|ring road)\b/i,anchors:[
+    [[-104.644762,50.396688],[-104.578501,50.41874]],
+    [[-104.711438,50.42102],[-104.708946,50.410353]]
+  ]},
+  calgary: {kind:'bypass',road:/\b(?:stoney trail|(?:AB[- ]?)?201)\b/i,anchors:[
+    [[-114.224504,51.106024],[-114.135134,51.152104]],
+    [[-113.919572,51.10625],[-113.919598,51.088376]]
+  ]}
+};
+
+function cityRoutePassage(city,key,nearest,locate,routePoint,roads,length){
+  if(!Object.hasOwn(prairieCityPassages,key)||city.country&&city.country!=='CA'||!routePoint)return null;
+  const rule=prairieCityPassages[key];
+  if(hav(rule.anchors[0][0],city.coord)>30000)return null;
+  for(const [a,b] of rule.anchors){
+    const first=locate(a),last=locate(b);
+    const start=Math.min(first.along,last.along),end=Math.max(first.along,last.along);
+    const separation=hav(a,b);
+    if(first.off>330||last.off>330||end-start<separation*.65||end-start>separation*2+1800)continue;
+    const along=Math.max(start,Math.min(end,nearest.along));
+    return {along,off:hav(city.coord,routePoint(along)),passage:rule.kind};
+  }
+  let best=null;
+  for(let index=0;index<roads.length;index++){
+    const segment=roads[index];
+    if(!rule.road.test(segment.road))continue;
+    const end=roads[index+1]?.at??length;
+    const along=Math.max(segment.at,Math.min(end,nearest.along));
+    if(Math.abs(along-nearest.along)>18000)continue;
+    const point=routePoint(along);
+    if(rule.kind==='nearby'&&(point[1]<city.coord[1]+.008||point[1]>city.coord[1]+.085))continue;
+    const off=hav(city.coord,point);
+    if(off<16000&&(!best||off<best.off))best={along,off,passage:rule.kind};
+  }
+  return best;
+}
+
+function cityPassageText(passage){
+  return passage==='bypass'?'Via bypass':passage==='nearby'?'Passing nearby':'';
+}
+
 function cityBoundaryRings(relation) {
   const paths = (relation.members || []).filter(member =>
     member.type === 'way' && ['outer', 'inner', ''].includes(member.role || '') &&

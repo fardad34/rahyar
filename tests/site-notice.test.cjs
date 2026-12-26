@@ -19,6 +19,7 @@ function setup(existing) {
   let stopped = 0;
   const ctx = vm.createContext({
     $,
+    window: {},
     navigator: {language: 'fa-IR'},
     document: {body: {classList: {remove() {}}}, querySelectorAll: () => [], createElement: element},
     localStorage: {getItem: () => record, setItem: (_, value) => { record = value; }, removeItem: () => { record = null; }},

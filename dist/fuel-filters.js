@@ -12,4 +12,16 @@ function fuelBrandKey(item){
   return 'other';
 }
 function fuelBrandVisible(item){if(!['diesel','truck','service'].includes(item.kind))return true;const box=$('brand-'+fuelBrandKey(item));return !box||box.checked}
-function initFuelFilters(){for(const key of fuelBrandKeys)$('brand-'+key).onchange=()=>{focusRowsKey='';render();drawRoute();updateDrivingHud();refreshFocusSummary(true)}}
+function bindWatchlistFilter(id,refresh){
+ const filter=$(id),key='rahyar.watchlist.filter.'+id;
+ try{const saved=localStorage.getItem(key);if(saved==='true'||saved==='false')filter.checked=saved==='true';}catch{}
+ filter.onchange=()=>{
+  try{localStorage.setItem(key,String(filter.checked));}catch{}
+  refresh();
+ };
+}
+function initFuelFilters(){
+ for(const key of fuelBrandKeys)bindWatchlistFilter('brand-'+key,()=>{
+  focusRowsKey='';render();drawRoute();updateDrivingHud();refreshFocusSummary(true);
+ });
+}

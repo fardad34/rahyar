@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RAHYAR private beta</title><link rel="icon" type="image/png" href="/app-icon-192.png">
+<style>
+body{font:16px system-ui;background:#061331;color:#fff;margin:0;padding:24px}
+main{max-width:420px;margin:6vh auto}img{width:90px}
+form{display:grid;gap:12px}form[hidden]{display:none}label{display:grid;gap:5px}input,button{font:inherit;padding:12px;border-radius:8px;border:1px solid #8296be}button{color:#082747;background:#74ebba;font-weight:700}a{color:#91f2cb}
+#status{min-height:2em}small{display:block;margin-top:16px}
+</style><script defer src="/vendor/seelane-beta.js?v=password-recovery"></script></head>
+<body><main><img src="/app-icon-192.png" width="90" height="90" alt=""><h1>RAHYAR private beta</h1>
+<form id="beta-form"><label>Email<input id="beta-email" required type="email" autocomplete="email"></label>
+<label>Password<input id="beta-password" type="password" autocomplete="current-password"></label>
+<p>Trips on the diagnostic tester account are sent automatically to the private debugging inbox, including precise locations and travel history.</p>
+<label>Invitation code (new invitations only)<input id="beta-code" autocomplete="off" autocapitalize="none"></label>
+<button name="action" value="activate" type="submit">Sign in and open map</button>
+<button name="action" value="email" type="submit">Send sign-in link</button></form>
+<form id="beta-recovery" hidden>
+<label>New password<input id="beta-new-password" type="password" autocomplete="new-password" required minlength="8"></label>
+<button type="submit">Save password and open map</button></form>
+<p id="status" role="status"></p>
+<small>Tester accounts work in one browser on one device. The owner account works on multiple devices.</small>
+<section id="beta-management" hidden><h2>Tester invitations</h2>
+<label>How many codes?<input id="beta-count" type="number" min="1" max="100" value="10"></label><button id="beta-issue" type="button">Issue and download codes</button>
+<ul id="beta-list"></ul></section>
+<section id="beta-diagnostics" hidden><h2>Diagnostic tester invitations</h2><ul id="beta-diagnostics-list"></ul></section>
+</main></body></html>
