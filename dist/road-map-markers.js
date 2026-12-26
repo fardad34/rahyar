@@ -208,7 +208,11 @@ async function refreshRoadMapMarkers() {
   if(cell===activeRoadMarkerCell){const data=await roadMarkerCache.get(cell);if(data){activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[];mappedCoveredWays=data.coveredWays||[];activeGradeSigns=data.gradeSigns||[];activeTrafficSigns=data.trafficSigns||[];mappedRoadSurfaces=data.roadSurfaces||[];updateKilometreMarker(data.milestones);paintRoadPoints(cell,lat,lng);}return;}
   activeRoadMarkerCell = cell;roadMarkerPoints=[];
   const inventoryCell=Math.floor(lat/grid)+','+Math.floor(lng/grid);
-  void getJSON('/api/urban-signs?cell='+encodeURIComponent(inventoryCell),{},10000).then(inventory=>{
+  const inventoryQuery='?cell='+encodeURIComponent(inventoryCell);
+  void getJSON('/api/urban-signs'+inventoryQuery,{},10000).catch(error=>{
+    if(error.status!==404)throw error;
+    return getJSON('/.netlify/functions/urban-signs'+inventoryQuery,{},10000);
+  }).then(inventory=>{
     if(activeRoadMarkerCell!==cell||!Array.isArray(inventory.points))return;
     urbanSignCell={cell,points:inventory.points,sources:inventory.municipalSources||[]};
     paintMunicipalAttribution(urbanSignCell.sources);

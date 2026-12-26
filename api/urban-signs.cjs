@@ -75,7 +75,7 @@ function createHandler({store,fetcher=fetch,now=Date.now}={}){
     if(!alreadyMapped)points.push({kind:'signals',lat,lon,source:source.name});
   }
   res.setHeader('Cache-Control','public, max-age=120, s-maxage=3600');
-  return res.status(200).json({...entry,points,...(nearby.length?{
+  return res.status(200).json({...entry,points,osmStatus:entry?(entry.stale?'stale':'available'):'unavailable',...(nearby.length?{
     municipalUpdatedAt:municipal.updatedAt,
     municipalSources:nearby.map(({name,licence})=>({name,licence}))
   }:{})});
