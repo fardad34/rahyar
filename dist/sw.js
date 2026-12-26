@@ -2,7 +2,7 @@
 const ROOT = new URL(self.registration.scope),
   ORIGIN = ROOT.origin;
 const PREFIX = 'rahyar-sw-v1-',
-  REV = 'urban-signs-shared';
+  REV = 'facility-logo-priority';
 const CACHES = {
   shell: PREFIX + 'shell-' + REV,
   data: PREFIX + 'data-' + REV,
@@ -27,6 +27,7 @@ const OPTIONAL = [
   'map-figures/rest.webp',
   'map-figures/inspection.webp',
   'map-figures/arrival.webp',
+  'brand-icons/coop.svg?v=20261208-guidance',
   'brand-icons/esso.png?v=20261208-guidance',
   'brand-icons/loves.png?v=20261208-guidance',
   'brand-icons/pilot.png?v=20261208-guidance',

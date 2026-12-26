@@ -168,6 +168,7 @@
   const places=[...liveStops,...facilities].sort((a,b)=>a.at-b.at);
   for(const place of places){
    if(!place.coord||!Number.isFinite(place.at)||!showAll&&place.at<progress-20)continue;
+   if(!showAll&&(window.RahyarPlaceGraphics?.hasVisibleLogo?.(place)||window.RahyarPlaceGraphics?.hasVisibleRoadsideSign?.(place)))continue;
    const id=place.id??[place.kind,place.coord.join(',')].join(':');
    visible.add(id);
    const type={'small-stop':'Small truck stop',truck:'Truck stop',rest:'Rest area',parking:'Truck parking',service:'Service area'}[place.kind];

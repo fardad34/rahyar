@@ -135,3 +135,19 @@ test('truck-stop confirmation uses the traveled route direction and puts forward
  context.guidanceOffRoute=true;
  assert.equal(passingStopHeading([.5,0]),270);
 });
+
+test('brand priority distinguishes adjacent cardlocks and keeps a forecourt accessible from the highway',()=>{
+ const c={hav:(a,b)=>Math.abs(a[0]-b[0])*1000};
+ const {placeBrand,hasVisibleLogo}=loadPart('place-graphics.js','const brands=','function bindBrandStop',c);
+ const coop={brand:'Co‑op',name:'Co-op Cardlock',kind:'truck',coord:[0,0]};
+ const bvd={brand:'BVD',kind:'truck',coord:[.01,0]};
+ assert.equal(placeBrand(coop).icon,'coop');
+ assert.equal(placeBrand({name:'Independent Cardlock'}),undefined);
+ c.coop=coop;vm.runInContext('activeLogos.push({coord:coop.coord,brand:placeBrand(coop)})',c);
+ assert.equal(hasVisibleLogo(coop),true);
+ assert.equal(hasVisibleLogo(bvd),false);
+ assert.equal(hasVisibleLogo({name:'Truck stop',kind:'truck',coord:[.01,0]}),true);
+ assert.equal(hasVisibleLogo({name:'Rest area',kind:'rest',coord:[.01,0]}),false);
+ const {petroPassInRange}=loadPart('place-graphics.js','function petroPassInRange','function updateBrands');
+ assert.equal(petroPassInRange(1200,{off:720,along:1980},0,20),true);
+});

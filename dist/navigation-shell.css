@@ -1120,3 +1120,4 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 }
 .route-stop-map-dot:is(.route-stop-named,.route-stop-expanded,:focus-visible) span {display:block}
 .route-stop-expanded,.route-stop-map-dot:focus-visible {z-index:1}
+.route-stop-map-dot.route-stop-label-obscured span {visibility:hidden}
