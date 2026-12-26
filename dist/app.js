@@ -649,8 +649,8 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
     const fastest=fastestRouteIndex(routes);
     let index=via||selectedAlternative?preferredRouteIndex(routes):preferredBypassIndex(routes);
     if(remembered?.length&&competitiveRoute(routes[0],routes[fastest]))index=0;
-    if(eligibleForPreference&&!remembered?.length&&routes.length>1&&window.RahyarJournal?.cohortChoice){
-      const ranked=await Promise.race([window.RahyarJournal.cohortChoice(tripQuery,routes).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),1600))]);
+    if(eligibleForPreference&&routes.length>1&&window.RahyarJournal?.cohortChoice){
+      const ranked=await Promise.race([window.RahyarJournal.cohortChoice(tripQuery,routes).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),2600))]);
       if(token!==session)return;
       if(typeof avoidTollHighways==='function'&&tollPreference!==avoidTollHighways()){tollRouteRefresh=true;return;}
       if(ranked!==null&&competitiveRoute(routes[ranked],routes[fastest])&&!window.RahyarRouteOptions?.blocked?.(routes[ranked])){
