@@ -30,3 +30,14 @@ test('a Highway 17 stop remains intentional, while a Highway 11 stop stays on th
  assert.equal(c.matchesOntarioTruckCorridor(coastal,through,gap),false);
  assert.equal(c.matchesOntarioTruckCorridor({geometry:{coordinates:through.points}},through,gap),true);
 });
+
+test('North Bay through trucks follow 11/17 east of downtown in both directions',()=>{
+ const c=testContext(),north=[-79.468,46.345];
+ for(const pair of [[north,toronto],[toronto,north]]){
+  const policy=c.ontarioTruckCorridor(pair,gap);
+  assert.equal(policy.precise.length,3);
+  assert.equal(c.matchesOntarioTruckCorridor({geometry:{coordinates:policy.points}},policy,gap),true);
+  const throughDowntown={geometry:{coordinates:[north,[-79.465,46.313],[-79.457,46.302],toronto]}};
+  assert.equal(c.matchesOntarioTruckCorridor(throughDowntown,policy,gap),false);
+ }
+});

@@ -15,7 +15,7 @@ test('reconnection retries a failed 3D map early and a lost graphics context can
  const result=vm.runInContext(`
   let styles=0, restores=0;
   navigationMap={setStyle(){styles++;}};
-  waitForNavigationStyle=()=>{};
+  applyNavigationStyle=()=>navigationMap.setStyle();
   navigationFailed=true;lastStyleRetry=10000;
   recoverNavigationAfterWake();
   recoverNavigationAfterWake(true);

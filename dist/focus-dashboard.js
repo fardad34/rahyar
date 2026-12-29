@@ -129,18 +129,6 @@ function followCockpitPosition(c,resetZoom=false){
   if(!c||!document.body.classList.contains('driving')||window.RahyarTripExtras?.confirming())return;
   if(cockpitMapFollow)updateCockpitBearing();
   followNavigationPosition(c,resetZoom);
-  if(map&&cockpitMapFollow&&!$('map').hidden){
-    const expanded=document.body.classList.contains('map-expanded');
-    const frame=document.body.classList.contains('navigation-redesign')&&typeof rahyarCameraFrame==='function'?rahyarCameraFrame(map.getSize().x,map.getSize().y):null;
-    const drop=frame?frame.y-map.getSize().y/2:Math.min(expanded?38:76,map.getSize().y*.19);
-    const autoZoom=typeof followingZoom==='function'?followingZoom():null;
-    const zoom=autoZoom===null ? (resetZoom?17:map.getZoom()) : Math.round(autoZoom);
-    const scale=map.getZoomScale(zoom);
-    const position=map.latLngToContainerPoint([c[1],c[0]]);
-    const center=map.containerPointToLatLng(position.subtract([frame?(frame.x-map.getSize().x/2)/scale:0,drop/scale]));
-    if(resetZoom||zoom!==map.getZoom())map.setView(center,zoom,{animate:false});
-    else map.panTo(center,{animate:true,duration:.35});
-  }
   updateCockpitMapState();
 }
 function updateCockpitMapState(){
@@ -173,13 +161,13 @@ function stopCockpitLayout(){
   setFocusMapExpanded(false);
   $('dashboard-media').open=false;
   layoutFocusMapOverlays(false);
-  if(map&&typeof map.setBearing==='function')map.setBearing(0);
+  navigationMap?.setBearing(0);
   document.body.classList.remove('driving');const region=document.querySelector('.region-panel'),mapPanel=document.querySelector('.map-panel');
   if(regionHome?.parentNode)regionHome.parentNode.insertBefore(region,regionHome.nextSibling);
   if(cockpitMapHome?.parentNode&&mapPanel)cockpitMapHome.parentNode.insertBefore(mapPanel,cockpitMapHome.nextSibling);
   if(navigationMap){navigationMap.resize();if(!mainMapBrowsing)fitNavigationRoute()}
   if(cockpitFullscreenOwned)exitFocusFullscreen();
-  setTimeout(()=>{if(map){map.invalidateSize({pan:false});if(routeLayer&&!mainMapBrowsing)map.fitBounds(routeLayer.getBounds(),{padding:[30,30]})}},120);
+  setTimeout(()=>navigationMap?.resize(),120);
 }
 function fullscreenElement(){return document.fullscreenElement||document.webkitFullscreenElement}
 function standaloneDisplay(){return !!navigator.standalone||!!window.matchMedia?.('(display-mode: standalone)').matches||!!window.matchMedia?.('(display-mode: fullscreen)').matches}

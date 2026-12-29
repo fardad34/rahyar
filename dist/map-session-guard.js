@@ -49,7 +49,6 @@
   setupOverlay();
   if(overlayMap)queueOverlay();
   if(coords.length<2)return;
-  if(!map?.hasLayer(routeLayer))drawRoute();
   if(!navigationReady||!navigationMap?.getStyle())return;
   const missingRoute=!navigationMap.getSource('journey')||
     !navigationMap.getLayer('journey-outline')||!navigationMap.getLayer('journey-line')||!navigationMap.getSource('stops')||!navigationMap.getLayer('journey-stops');

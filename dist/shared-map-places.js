@@ -161,15 +161,11 @@
  }
  function draw(){
   markers.forEach(marker=>marker.remove());markers=[];
-  if(!map)return;
+  if(!navigationMap)return;
   for(const row of rows){
    if(row.name===passByName||locationKinds.includes(row.kind))continue;
    const label=()=>{const node=element('span',row.name+' · '+options.find(([id])=>id===row.kind)?.[1]);node.className='shared-place-pin';return node;};
    const coord=[row.longitude,row.latitude];
-   const circle=L.circleMarker([coord[1],coord[0]],{radius:6,color:'#63eeb4',fillOpacity:.85}).bindTooltip(label).addTo(map);
-   if(canEdit(row)&&circle.getElement())bindRahyarMarkerHold(circle.getElement(),()=>openPlaceActions(row));
-   markers.push(circle);
-   if(!navigationMap)continue;
    const pin=element('button','◆');pin.type='button';pin.className='shared-place-pin';pin.title=row.name;
    if(canEdit(row))bindRahyarMarkerHold(pin,()=>openPlaceActions(row));
    pin.onclick=event=>{event.stopPropagation();new maplibregl.Popup().setLngLat(coord).setDOMContent(label()).addTo(navigationMap);};

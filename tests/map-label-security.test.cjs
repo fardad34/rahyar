@@ -8,11 +8,10 @@ test('favorite labels stay hidden until a marker is opened and render as inert t
  const c={
   window:{RahyarTripModel:{validPoint:()=>true}},
   localStorage:{getItem:key=>key==='rahyar.mapMarks.v1'?JSON.stringify([{name:attack,coord:[1,2]}]):'[]'},
-  bindRahyarMarkerHold(){},document:{createElement:element},navigationMap:null,navigationReady:false,map:{},setInterval:()=>0,
-  L:{
-   divIcon:options=>options,
-   marker:(_location,options)=>{marker=options.icon.html;return {addTo(){return this;}};},
-   popup:()=>({setLatLng(){return this;},setContent(box){popup=box;return this;},openOn(){return this;}})
+  bindRahyarMarkerHold(){},document:{createElement:element},navigationMap:{},setInterval:()=>0,
+  maplibregl:{
+   Marker:class{constructor({element}){marker=element;}setLngLat(){return this;}addTo(){return this;}},
+   Popup:class{setLngLat(){return this;}setDOMContent(box){popup=box;return this;}addTo(){return this;}}
   }
  };
  vm.createContext(c);vm.runInContext(fs.readFileSync('dist/map-places.js','utf8'),c);

@@ -49,10 +49,11 @@ function updateUnits(){
 
 
   $('units-note').textContent=(countryName(currentCountry)||currentCountry)+' · '+distanceUnit()+' / '+speedUnit()+' / '+temperatureUnit();
-  if(typeof map!=='undefined'&&map&&typeof L!=='undefined'){
+  if(typeof navigationMap!=='undefined'&&navigationMap){
     const key=currentCountry;
-    if(mapScaleControl?.unitCountry!==key){if(mapScaleControl)map.removeControl(mapScaleControl);
-      mapScaleControl=L.control.scale({position:'bottomright',metric:!usesMiles(key),imperial:usesMiles(key)}).addTo(map);
+    if(mapScaleControl?.unitCountry!==key){if(mapScaleControl)navigationMap.removeControl(mapScaleControl);
+      mapScaleControl=new maplibregl.ScaleControl({unit:usesMiles(key)?'imperial':'metric'});
+      navigationMap.addControl(mapScaleControl,'bottom-right');
       mapScaleControl.unitCountry=key}
   }
 }

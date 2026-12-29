@@ -177,51 +177,18 @@ function loadCatalog(){
 }
 
 let lastMainFitRevision=-1;
-function initMap(){if(!window.L){$('map').textContent="Map unavailable. The city list is still available.";
-    return}map=L.map('map',{zoomControl:false,rotate:true,rotateControl:false,touchRotate:false,shiftKeyRotate:false,bearing:0}).setView([50,-100],4);
-  L.control.zoom({position:'bottomleft'}).addTo(map);
-  const host=map.getContainer();
-  map.on('dragstart',pauseMapForGesture);
-  map.on('dragend',resumeMapAfterGesture);
-  const zoomGesture=()=>{pauseMapForGesture();resumeMapAfterGesture()};
-  host.addEventListener('wheel',zoomGesture,{passive:true});
-  host.addEventListener('dblclick',event=>{
-    if(event.target.closest?.('[data-map-place-tap]')){event.preventDefault();event.stopPropagation();return;}
-    zoomGesture();
-  },true);
-  let pinching=false;
-  host.addEventListener('touchmove',event=>{
-    if(event.touches.length<2)return;
-    pinching=true;
-    pauseMapForGesture();
-  },{passive:true});
-  const endPinch=event=>{
-    if(!pinching||event.touches.length>1)return;
-    pinching=false;
-    resumeMapAfterGesture();
-  };
-  host.addEventListener('touchend',endPinch,{passive:true});
-  host.addEventListener('touchcancel',endPinch,{passive:true});
-  host.addEventListener('click',event=>{if(event.target.closest('.leaflet-control-zoom'))zoomGesture()},true);
-}
 function drawRoute(){syncNavigationData();
   const driving=document.body.classList.contains('driving');
-  const fitMain=!driving&&!mainMapBrowsing&&lastMainFitRevision!==routeRevision;
-  if(fitMain){lastMainFitRevision=routeRevision;fitNavigationRoute()}
-  if(!map)return;
-  if(routeLayer)map.removeLayer(routeLayer);
-  routeLayer=L.polyline(coords.map(c=>[c[1],c[0]]),{...routeLineStyle(),opacity:1}).addTo(map);
-  markers.forEach(m=>map.removeLayer(m));
-  markers=[];
-  targets.filter(facilityVisible).forEach(t=>{const pin=t.routeCoord||t.coord;const m=L.circleMarker([pin[1],pin[0]],{radius:5,color:'#fff',weight:2,fillColor:t.kind&&t.kind!=='city'?'#e7be78':'#a5e7cb',fillOpacity:1}).addTo(map).bindTooltip(()=>{const label=document.createElement('span');label.textContent=t.name+' · '+kindLabel(t);return label},{direction:'top'});markers.push(m)});
-  if(document.body.classList.contains('driving'))followCockpitPosition(lastPos||pointOnRoute(progress));
-  else if(fitMain)map.fitBounds(routeLayer.getBounds(),{padding:[35,35]})}
+  if(driving)followCockpitPosition(lastPos||pointOnRoute(progress));
+  else if(!mainMapBrowsing&&lastMainFitRevision!==routeRevision){
+    lastMainFitRevision=routeRevision;
+    fitNavigationRoute();
+  }
+}
 function drawPosition(c,reset=!coords.length){$('main-map-center').disabled=false;
   if(document.body.classList.contains('driving'))followCockpitPosition(c);
   else followNavigationPosition(c,reset);
-  if(!map)return;
-  if(positionLayer)positionLayer.setLatLng([c[1],c[0]]);
-  else positionLayer=L.marker([c[1],c[0]],{icon:L.divIcon({className:'',html:'<div class="gps-marker"></div>',iconSize:document.body.classList.contains('navigation-redesign')?($('route-vehicle').value==='truck'?[46,88]:[39,66]):[18,18],iconAnchor:document.body.classList.contains('navigation-redesign')?($('route-vehicle').value==='truck'?[23,44]:[19.5,33]):[9,9]})}).addTo(map).on('click',e=>{L.DomEvent.stopPropagation(e.originalEvent);$('focus-orientation').click();})}
+}
 function routeCityCandidates(list, destination, length, locate, via=null, viaAt=null, boundaries=new Map(), samples=[], routePoint=null, lookupRegion=null, roads=[]){
   const candidates=[];
   for(const city of list){
@@ -382,28 +349,39 @@ function ontarioCorridorSide([x,y],gap){
   if(x> -88.25&&x< -79.62&&y>47.1&&y<51&&gap([x,y],ONTARIO_HIGHWAYS['on-11'].points)<75000)return 'middle';
   return null;
 }
+// Hwy 11/17 bypass east of downtown and the controlled-access segment south of the junction.
+const NORTH_BAY_BYPASS=[[-79.4639491,46.329009],[-79.4480898,46.3242646],[-79.4393403,46.3099547]];
+function northBayThroughAnchors(from,to){
+ const [south,north]=from[1]<to[1]?[from,to]:[to,from];
+ if(south[1]>=46.292||south[0]<-80.65||south[0]>-78.8||north[1]<46.305||north[0]<-83||north[0]>-79.38)return [];
+ const anchors=NORTH_BAY_BYPASS.filter(point=>point[1]<north[1]-.002);
+ return from===south?anchors.reverse():anchors;
+}
 function ontarioTruckCorridor(points,gap){
   if(typeof gap!=='function')return null;
   const sides=points.map(point=>ontarioCorridorSide(point,gap));
   const [start,end]=[sides[0],sides.at(-1)];
   const compatible=start&&end&&(start!==end||start==='middle'&&Math.abs(points[0][0]-points.at(-1)[0])>1.5);
-  if(!compatible)return null;
+  if(!compatible&&!points.slice(1).some((end,index)=>northBayThroughAnchors(points[index],end).length))return null;
   // A real stop along the Superior corridor is an intentional exception.
   if(points.slice(1,-1).some((point,index)=>!sides[index+1]&&point[0]>-88.25&&point[0]<-79.62&&gap(point,ONTARIO_HIGHWAYS['on-17'].points)<85000))return null;
   const anchors=ONTARIO_HIGHWAYS['on-11'].points;
-  const routePoints=[points[0]],required=[];
+  const routePoints=[points[0]],required=[],precise=[];
   points.slice(1).forEach((end,i)=>{
     const from=points[i],westbound=end[0]<from[0];
     const [lo,hi]=[Math.min(from[0],end[0]),Math.max(from[0],end[0])];
-    const leg=anchors.filter(point=>point[0]>lo+.035&&point[0]<hi-.035);
+    const bypass=northBayThroughAnchors(from,end);
+    const leg=compatible?anchors.filter(point=>point[0]>lo+.035&&point[0]<hi-.035&&(!bypass.length||point!==anchors[0])):[];
+    precise.push(...bypass);
     if(!westbound)leg.reverse();
+    if(end[1]>from[1])leg.unshift(...bypass);else leg.push(...bypass);
     routePoints.push(...leg,end);required.push(...leg);
   });
-  return required.length?{points:routePoints,required,name:'Hwy 11 · Northern Ontario truck corridor'}:null;
+  return required.length?{points:routePoints,required,precise,name:'Hwy 11 · Northern Ontario truck corridor'}:null;
 }
 function matchesOntarioTruckCorridor(route,corridor,gap){
   const line=route.geometry?.coordinates;
-  return !!line?.length&&corridor.required.every(point=>gap(point,line)<2200)&&!routeRetracesItself(line);
+  return !!line?.length&&corridor.required.every(point=>gap(point,line)<2200)&&(corridor.precise||[]).every(point=>gap(point,line)<100)&&!routeRetracesItself(line);
 }
 function northernOntarioVia(key,[x,y],[dx,dy]){
   if(key==='on-11'){
@@ -1012,7 +990,7 @@ function previewDestinationOnMap(city){
   window.RahyarTripExtras?.remember();
   mainMapBrowsing=true;
   drawMapPin(city.coord);
-  if(map)map.setView([city.coord[1],city.coord[0]],15,{animate:false});
+  navigationMap?.jumpTo({center:city.coord,zoom:15});
   if(navigationMap)navigationMap.jumpTo({center:city.coord,zoom:15,pitch:navigationPitch?60:0,bearing:0,padding:{top:0,bottom:0,left:0,right:0}});
   window.rahyarShowDestinationPreview?.();return true;
 }
@@ -1400,9 +1378,8 @@ $('trip-retry-weather').onclick=$('retry-weather').onclick=()=>{for(const [key,v
 
 $('search').onclick=search;
 $('query').onkeydown=e=>{if(e.key==='Enter')search()};
-$('fit').onclick=()=>{if(map&&routeLayer){if(document.body.classList.contains('driving')){cockpitMapFollow=false;
+$('fit').onclick=()=>{if(navigationMap&&coords.length>1){if(document.body.classList.contains('driving')){cockpitMapFollow=false;
       updateCockpitMapState()}else pauseMainMapFollow();
-    map.fitBounds(routeLayer.getBounds(),{padding:[30,30]});
     fitNavigationRoute();window.RahyarTripExtras?.showAllStops(true)}};
 function driving(){enterCockpit();
   setScreenAwakeReason('focus',true);
@@ -1453,7 +1430,6 @@ initSiteNotice(() => {
   if (!restoreTruckProfile()) selectTrailerPreset('dry-van');
   initAppSettings();
   initTruckProfileControls();
-  initMap();
   initNavigationMap();
   initMapPin();
   $('query').addEventListener('input',schedulePlaceSuggestions);

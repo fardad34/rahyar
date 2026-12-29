@@ -1117,3 +1117,24 @@ body.driving .cloud-panel { display:none; }
 
 /* Suppress the retired intersection glyph in a mixed-version map shell. */
 .road-map-marker:has(path[d="M12 2v20M2 12h20"]){display:none!important}
+
+/* One map stacking context keeps map artwork below the safe-area-aware controls. */
+#navigation-map { visibility:visible; isolation:isolate; }
+#nav-shell .nav-map-stage { isolation:isolate; z-index:0; }
+#nav-shell .nav-header { z-index:12; top:calc(env(safe-area-inset-top, 0px) + 12px); }
+#nav-shell .nav-map-clock:not([data-style="1"]) {
+  color:#fff;
+  background:#101d25b8;
+  border-radius:999px;
+  padding-inline:12px;
+  text-shadow:0 1px 3px #000b;
+}
+.roadside-map-sign {
+  width:clamp(26px, 3.8vw, 38px);
+  height:auto;
+  aspect-ratio:2 / 3;
+}
+.roadside-map-sign[data-road-sign="signals"] {
+  width:auto;
+  height:clamp(30px, 4.5vw, 44px);
+}

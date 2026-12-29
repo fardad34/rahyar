@@ -4,7 +4,7 @@ const roadPointSVG=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentCo
 const roadSignSVG=face=>'<svg viewBox="0 0 40 60" aria-hidden="true"><path d="M20 28V59" stroke="#4f555c" stroke-width="3.5"/><path d="M19.5 29V58" stroke="#c1c8ce" stroke-width="1.2"/>'+face+'</svg>';
 const roadMarkerKinds={
  stop:{icon:roadSignSVG('<path d="M13 4h14l9 9v14l-9 9H13l-9-9V13z" fill="#bd192c" stroke="#770b16"/><path d="M14 6h12l8 8v12l-8 8H14l-8-8V14z" fill="none" stroke="#fff" stroke-width="1.5"/><text x="20" y="23" fill="#fff" font-size="9" font-weight="900" text-anchor="middle" font-family="sans-serif">STOP</text>'),label:'Mapped stop sign · OpenStreetMap'},
- signals:{icon:roadSignSVG('<rect x="11.5" y="2" width="17" height="37" rx="4" fill="#171a1d" stroke="#fff" stroke-width="1.1"/><circle cx="20" cy="10" r="4.1" fill="#ff3b30"/><circle cx="20" cy="20.5" r="4.1" fill="#ffcc00"/><circle cx="20" cy="31" r="4.1" fill="#34c759"/>'),label:'Mapped traffic signals · OpenStreetMap'},
+ signals:{icon:roadSignSVG('<rect x="10.5" y="2" width="19" height="37" rx="4" fill="#171a1d" stroke="#fff" stroke-width="1.1"/><circle cx="20" cy="10" r="5" fill="#ff3b30"/><circle cx="20" cy="20.5" r="5" fill="#ffcc00"/><circle cx="20" cy="31" r="5" fill="#34c759"/>'),label:'Mapped traffic signals · OpenStreetMap'},
  rail_crossing:{icon:roadSignSVG('<circle cx="20" cy="20" r="17" fill="#ffd344" stroke="#20201b" stroke-width="1.4"/><path d="M12 12l16 16m0-16L12 28" stroke="#191915" stroke-width="2.8"/><text x="12" y="23" fill="#191915" font-size="7" font-weight="900" text-anchor="middle" font-family="sans-serif">R</text><text x="28" y="23" fill="#191915" font-size="7" font-weight="900" text-anchor="middle" font-family="sans-serif">R</text>'),label:'Mapped railroad crossing · OpenStreetMap'},
  speed:{icon:roadPointSVG('<path d="M3 7h5l2-3h5l2 3h4v14H3z"/><circle cx="12" cy="13" r="4"/>'),label:'Mapped speed camera · OpenStreetMap, coverage incomplete'},
  redlight:{icon:roadPointSVG('<rect x="3" y="7" width="18" height="14" rx="2"/><circle cx="12" cy="14" r="4"/><circle cx="5" cy="3" r="2" fill="#ec6262"/>'),label:'Mapped red-light camera · OpenStreetMap, coverage incomplete'},
@@ -12,7 +12,7 @@ const roadMarkerKinds={
 const poleSignKinds=new Set(['stop','signals','rail_crossing']);
 const roadMarkerPriority={redlight:5,speed:4,rail_crossing:3,signals:2,stop:1};
 const roadMarkerCache = new Map();
-function activeRoadMarkerMap(){return navigationReady&&!navigationFailed&&!$('navigation-map')?.classList.contains('nav-watchlist-background')?navigationMap:map;}
+function activeRoadMarkerMap(){return navigationMap;}
 let roadMarkers = [];
 let roadMarkerRenderKey='',roadMarkerRenderMap;
 let activeRoadMarkerCell = '';
@@ -26,10 +26,22 @@ function mappedRoadPoints(elements) {
       if (member.type === 'node' && member.role === 'device') cameras.set(member.ref,kind);
     }
   }
+  const approaches=new Map();
+  if(typeof bearingBetween==='function')for(const way of elements){
+    if(way.type!=='way'||!way.nodes||!way.geometry)continue;
+    way.nodes.forEach((id,index)=>{
+      const before=way.geometry[Math.max(0,index-1)],after=way.geometry[Math.min(way.geometry.length-1,index+1)];
+      if(!before||!after)return;
+      const heading=bearingBetween([before.lon,before.lat],[after.lon,after.lat]);
+      if(!Number.isFinite(heading))return;
+      if(!approaches.has(id))approaches.set(id,[]);
+      approaches.get(id).push(heading);
+    });
+  }
   return elements.filter(node => node.type === 'node' && Number.isFinite(node.lat) && Number.isFinite(node.lon)).flatMap(node => {
     const kind = cameras.get(node.id) || (node.tags?.railway==='level_crossing'?'rail_crossing':node.tags?.highway === 'speed_camera' ? 'speed' :
       node.tags?.highway === 'traffic_signals' ? 'signals' : node.tags?.highway === 'stop' ? 'stop' : null);
-    return kind?[{kind,lat:node.lat,lon:node.lon,direction:node.tags?.direction||node.tags?.['traffic_signals:direction']}]:[];
+    return kind?[{kind,lat:node.lat,lon:node.lon,direction:node.tags?.direction||node.tags?.['traffic_signals:direction'],approaches:approaches.get(node.id)}]:[];
   });
 }
 
@@ -48,8 +60,9 @@ function chooseRoadSigns(points,{zoom,route,locate,pointAt,distance,length}){
    const directions={N:0,NE:45,E:90,SE:135,S:180,SW:225,W:270,NW:315};
    const tagged=directions[String(point.direction||'').toUpperCase()]??(/^\d{1,3}$/.test(point.direction)?Number(point.direction):NaN);
    const heading=bearingBetween(before,after);
-   if(Number.isFinite(tagged)&&tagged<360&&Number.isFinite(heading)&&
-      Math.abs(Math.abs(((heading-tagged+540)%360)-180)-90)<45)continue;
+   const aligned=bearing=>Math.abs(Math.abs(((heading-bearing+540)%360)-180)-90)>=45;
+   if(Number.isFinite(heading)&&
+      (Number.isFinite(tagged)&&tagged<360?!aligned(tagged):point.approaches?.length&&!point.approaches.some(aligned)))continue;
   }
   available.push({...point,anchor,before,after});
  }
@@ -70,13 +83,17 @@ function positionRoadsideSigns(){
  roadsidePlacementFrame=null;
  const renderer=roadMarkerRenderMap;
  if(!renderer)return;
- const projectPoint=([lon,lat])=>renderer===navigationMap?renderer.project([lon,lat]):renderer.latLngToContainerPoint([lat,lon]);
- const gap=12+19+(typeof routeLineWidth==='number'?routeLineWidth/2:4);
+ const projectPoint=coord=>renderer.project(coord);
+ const gap=9+(typeof routeLineWidth==='number'?routeLineWidth/2:4);
  for(const {marker,before,after} of roadMarkers){
   if(!before||!after)continue;
   const [x,y]=rightShoulderOffset(projectPoint(before),projectPoint(after),gap);
   const node=marker.getElement?.();
-  if(node)node.style.translate=x+'px '+y+'px';
+  if(node){
+   const width=node.offsetWidth,height=node.offsetHeight;
+   const clearance=Math.abs(x/gap)*width/2+Math.max(0,y/gap)*height;
+   node.style.translate=(x+x/gap*clearance)+'px '+(y+y/gap*clearance)+'px';
+  }
  }
 }
 function scheduleRoadsidePlacement(){
@@ -97,15 +114,11 @@ function showRoadMapMarkers(points) {
     const label=source?defaultLabel.split(' · ')[0]+' · '+source:defaultLabel;
     const pole=poleSignKinds.has(kind),className=pole?'roadside-map-sign':'road-map-marker';
     const coord=point.anchor||[lon,lat];
-    let marker;
-    if(visible===map){
-      marker=L.marker([coord[1],coord[0]],{interactive:false,keyboard:false,icon:L.divIcon({
-        className,html:icon,iconSize:pole?[40,60]:[28,28],iconAnchor:pole?[20,60]:[14,14]
-      })}).addTo(map);
-    }else{
-      const node=document.createElement('span');node.className=className;node.innerHTML=icon;
-      marker=new maplibregl.Marker({element:node,anchor:pole?'bottom':'center'}).setLngLat(coord).addTo(navigationMap);
-    }
+    const element=document.createElement('span');
+    element.className=className;
+    element.dataset.roadSign=kind;
+    element.innerHTML=icon;
+    const marker=new maplibregl.Marker({element,anchor:pole?'bottom':'center'}).setLngLat(coord).addTo(visible);
     const node=marker.getElement?.();
     node?.setAttribute('title',label);
     node?.setAttribute('aria-label',label);
@@ -210,8 +223,7 @@ function mappedTrafficSigns(elements){
 let urbanSignCell;
 const municipalAttributions=new Set();
 function paintMunicipalAttribution(sources){
- const attribution=map?.attributionControl;
- if(!attribution)return;
+ if(!navigationMap)return;
  for(const source of sources){
   if(municipalAttributions.has(source.name))continue;
   const links={
@@ -222,14 +234,13 @@ function paintMunicipalAttribution(sources){
   };
   if(!Object.hasOwn(links,source.name))continue;
   const text='Signals © <a href="'+links[source.name]+'">'+source.name+'</a>';
-  attribution.addAttribution(text);
   if(navigationMap&&typeof maplibregl!=='undefined')navigationMap.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:text}),'bottom-right');
   municipalAttributions.add(source.name);
  }
 }
 function paintRoadPoints(cell,lat,lng){
  const mapped=urbanSignCell?.cell===cell?urbanSignCell.points:null;
- const points=[...roadMarkerPoints,...(mapped||[])];
+ const points=[...roadMarkerPoints,...(mapped||[]).filter(point=>!roadMarkerPoints.some(other=>other.kind===point.kind&&hav([point.lon,point.lat],[other.lon,other.lat])<=8))];
  const zoom=activeRoadMarkerMap()?.getZoom()||0;
  const route=typeof coords!=='undefined'&&coords.length>1;
  const closest=chooseRoadSigns(points,{zoom,route,
@@ -323,9 +334,6 @@ function scheduleRoadMapMarkers() {
 }
 
 function initRoadMapMarkers() {
-  map?.attributionControl?.addAttribution('Road markers © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>');
-  map?.on('move',scheduleRoadsidePlacement);
-  map?.on('moveend',scheduleRoadMapMarkers);
   navigationMap?.on('move',scheduleRoadsidePlacement);
   navigationMap?.on('moveend',scheduleRoadMapMarkers);
   navigationMap?.on('style.load',scheduleRoadMapMarkers);

@@ -11,7 +11,6 @@
   for(const place of marks){
    const icon=()=>{const b=text('button',place.symbol==='heart'?'♥':'★');b.className='map-favorite-symbol '+(place.symbol==='heart'?'heart':'star');b.type='button';b.setAttribute('aria-label','Open favorite');b.onclick=e=>{e.stopPropagation();popup(place.coord,place);};bindRahyarMarkerHold(b,()=>popup(place.coord,place,true));return b;};
    if(navigationMap)markers.push(new maplibregl.Marker({element:icon()}).setLngLat(place.coord).addTo(navigationMap));
-   if(map)markers.push(L.marker([place.coord[1],place.coord[0]],{icon:L.divIcon({html:icon(),className:'map-favorite-marker',iconSize:[32,32]})}).addTo(map));
   }
  }
  function popup(coord,existing,manageOnly=false){
@@ -40,7 +39,7 @@
    if(!manageOnly)action('Avoid: road closed',()=>avoid('closed'));
    if(!manageOnly)action('Avoid: truck prohibited',()=>avoid('truck'));
   }
-  panel=navigationReady?new maplibregl.Popup().setLngLat(coord).setDOMContent(box).addTo(navigationMap):L.popup().setLatLng([coord[1],coord[0]]).setContent(box).openOn(map);
+  if(navigationMap)panel=new maplibregl.Popup().setLngLat(coord).setDOMContent(box).addTo(navigationMap);
  }
  function start(next='mark'){mode=next;message('Tap a place on the map to label it, save a favorite, or navigate.');}
  function bind(){

@@ -286,12 +286,11 @@
   orientation.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#102432" stroke="#c6d4de" stroke-width="1.5"/><g><path d="m16 3 5.5 13h-11z" fill="#ff505b"/><path d="m16 29 5.5-13h-11z" fill="#4bb8ff"/></g></svg>';
   const compassNeedle=orientation.querySelector('g');
   function syncCompass(){
-   const rotation=navigationReady&&!watchlistPlace?-(navigationMap?.getBearing()||0):(map?.getBearing?.()||0);
+   const rotation=-(navigationMap?.getBearing()||0);
    compassNeedle.setAttribute('transform','rotate('+rotation+' 16 16)');
    orientation.setAttribute('aria-label','Toggle heading up or north up. North bearing on screen '+Math.round((rotation+360)%360)+' degrees.');
   }
   for(const event of ['rotate','move','style.load'])navigationMap?.on(event,syncCompass);
-  for(const event of ['rotate','move'])map?.on(event,syncCompass);
   syncCompass();
   rail.append(button('layers','Map layers',()=>layersDialog.showModal()),button('locate','Recenter on vehicle',()=>{recoverGpsOnRecenter();recenterOnVehicle();void window.RahyarNetworkGaps?.sample(true);void window.rahyarCheckForUpdate?.();}),nightToggle,orientation,fitRoute);
   const guestLocation=button('locate','Show my location',()=>{recoverGpsOnRecenter();recenterOnVehicle();void window.RahyarNetworkGaps?.sample(true);void window.rahyarCheckForUpdate?.();});
@@ -483,10 +482,6 @@
   quick.children[0].classList.add('nav-home-shortcut');quick.children[1].classList.add('nav-work-shortcut');
   $('query').placeholder='Address or postal code';
   const status=node('div','nav-status');status.append($('message'));shell.append(status);
-  const mapFallback=node('div','nav-map-fallback');mapFallback.hidden=true;
-  const retryMap=button('layers','Retry 3D map',()=>$('map-dimension').click());
-  retryMap.className='secondary';retryMap.textContent='Retry 3D map';
-  mapFallback.append(document.createTextNode('2D map active · '),retryMap);shell.append(mapFallback);
   const oldHeader=document.querySelector('body > .wrap > header')||document.querySelector('body > header');if(oldHeader)oldHeader.hidden=true;
   const nightStyle=()=>{if(!navigationReady||!navigationNight||navigationSatellite)return;for(const layer of navigationMap.getStyle().layers){try{if(layer.type==='background')navigationMap.setPaintProperty(layer.id,'background-color','#122431');else if(layer.type==='fill'&&/water/.test(layer.id))navigationMap.setPaintProperty(layer.id,'fill-color','#0b1c2a');else if(layer.type==='line'&&/road|motorway|transport/.test(layer.id))navigationMap.setPaintProperty(layer.id,'line-color','#526778');else if(layer.type==='symbol'&&layer.layout?.['text-field']){navigationMap.setPaintProperty(layer.id,'text-color','#d3e0ea');navigationMap.setPaintProperty(layer.id,'text-halo-color','#122431');}}catch{}}};navigationMap?.on('style.load',nightStyle);if(navigationReady)nightStyle();
   searchPanel.hidden=true;
@@ -522,7 +517,6 @@
    const stale=lastPos&&gpsTime&&Date.now()-gpsTime>25000;
    locationStatus.hidden=watch!==null||(!stale&&(lastPos||!$('gps-status').classList.contains('error')));
    if(!locationStatus.hidden)locationStatus.textContent=stale?'Last known location':$('gps-status').textContent;
-   mapFallback.hidden=!navigationMap||!navigationFailed;
    enabled.checked=spokenAlerts;refreshAudioControl();current.title=$('hud-limit-source').textContent;current.classList.toggle('unknown',$('hud-road-limit').textContent==='—');actual.classList.toggle('over-limit',$('hud-car-ring').classList.contains('over-limit'));
    if(!routeSummary.hidden)refreshRoadSummary();
    const next=routeManeuvers.find(step=>step.at>=progress-12);
