@@ -128,3 +128,21 @@ test('passenger requests use automobile costing without truck restrictions or a 
   assert.equal(calls[0].costing, 'auto');
   assert.deepEqual(calls[0].costing_options, {auto:{}});
 });
+
+test('a long Canadian Valhalla corridor uses segmented truck requests with all required controls',async()=>{
+ const controls=[[-79.52,43.75],[-79.44,46.32],[-96.05,49.66],[-114,51]];
+ let captured;
+ const c=vm.createContext({
+  window:{RahyarRoutingSettings:{getProvider:()=>'valhalla'}},
+  regionAt:()=>({country:'CA'}),hav:()=>1500000,
+  requestSegmentedVehicleRoute:async(points,_fetch,options)=>{
+   captured={points,canadaOnly:options.canadaOnly};
+   return {geometry:{coordinates:points},distance:3500000,duration:130000};
+  },
+  getJSON:async()=>{throw Error('The overlong route was incorrectly sent as one request');}
+ });
+ vm.runInContext(script,c);
+ await c.requestRoadRoutes(controls,0,undefined,null,true,{through:true,fresh:true});
+ assert.equal(captured.points,controls);
+ assert.equal(captured.canadaOnly,true);
+});

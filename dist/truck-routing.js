@@ -129,7 +129,9 @@ function routeEntersUnitedStates(route) {
 }
 
 async function requestRoadRoutes(points, alternatives = 2, timeout, heading, canadaOnly = false, {through=false,optional=false,fresh=false}={}) {
-  if((points.length>16||points.length>2&&alternatives>0)&&typeof requestSegmentedVehicleRoute==='function'){
+  const longValhallaCorridor=through&&fresh&&points.length>2&&typeof hav==='function'&&
+    hav(points[0],points.at(-1))>900000&&typeof window!=='undefined'&&window.RahyarRoutingSettings?.getProvider?.()!=='tomtom';
+  if((points.length>16||points.length>2&&alternatives>0||longValhallaCorridor)&&typeof requestSegmentedVehicleRoute==='function'){
     if(canadaOnly&&points.some(point=>regionAt(point)?.country==='US'))throw Object.assign(new Error('A location is in the United States'),{code:'CanadaOnlyWaypoint'});
     return segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternatives);
   }
@@ -154,12 +156,21 @@ async function requestRoadRoutes(points, alternatives = 2, timeout, heading, can
 
 async function segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternatives=0){
   const capturedSession=typeof session==='number'?session:null;
+  const providers=new Set();
+  let quotaFallback=false;
   const route=await requestSegmentedVehicleRoute(points,async (pair,reserveExtra)=>{
     if(capturedSession!==null&&capturedSession!==session)throw Object.assign(new Error('Trip changed'),{name:'AbortError'});
     const routes=await fetchVehicleRoutes(pair,alternatives,timeout,hav(pair[0],points[0])<10?heading:null,{canadaOnly,segmenting:true,reserveExtra});
-    return canadaOnly?routes.filter(r=>!routeEntersUnitedStates(r)):routes;
+    const allowed=canadaOnly?routes.filter(r=>!routeEntersUnitedStates(r)):routes;
+    for(const option of allowed){
+      providers.add(option.provider||'valhalla');
+      quotaFallback||=!!option.providerFallback;
+    }
+    return allowed;
   },{canadaOnly,maxRequests:47,alternativeCount:alternatives,onProgress:count=>{if(typeof message==='function'&&(typeof routeBusy==='undefined'||routeBusy!=='detour-repair'))message('Calculating '+vehicleLabel(activeRouteVehicle)+' route · section '+count+'…');}});
-  const {alternativeRoutes=[],...primary}=route;const provider=typeof window!=='undefined'&&window.RahyarRoutingSettings?.getProvider?.()==='tomtom'?'tomtom':null;return [primary,...alternativeRoutes].slice(0,6).map(r=>provider?{...r,provider}:r);
+  const {alternativeRoutes=[],...primary}=route;
+  const provider=providers.size===1?[...providers][0]:'mixed';
+  return [primary,...alternativeRoutes].slice(0,6).map(route=>({...route,provider,...(quotaFallback?{providerFallback:'TomTom quota'}:{})}));
 }
 const tomtomRouteCache=new Map();
 const tomtomRouteTTL=24*60*60*1000;
@@ -322,13 +333,16 @@ async function fetchVehicleRoutes(points, alternatives, timeout, heading, {canad
     request.locations[0].heading = Math.round(heading) % 360;
     request.locations[0].heading_tolerance = 45;
   }
+  const canSplit=typeof requestSegmentedVehicleRoute==='function'&&typeof hav==='function';
+  const longCorridor=canSplit&&through&&!segmenting&&hav(points[0],points.at(-1))>900000;
   let result;
   try { result = await vehicleRoutingRequest(request,timeout,requestPurpose); }
   catch(error) {
-    const canSplit=typeof requestSegmentedVehicleRoute==='function'&&typeof hav==='function';
+    if(longCorridor&&(error.code==='InvalidValue'||error.status===400&&!error.code))return segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternatives);
     if(requestPurpose!=='optional-route'&&!segmenting&&canSplit&&(error.code==='DistanceExceeded'||error.errorCode===154||((error.name==='TimeoutError'||error.name==='TypeError'||error.status>=500)&&points.some((p,i)=>i>0&&hav(points[i-1],p)>150000))))return segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternatives);
     throw error;
   }
+  if(longCorridor&&result.code==='InvalidValue')return segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternatives);
   if (result.code !== 'Ok') return [];
   const valid=(result.routes || []).filter(route =>
     Number.isFinite(route.distance) && Number.isFinite(route.duration) &&

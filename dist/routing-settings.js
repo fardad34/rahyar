@@ -64,7 +64,7 @@ function validateRoutingEndpoint(value) {
     if(typeof map!=='undefined'&&map?.attributionControl){map.attributionControl.removeAttribution(text);if(name==='tomtom')map.attributionControl.addAttribution(text);}
     if(typeof navigationMap!=='undefined'&&navigationMap&&typeof maplibregl!=='undefined'){
       if(routeCredit){navigationMap.removeControl(routeCredit);routeCredit=null;}
-      if(name==='tomtom'){routeCredit=new maplibregl.AttributionControl({compact:true,customAttribution:text});navigationMap.addControl(routeCredit,'bottom-right');}
+      if(name==='tomtom'||name==='mixed'){routeCredit=new maplibregl.AttributionControl({compact:true,customAttribution:text});navigationMap.addControl(routeCredit,'bottom-right');}
     }
   }
   window.RahyarRoutingSettings = { getEndpoint: endpoint, getProvider: provider, takeTomTomRequest: tomtomRequest, getTomTomKey, showAttribution };
