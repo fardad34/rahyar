@@ -64,3 +64,11 @@ test('a westbound North Bay recalculation near Fisher Street retains upcoming Hi
  const c=testContext(),policy=c.canadianTruckCorridor([[-79.44,46.313],[-114.01,51.04]],gap);
  assert(policy.precise.some(([lon,lat])=>lon===-79.4480898&&lat>46.313));
 });
+
+test('divided Highway 1 segment controls snap to the carriageway in the requested direction',()=>{
+ const c=testContext(),winnipeg=[-97.19,49.923],calgary=[-114.008,51.044];
+ const west=c.canadianTruckCorridor([winnipeg,calgary],gap);
+ const east=c.canadianTruckCorridor([calgary,winnipeg],gap);
+ assert.equal(west.required.find(point=>point[0]===-99.75)[1],49.889885);
+ assert.equal(east.required.find(point=>point[0]===-99.75)[1],49.889073);
+});

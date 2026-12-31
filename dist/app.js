@@ -385,7 +385,13 @@ function matchesOntarioTruckCorridor(route,corridor,gap){
   return !!line?.length&&corridor.required.every(point=>gap(point,line)<2200)&&(corridor.precise||[]).every(point=>gap(point,line)<100)&&!routeRetracesItself(line);
 }
 // Map-verified points on Trans-Canada 1 east of Winnipeg, 101 north of Winnipeg and Highway 1 in Medicine Hat.
-const MANITOBA_HWY1=[-96.055692,49.661426], WINNIPEG_NORTH_101=[-97.14111,49.98991], MEDICINE_HAT_HWY1=[-110.70324,50.02885], SWIFT_CURRENT_HWY1=[-107.700408,50.331141];
+const MANITOBA_HWY1=[-96.055692,49.661426], WINNIPEG_NORTH_101=[-97.14111,49.98991];
+const PRAIRIE_HWY1_CARRIAGEWAYS=[
+  [-99.75,49.889885,49.889073],
+  [-104.34837,50.4477933,50.447497],
+  [-107.700408,50.3315161,50.331141],
+  [-110.70324,50.029151,50.0289158]
+];
 function canadianTruckCorridor(stops,gap){
  if(typeof gap!=='function')return null;
  const required=[],precise=[],points=[stops[0]],names=new Set();
@@ -398,7 +404,9 @@ function canadianTruckCorridor(stops,gap){
   const calgary=west[0]<-112.7&&west[0]>-115.5&&west[1]>50.4&&west[1]<51.6&&east[0]>-110.65&&east[1]<51.7;
   const prairie=[];
   if(manitoba){prairie.push(MANITOBA_HWY1);if(northWinnipeg)prairie.push(WINNIPEG_NORTH_101);}
-  if(calgary)prairie.push(...[[-99.75,49.889073],[-104.34837,50.447497],SWIFT_CURRENT_HWY1,MEDICINE_HAT_HWY1].filter(point=>point[0]<east[0]-.04&&point[0]>west[0]+.04));
+  if(calgary)prairie.push(...PRAIRIE_HWY1_CARRIAGEWAYS
+   .filter(([lon])=>lon<east[0]-.04&&lon>west[0]+.04)
+   .map(([lon,westLat,eastLat])=>[lon,eastbound?eastLat:westLat]));
   const checked=prairie.filter(point=>gap(point,[from,from])>2000&&gap(point,[to,to])>2000);
   if(checked.length)names.add(northWinnipeg&&manitoba?'Trans-Canada 1 / Winnipeg 101':'Trans-Canada 1');
   if(ontario)names.add('Highway 11');
