@@ -11,6 +11,7 @@ async function getJSON(url,options={},timeout=22000){
         if(!response.ok){
           const error=new Error('HTTP '+response.status);
           error.status=response.status;
+          if(response.status===429)error.retryAfter=response.headers?.get?.('retry-after');
           if((response.status===400 || options.headers?.['X-Rahyar-TomTom-Key']) && typeof response.json==='function'){
             const detail=await response.json().catch(()=>null);
             error.code=detail?.code;

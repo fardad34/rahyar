@@ -41,3 +41,26 @@ test('North Bay through trucks follow 11/17 east of downtown in both directions'
   assert.equal(c.matchesOntarioTruckCorridor(throughDowntown,policy,gap),false);
  }
 });
+
+test('Toronto to Calgary controls include North Bay, Manitoba Highway 1 and southern Saskatchewan and Alberta',()=>{
+ const c=testContext(),calgary=[-114.01,51.04];
+ const policy=c.canadianTruckCorridor([toronto,calgary],gap);
+ assert(policy.precise.some(([lon,lat])=>lon>-79.46&&lat>46.3&&lat<46.34));
+ assert(policy.precise.some(([lon])=>lon===-96.055692));
+ assert(policy.precise.some(([lon])=>lon===-107.700408));
+ assert(policy.precise.some(([lon])=>lon===-110.70324));
+ assert(policy.points.findIndex(point=>point[0]===-96.055692)>policy.points.findIndex(point=>point[0]<-88&&point[0]>-89));
+});
+
+test('Winnipeg north destination uses Highway 1 and North Perimeter from eastern Manitoba',()=>{
+ const c=testContext(),east=[-95.23,49.704],destination=[-97.15,49.95];
+ const policy=c.canadianTruckCorridor([east,destination],gap);
+ assert.match(policy.name,/Winnipeg 101/);
+ assert.deepEqual(Array.from(policy.precise,point=>point[0]),[-96.055692,-97.14111]);
+ assert.equal(c.matchesOntarioTruckCorridor({geometry:{coordinates:[east,[-96.055692,49.661426],[-97.18,49.78],destination]}},policy,gap),false);
+});
+
+test('a westbound North Bay recalculation near Fisher Street retains upcoming Highway 11 controls',()=>{
+ const c=testContext(),policy=c.canadianTruckCorridor([[-79.44,46.313],[-114.01,51.04]],gap);
+ assert(policy.precise.some(([lon,lat])=>lon===-79.4480898&&lat>46.313));
+});

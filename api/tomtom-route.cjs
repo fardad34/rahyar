@@ -81,7 +81,8 @@ async function handle(req,res,request){
   if(!r.ok){const detail=r.status===400?await r.json().catch(()=>null):null;
    const code=detail?.detailedError?.code;
    const safeCode=typeof code==='string'&&/^[A-Z_]{3,45}$/.test(code)&&/^(BAD_|INVALID_|MAP_|NO_|POINT_|ROUTE_|UNSUPPORTED_)/.test(code)?code:'';
-   const status=[400,401,403,422,429].includes(r.status)?r.status:503;return res.status(status).json({error:r.status===401||r.status===403?'TomTom key refused: enable Routing API and check domain restrictions.':r.status===429?'TomTom quota reached. Routing paused; no provider switch.':r.status===400?'TomTom rejected the route request'+(safeCode?' ('+safeCode+')':'')+'.':r.status===422?'TomTom found no route for the selected vehicle and points.':'TomTom routing service unavailable.'});}
+   if(r.status===429){const retry=r.headers?.get('retry-after');if(retry)res.setHeader?.('Retry-After',retry);}
+   const status=[400,401,403,422,429].includes(r.status)?r.status:503;return res.status(status).json({error:r.status===401||r.status===403?'TomTom key refused: enable Routing API and check domain restrictions.':r.status===429?'TomTom quota reached.':r.status===400?'TomTom rejected the route request'+(safeCode?' ('+safeCode+')':'')+'.':r.status===422?'TomTom found no route for the selected vehicle and points.':'TomTom routing service unavailable.'});}
   const response=convert(await r.json());
   if(request.avoidTolls){
    response.routes=response.routes.filter(route=>!route.hasTolls);

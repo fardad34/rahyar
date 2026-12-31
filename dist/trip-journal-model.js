@@ -11,17 +11,25 @@
  function stable(value){return Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])])):value;}
  function reusable(trip,origin,destination,vehicle,profile){return !trip.partialStart&&trip.status==='completed'&&trip.vehicle===vehicle&&JSON.stringify(stable(trip.profile||null))===JSON.stringify(stable(profile||null))&&validPoint(trip.origin?.coord)&&validPoint(trip.destination?.coord)&&meters(origin,trip.origin.coord)<3000&&meters(destination,trip.destination.coord)<1000&&trip.trace.length>=2&&!trip.trace.some(p=>p.gap)&&meters(trip.trace[0].coord,origin)<3000&&meters(trip.trace.at(-1).coord,destination)<1000;}
  function learningTrace(trip,{origin,destination,vehicle,profile}){
-  if(trip.status!=='completed'||trip.vehicle!==vehicle||
+  if(!['completed','cancelled'].includes(trip.status)||trip.vehicle!==vehicle||
      JSON.stringify(stable(trip.profile||null))!==JSON.stringify(stable(profile||null))||
-     !validPoint(trip.origin?.coord)||!validPoint(trip.destination?.coord)||
-     meters(origin,trip.origin.coord)>=3000||meters(destination,trip.destination.coord)>=1000)return [];
+     !validPoint(origin)||!validPoint(destination)||!validPoint(trip.destination?.coord)||
+     meters(destination,trip.destination.coord)>=1000)return [];
   const trace=trip.trace||[];
-  if(trace.length<4||!validPoint(trace.at(-1).coord)||meters(trace.at(-1).coord,destination)>=1000)return [];
-  const usable=[];
-  for(const [index,fix] of trace.entries()){
-   if(!validPoint(fix.coord)||fix.gap||trace[index+1]?.gap)continue;
+  if(trace.length<4)return [];
+  const full=trip.status==='completed'&&validPoint(trace.at(-1).coord)&&meters(trace.at(-1).coord,destination)<1000;
+  const starts=trace.flatMap((fix,index)=>validPoint(fix.coord)&&meters(origin,fix.coord)<3000?[index]:[]);
+  if(!starts.length)return [];
+  const start=starts.at(-1),usable=[];
+  for(let index=start;index<trace.length;index++){
+   const fix=trace[index];
+   if(!validPoint(fix.coord))continue;
+   if(!full&&index>start&&fix.gap)break;
+   if(fix.gap||trace[index+1]?.gap)continue;
    if(meters(origin,fix.coord)>1500&&meters(destination,fix.coord)>600)usable.push(fix.coord);
   }
+  if(!full&&(usable.length<4||meters(origin,usable.at(-1))<8000||
+     meters(destination,usable.at(-1))>=meters(destination,origin)-2500))return [];
   return usable;
  }
  function validReport(t){return !!t&&t.version===1&&typeof t.id==='string'&&['active','completed','cancelled'].includes(t.status)&&validPoint(t.origin?.coord)&&validPoint(t.destination?.coord)&&Array.isArray(t.planned)&&t.planned.every(validPoint)&&Array.isArray(t.trace)&&t.trace.every(p=>validPoint(p.coord)&&Number.isFinite(p.time))&&Number.isFinite(t.plannedMeters)&&t.plannedMeters>=0&&Number.isFinite(t.actualMeters)&&t.actualMeters>=0;}

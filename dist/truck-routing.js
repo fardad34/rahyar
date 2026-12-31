@@ -129,7 +129,7 @@ function routeEntersUnitedStates(route) {
 }
 
 async function requestRoadRoutes(points, alternatives = 2, timeout, heading, canadaOnly = false, {through=false,optional=false,fresh=false}={}) {
-  if(points.length>2&&alternatives>0&&typeof requestSegmentedVehicleRoute==='function'){
+  if((points.length>16||points.length>2&&alternatives>0)&&typeof requestSegmentedVehicleRoute==='function'){
     if(canadaOnly&&points.some(point=>regionAt(point)?.country==='US'))throw Object.assign(new Error('A location is in the United States'),{code:'CanadaOnlyWaypoint'});
     return segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternatives);
   }
@@ -164,8 +164,42 @@ async function segmentedVehicleRoutes(points,timeout,heading,canadaOnly,alternat
 const tomtomRouteCache=new Map();
 const tomtomRouteTTL=24*60*60*1000;
 let tomtomCacheCredential,tomtomCacheAccount;
+function tomTomRetryTime(error,now){
+  const header=error.retryAfter;
+  if(error.retryAt>now)return error.retryAt;
+  if(header&&/^\d+$/.test(header))return now+Math.max(1000,Number(header)*1000);
+  const date=typeof Date.parse==='function'?Date.parse(header):NaN;
+  if(date>now)return date;
+  return (Math.floor(now/86400000)+1)*86400000;
+}
+function tomTomQuotaState(account){
+  try{return Number(localStorage.getItem(account+'.retry-at'))||0;}catch{return 0;}
+}
+const tomTomPause=new Map();
+function tomTomQuotaPaused(credential,account=tomtomCacheStorageKey()){
+  return Math.max(tomTomPause.get(credential)||0,tomTomQuotaState(account))>Date.now();
+}
+function pauseTomTomQuota(credential,account,error,now=Date.now()){
+  const until=tomTomRetryTime(error,now);
+  tomTomPause.set(credential,until);
+  try{localStorage.setItem(account+'.retry-at',String(until));}catch{}
+}
+async function requestTomTomWithQuota(settings,credential,account,request,timeout,purpose,body){
+  const now=Date.now();
+  const fallback=()=>valhallaRoutingRequest(request,timeout,purpose,true).then(data=>({...data,rahProviderFallback:true}));
+  if(tomTomQuotaPaused(credential,account))return fallback();
+  try{
+    const key=settings.takeTomTomRequest(purpose);
+    return await getJSON('/api/route',{method:'POST',headers:{'Content-Type':'application/json','X-Rahyar-TomTom-Key':key},body},timeout??32000);
+  }catch(error){
+    if(error.code==='TomTomOptionalBudget')return fallback();
+    if(error.status!==429&&error.code!=='TomTomMonthlyBudget')throw error;
+    pauseTomTomQuota(credential,account,error,now);
+    return fallback();
+  }
+}
 function tomtomCacheStorageKey(){
-  return 'rahyar.tomtom.route-cache.v1.'+(window.RahyarCloud?.user?.id||'guest');
+  return 'rahyar.tomtom.route-cache.v2.'+(window.RahyarCloud?.user?.id||'guest');
 }
 function readTomTomRoutes(storageKey){
   try{
@@ -187,6 +221,14 @@ function clearTomTomRouteCache(){
   tomtomRouteCache.clear();
   try{localStorage.removeItem(tomtomCacheStorageKey());}catch{}
 }
+function cachedRoutesMatchEndpoints(data,request){
+  if(typeof hav!=='function')return true;
+  const start=request.locations[0],end=request.locations.at(-1);
+  return data.routes?.every(route=>{
+    const line=route.geometry?.coordinates;
+    return !line?.length||hav(line[0],[start.lon,start.lat])<=80&&hav(line.at(-1),[end.lon,end.lat])<=80;
+  })!==false;
+}
 async function vehicleRoutingRequest(request,timeout,purpose=''){
   const settings=typeof window!=='undefined'?window.RahyarRoutingSettings:null;
   if(settings?.getProvider?.()==='tomtom'){
@@ -206,14 +248,16 @@ async function vehicleRoutingRequest(request,timeout,purpose=''){
       index===0||index===request.locations.length-1?{...point,lat:rounded(point.lat),lon:rounded(point.lon)}:point)});
     // Direction, in-between stops, truck profile, exclusions and toll preference remain exact.
     const cached=cacheable&&tomtomRouteCache.get(cacheKey);
-    if(cached&&cached.until>Date.now()&&(!offRoute||cached.until===Infinity))return structuredClone(await cached.pending);
+    if(cached&&cached.until>Date.now()&&(!offRoute||cached.until===Infinity)){
+      const data=await cached.pending;
+      if(cachedRoutesMatchEndpoints(data,request)&&(!data.rahProviderFallback||tomTomQuotaPaused(credential,account)))return structuredClone(data);
+    }
 
     if(cacheable&&!offRoute&&!safetyCheck){
       const saved=readTomTomRoutes(account).find(row=>row.key===cacheKey);
-      if(saved)return structuredClone(saved.data);
+      if(saved&&cachedRoutesMatchEndpoints(saved.data,request))return structuredClone(saved.data);
     }
-    const key=settings.takeTomTomRequest(purpose|| (offRoute?'off-route':'route'));
-    const pending=getJSON('/api/route',{method:'POST',headers:{'Content-Type':'application/json','X-Rahyar-TomTom-Key':key},body},timeout??32000);
+    const pending=requestTomTomWithQuota(settings,credential,account,request,timeout,purpose||(offRoute?'off-route':'route'),body);
     if(!cacheable)return pending;
     const entry={until:Infinity,pending};
     tomtomRouteCache.set(cacheKey,entry);
@@ -223,8 +267,8 @@ async function vehicleRoutingRequest(request,timeout,purpose=''){
       if(tomtomRouteCache.get(cacheKey)===entry){
         if(offRoute)tomtomRouteCache.delete(cacheKey);
         else {
-          entry.until=Date.now()+(!safetyCheck&&data.routes?.length?tomtomRouteTTL:60000);
-          if(!safetyCheck)storeTomTomRoute(account,cacheKey,entry.until,data);
+          entry.until=Date.now()+(!safetyCheck&&!data.rahProviderFallback&&data.routes?.length?tomtomRouteTTL:60000);
+          if(!safetyCheck&&!data.rahProviderFallback)storeTomTomRoute(account,cacheKey,entry.until,data);
         }
       }
       return structuredClone(data);
@@ -233,7 +277,10 @@ async function vehicleRoutingRequest(request,timeout,purpose=''){
       throw error;
     }
   }
-  const endpoint=typeof window!=='undefined'?window.RahyarRoutingSettings?.getEndpoint():null;
+  return valhallaRoutingRequest(request,timeout,purpose);
+}
+async function valhallaRoutingRequest(request,timeout,purpose,builtIn=false){
+  const endpoint=!builtIn&&typeof window!=='undefined'?window.RahyarRoutingSettings?.getEndpoint?.():null;
   if(endpoint&&endpoint!=='https://valhalla1.openstreetmap.de/route')return getJSON(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)},timeout??32000);
   // Same-origin gateway avoids client CORS/preflight and URL-size dependencies.
   // Retain the direct provider for static legacy hosting without Functions.
@@ -287,7 +334,8 @@ async function fetchVehicleRoutes(points, alternatives, timeout, heading, {canad
     Number.isFinite(route.distance) && Number.isFinite(route.duration) &&
     route.geometry?.coordinates?.length >= 2 && route.legs?.some(leg => leg.steps?.length)
   ).slice(0, 6);
-  if(requestPurpose!=='optional-route'&&typeof window!=='undefined'&&result.provider!=='tomtom'&&points.length===2&&alternatives>0&&valid.length&&valid.length<3&&(!segmenting||valid.length===1||localWindow))return diversifyVehicleRoutes(request,valid,r=>vehicleRoutingRequest(r,Math.min(timeout??10000,10000),requestPurpose),reserveExtra,canadaOnly);
+  if(result.rahProviderFallback)for(const route of valid){route.provider='valhalla';route.providerFallback='TomTom quota';}
+  if(requestPurpose!=='optional-route'&&typeof window!=='undefined'&&result.provider!=='tomtom'&&!result.rahProviderFallback&&points.length===2&&alternatives>0&&valid.length&&valid.length<3&&(!segmenting||valid.length===1||localWindow))return diversifyVehicleRoutes(request,valid,r=>vehicleRoutingRequest(r,Math.min(timeout??10000,10000),requestPurpose),reserveExtra,canadaOnly);
   return valid;
 }
 

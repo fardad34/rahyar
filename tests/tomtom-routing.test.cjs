@@ -104,3 +104,30 @@ test('a saved TomTom route survives reload for 24 hours and manual refresh bypas
  assert.equal((await session.vehicleRoutingRequest(truck)).routes[0].distance,3);
  assert(![...storage.values()].some(value=>value.includes('example-credential')));
 });
+
+test('TomTom 429 switches to Valhalla until Retry-After and resumes without clearing the trip',async()=>{
+ const calls=[],storage=new Map();
+ let now=100000,rejected=false;
+ const c=vm.createContext({structuredClone,Date:{now:()=>now},document:{},
+  localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},
+  avoidTollHighways:()=>false,window:{RahyarRoutingSettings:{
+   getProvider:()=>'tomtom',getTomTomKey:()=>'test',takeTomTomRequest:()=> 'test'
+  }},getJSON:async (url,options)=>{
+   const body=JSON.parse(options.body);
+   calls.push({url,body});
+   if(body.provider==='tomtom'&&!rejected){rejected=true;throw Object.assign(new Error('Quota'),{status:429,retryAfter:'120'});}
+   return {routes:[{distance:42}]};
+  }
+ });
+ vm.runInContext(fs.readFileSync('dist/truck-routing.js','utf8'),c);
+ const fallback=await c.vehicleRoutingRequest(truck);
+ assert.equal(fallback.rahProviderFallback,true);
+ assert.equal(calls.length,2);
+ assert.equal(calls[1].body.costing,'truck');
+ assert.deepEqual(calls[1].body.costing_options,truck.costing_options);
+ await c.vehicleRoutingRequest({...truck,alternates:1});
+ assert.deepEqual(calls.map(call=>call.body.provider),['tomtom',undefined,undefined]);
+ now+=120000;
+ assert.equal((await c.vehicleRoutingRequest(truck)).rahProviderFallback,undefined);
+ assert.equal(calls.at(-1).body.provider,'tomtom');
+});

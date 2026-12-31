@@ -20,3 +20,12 @@ test('learning uses real fixes on each side of an outage without treating the mi
  assert(!trace.some(([x])=>x===points[3]||x===points[4]));
  assert.equal(M.learningTrace(t,{...query,profile:{height:4.5}}).length,0);
 });
+
+test('a partial team trip contributes its observed corridor to a later reroute and stops at a GPS gap',()=>{
+ const t=trip();t.status='cancelled';
+ t.trace=Array.from({length:22},(_,i)=>({coord:[-123+i*.01,49],gap:i===17}));
+ const query={origin:[-122.97,49],destination:t.destination.coord,vehicle:t.vehicle,profile:t.profile};
+ const trace=M.learningTrace(t,query);
+ assert(trace.length>=4&&trace.every(([lon])=>lon<-122.83));
+ assert.deepEqual(M.learningTrace(t,{...query,origin:t.destination.coord,destination:t.origin.coord}),[]);
+});

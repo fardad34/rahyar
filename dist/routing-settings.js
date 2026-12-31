@@ -49,7 +49,7 @@ function validateRoutingEndpoint(value) {
     const apiKey=getTomTomKey();
     if (!apiKey) throw new Error('Add your TomTom key in Traffic setup before selecting TomTom routing.');
     const {month,count,reset,reasons}=monthlyUsage();
-    if(count>=monthlyLimit)throw new Error('TomTom device limit reached (1,000 requests). Resets '+reset+' at 00:00 UTC. Choose a provider in Settings → Routing provider.');
+    if(count>=monthlyLimit)throw Object.assign(new Error('TomTom device limit reached.'),{code:'TomTomMonthlyBudget',retryAt:Date.parse(reset+'T00:00:00Z')});
     const reason=['off-route','optional-route','local-corridor'].includes(purpose)?purpose:'route';
     if(count>=monthlyLimit-100&&['optional-route','local-corridor'].includes(reason)){
       throw Object.assign(new Error('Remaining TomTom requests are reserved for active navigation.'),{code:'TomTomOptionalBudget'});
@@ -117,7 +117,7 @@ function validateRoutingEndpoint(value) {
     reset.textContent = 'Use public Valhalla';
     const note = document.createElement('p');
     note.textContent =
-      'Public Valhalla has no availability guarantee, may limit distance/rate and cannot certify every truck restriction. A custom endpoint receives your coordinates and vehicle profile directly and must allow browser CORS. No silent fallback to another provider. Changes affect the next route request; current geometry stays visible. Never paste a key here.';
+      'Public Valhalla has no availability guarantee, may limit distance/rate and cannot certify every truck restriction. A custom endpoint receives your coordinates and vehicle profile directly and must allow browser CORS. When TomTom quota is exhausted, Rahyar uses public Valhalla until the quota retry time. Changes affect the next route request; current geometry stays visible. Never paste a key here.';
     const status = document.createElement('p');
     status.id = 'routing-endpoint-status';
     status.setAttribute('role', 'status');

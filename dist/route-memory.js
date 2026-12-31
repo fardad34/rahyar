@@ -26,9 +26,9 @@
     if(candidate.changed&&!group.sample.changed)group.sample=candidate;
    }else groups.push({sample:candidate,count:1});
   }
-  const preferred=groups.sort((a,b)=>
+  const preferred=groups.filter(group=>group.count>=2).sort((a,b)=>
    Number(b.sample.changed&&b.count>=2)-Number(a.sample.changed&&a.count>=2)||b.count-a.count)[0];
-  return preferred?{points:preferred.sample.points}:null;
+  return preferred?{points:preferred.sample.points,passages:preferred.count}:null;
  }
  function different(a,b){const line=a.geometry.coordinates,other=b.geometry.coordinates,stride=Math.max(1,Math.floor(line.length/300));for(let i=0;i<line.length;i+=stride)if(gap(line[i],other)>120)return true;return gap(line.at(-1),other)>120;}
  function matches(p,c){return p?.version===1&&valid(p.origin)&&valid(p.destination)&&valid(c.origin)&&valid(c.destination)&&p.vehicle===c.vehicle&&JSON.stringify(stable(p.profile||null))===JSON.stringify(stable(c.profile||null))&&meters(p.origin,c.origin)<3000&&meters(p.destination,c.destination)<1000&&Array.isArray(p.points)&&p.points.length>0&&p.points.length<=4&&p.points.every(valid);}
