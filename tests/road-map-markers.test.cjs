@@ -2,26 +2,39 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 test('milestones require mapped distance, never infer kilometre number from a reference or trip distance',()=>{const rows=c.mappedMilestones([{type:'node',lat:49,lon:-86,tags:{highway:'milestone',ref:'station-900'}},{type:'node',lat:49,lon:-86,tags:{highway:'milestone',distance:'123.5'}},{type:'node',lat:49,lon:-86,tags:{highway:'milestone',distance:'70 mi'}}]);assert.equal(rows.length,2);assert.equal(rows[0].label,'km 123.5');assert.equal(rows[1].label,'70 mi');});
 test('camera relations distinguish red-light devices from ordinary traffic signals',()=>{const rows=c.mappedRoadPoints([{type:'relation',tags:{enforcement:'traffic_signals'},members:[{type:'node',role:'device',ref:10}]},{type:'node',id:10,lat:49,lon:-86,tags:{}},{type:'node',id:11,lat:49,lon:-86,tags:{highway:'traffic_signals'}}]);assert.equal(rows[0].kind,'redlight');assert.equal(rows[1].kind,'signals');});
 
-test('only route-aligned stop, signal and rail signs survive the active route filter',()=>{
+test('only confirmed incoming controls on the active route are drawn',()=>{
   c.bearingBetween=()=>90;
+  const incoming=(path,forward=true)=>({path,incoming:true,forward});
   const points=[
     {kind:'junction',lon:0,lat:0},
     {kind:'redlight',lon:0,lat:0},
-    {kind:'stop',lon:0,lat:0},
-    {kind:'signals',lon:5,lat:0},
     {kind:'rail_crossing',lon:10,lat:0},
-    {kind:'stop',lon:40,lat:24},
-    {kind:'signals',lon:70,lat:26},
-    {kind:'stop',lon:90,lat:3,direction:'N'}
+    {kind:'stop',lon:40,lat:1,approaches:[incoming([[17,1]])]},
+    {kind:'stop',lon:65,lat:3,approaches:[incoming([[65,25]])]},
+    {kind:'stop',lon:95,lat:2,direction:'backward',approaches:[incoming([[75,2]]),incoming([[115,2]],false)]},
+    {kind:'signals',lon:120,lat:2,approaches:[incoming([[140,2]],false)]},
+    {kind:'signals',lon:145,lat:1,approaches:[incoming([[125,1]])]},
+    {kind:'signals',lon:170,lat:2},
+    {kind:'signals',lon:190,lat:20,approaches:[incoming([[170,20]])]}
   ];
   const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-  const result=c.chooseRoadSigns(points,{
-    zoom:16,route:true,length:100,distance,
-    locate:([along,off])=>({along,off}),pointAt:along=>[along,0]
-  });
-  assert.deepEqual(Array.from(result,p=>p.kind),['rail_crossing','stop']);
-  assert.deepEqual(Array.from(result[1].anchor),[40,0]);
-  assert.deepEqual(Array.from(c.chooseRoadSigns(points.slice(0,5),{zoom:16,route:false,distance}),p=>p.kind),['redlight']);
+  const options={zoom:16,route:true,length:220,distance,
+    locate:([along,off])=>({along,off:Math.abs(off)}),pointAt:along=>[along,0]};
+  assert.deepEqual(Array.from(c.chooseRoadSigns(points,options),p=>[p.kind,p.lon]),
+    [['rail_crossing',10],['signals',145],['stop',40]]);
+  assert.deepEqual(Array.from(c.chooseRoadSigns(points,{...options,progress:70}),p=>p.lon),[10,145]);
+  assert.deepEqual(Array.from(c.chooseRoadSigns(points,{...options,route:false}),p=>p.kind),['redlight']);
+});
+
+test('Overpass directional controls only accept the incoming leg of a one-way road',()=>{
+  const points=c.mappedRoadPoints([
+    {type:'node',id:2,lat:49,lon:-86,tags:{highway:'traffic_signals','traffic_signals:direction':'forward'}},
+    {type:'way',nodes:[1,2,3],tags:{oneway:'yes'},geometry:[
+      {lon:-86.001,lat:49},{lon:-86,lat:49},{lon:-85.999,lat:49}
+    ]}
+  ]);
+  assert.equal(points[0].direction,'forward');
+  assert.deepEqual(Array.from(points[0].approaches,a=>[a.forward,a.incoming]),[[true,true],[false,false]]);
 });
 
 test('level crossings parse as rail signs and motorway junctions do not render as signs',()=>{

@@ -26,26 +26,73 @@ function mappedRoadPoints(elements) {
       if (member.type === 'node' && member.role === 'device') cameras.set(member.ref,kind);
     }
   }
+  const signs=new Set(elements.filter(node=>node.type==='node'&&['stop','traffic_signals'].includes(node.tags?.highway)).map(node=>node.id));
   const approaches=new Map();
-  if(typeof bearingBetween==='function')for(const way of elements){
-    if(way.type!=='way'||!way.nodes||!way.geometry)continue;
+  for(const way of elements){
+    if(way.type!=='way'||!way.nodes||!way.geometry||way.tags?.access==='private')continue;
+    const oneway=String(way.tags?.oneway||'');
     way.nodes.forEach((id,index)=>{
-      const before=way.geometry[Math.max(0,index-1)],after=way.geometry[Math.min(way.geometry.length-1,index+1)];
-      if(!before||!after)return;
-      const heading=bearingBetween([before.lon,before.lat],[after.lon,after.lat]);
-      if(!Number.isFinite(heading))return;
-      if(!approaches.has(id))approaches.set(id,[]);
-      approaches.get(id).push(heading);
+      if(!signs.has(id))return;
+      if(!approaches.has(id))approaches.set(id,new Map());
+      const node=way.geometry[index];
+      if(!node)return;
+      for(const step of [-1,1]){
+        const adjacent=way.nodes[index+step];
+        if(adjacent===undefined)continue;
+        const forward=step<0;
+        const incoming=oneway==='-1'?!forward:oneway==='yes'||oneway==='1'||oneway==='true'||way.tags?.junction==='roundabout'?forward:true;
+        const path=[];
+        for(let cursor=index+step;way.geometry[cursor]&&path.length<8;cursor+=step){
+          const point=way.geometry[cursor];
+          path.push([point.lon,point.lat]);
+          if(Math.hypot(point.lon-node.lon,point.lat-node.lat)>.00035)break;
+        }
+        const tagged=approaches.get(id);
+        const existing=tagged.get(adjacent);
+        if(!existing||incoming&&!existing.incoming)tagged.set(adjacent,{path,incoming,forward});
+      }
     });
   }
   return elements.filter(node => node.type === 'node' && Number.isFinite(node.lat) && Number.isFinite(node.lon)).flatMap(node => {
     const kind = cameras.get(node.id) || (node.tags?.railway==='level_crossing'?'rail_crossing':node.tags?.highway === 'speed_camera' ? 'speed' :
       node.tags?.highway === 'traffic_signals' ? 'signals' : node.tags?.highway === 'stop' ? 'stop' : null);
-    return kind?[{kind,lat:node.lat,lon:node.lon,direction:node.tags?.direction||node.tags?.['traffic_signals:direction'],approaches:approaches.get(node.id)}]:[];
+    return kind?[{kind,lat:node.lat,lon:node.lon,direction:node.tags?.[kind==='signals'?'traffic_signals:direction':'stop:direction']||node.tags?.direction,stopType:node.tags?.stop,approaches:[...(approaches.get(node.id)?.values()||[])]}]:[];
   });
 }
 
-function chooseRoadSigns(points,{zoom,route,locate,pointAt,distance,length}){
+function controlAppliesToRoute(point,match,locate,distance){
+ const approaches=point.approaches||[];
+ const direction=String(point.direction||'').toUpperCase();
+ const compass={N:0,NE:45,E:90,SE:135,S:180,SW:225,W:270,NW:315};
+ const bearing=compass[direction]??(/^\d+(?:\.\d+)?$/.test(direction)?Number(direction):NaN);
+ const explicit=direction==='FORWARD'||direction==='BACKWARD'||Number.isFinite(bearing)&&bearing<360;
+ const incoming=approaches.filter(approach=>approach.incoming);
+ const relative=direction==='FORWARD'||direction==='BACKWARD';
+ if(relative&&approaches.length>2)return false;
+ // A bidirectional or multi-arm stop needs an explicit approach or all-way tagging.
+ if(point.kind==='stop'&&!explicit&&point.stopType!=='all'&&incoming.length!==1)return false;
+ const coord=[point.lon,point.lat];
+ return incoming.some(approach=>{
+  if(relative&&approach.forward!==(direction==='FORWARD'))return false;
+  let previous=coord,remaining=16;
+  for(const next of approach.path){
+   const leg=distance(previous,next);
+   if(leg>=remaining){
+    const sample=previous.map((value,index)=>value+(next[index]-value)*remaining/leg);
+    if(Number.isFinite(bearing)&&bearing<360){
+     const heading=bearingBetween(sample,coord);
+     if(!Number.isFinite(heading)||Math.abs(((bearing-heading+540)%360)-180)>45)return false;
+    }
+    const onRoute=locate(sample);
+    return onRoute.off<=7&&match.along-onRoute.along>=7&&match.along-onRoute.along<=28;
+   }
+   remaining-=leg;
+   previous=next;
+  }
+  return false;
+ });
+}
+function chooseRoadSigns(points,{zoom,route,locate,pointAt,distance,length,progress=-Infinity}){
  const available=[];
  for(const point of points){
   if(!Object.hasOwn(roadMarkerKinds,point.kind)||!Number.isFinite(point.lat)||!Number.isFinite(point.lon))continue;
@@ -56,13 +103,8 @@ function chooseRoadSigns(points,{zoom,route,locate,pointAt,distance,length}){
   const before=pointAt(Math.max(0,match.along-6)),after=pointAt(Math.min(length,match.along+6));
   const anchor=pointAt(match.along);
   if(!anchor||!before||!after)continue;
-  if(typeof bearingBetween==='function'){
-   const directions={N:0,NE:45,E:90,SE:135,S:180,SW:225,W:270,NW:315};
-   const tagged=directions[String(point.direction||'').toUpperCase()]??(/^\d{1,3}$/.test(point.direction)?Number(point.direction):NaN);
-   const heading=bearingBetween(before,after);
-   const aligned=bearing=>Math.abs(Math.abs(((heading-bearing+540)%360)-180)-90)>=45;
-   if(Number.isFinite(heading)&&
-      (Number.isFinite(tagged)&&tagged<360?!aligned(tagged):point.approaches?.length&&!point.approaches.some(aligned)))continue;
+  if(point.kind==='stop'||point.kind==='signals'){
+   if(match.off>9||match.along<progress-4||!controlAppliesToRoute(point,match,locate,distance))continue;
   }
   available.push({...point,anchor,before,after});
  }
@@ -243,7 +285,9 @@ function paintRoadPoints(cell,lat,lng){
  const points=[...roadMarkerPoints,...(mapped||[]).filter(point=>!roadMarkerPoints.some(other=>other.kind===point.kind&&hav([point.lon,point.lat],[other.lon,other.lat])<=8))];
  const zoom=activeRoadMarkerMap()?.getZoom()||0;
  const route=typeof coords!=='undefined'&&coords.length>1;
- const closest=chooseRoadSigns(points,{zoom,route,
+ const navigating=route&&typeof watch!=='undefined'&&watch!==null;
+ const closest=chooseRoadSigns(navigating?points:points.filter(point=>point.kind!=='stop'&&point.kind!=='signals'),{zoom,route,
+   progress:navigating?progress:-Infinity,
    locate:route?project:null,pointAt:route?pointOnRoute:null,length:route?routeLength:0,distance:hav
  }).sort((a,b)=>Math.hypot(a.lat-lat,a.lon-lng)-Math.hypot(b.lat-lat,b.lon-lng)).slice(0,90);
  showRoadMapMarkers(closest);
@@ -294,7 +338,7 @@ async function refreshRoadMapMarkers() {
       'node[traffic_sign~"uphill|climb|upgrade|downhill|descent|downgrade|US:W7-1|DE:10[8]|DE:110|US:W1-[25]|US:W4-1|US:R5-2|no[_ -]trucks|winding[_ -]road|left[_ -]curve|right[_ -]curve|merge",i]('+brandBox+');'+
       'rel["type"="enforcement"]["enforcement"~"^(maxspeed|traffic_signals)$"]('+box+');'+
       ');out body;node(r:"device");out body;' +
-      'way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|motorway_link|trunk_link|primary_link)$"]('+box+');out geom;' ;
+      'way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"]('+box+');out geom;' ;
     const lookup = url => getJSON(url,{method:'POST',body:new URLSearchParams({data:query})},13000);
     roadMarkerCache.set(cell,lookup('https://overpass-api.de/api/interpreter')
       .catch(()=>lookup('https://overpass.private.coffee/api/interpreter'))
