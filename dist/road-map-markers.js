@@ -4,7 +4,7 @@ const roadPointSVG=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentCo
 const roadSignSVG=face=>'<svg viewBox="0 0 40 60" aria-hidden="true"><path d="M20 28V59" stroke="#4f555c" stroke-width="3.5"/><path d="M19.5 29V58" stroke="#c1c8ce" stroke-width="1.2"/>'+face+'</svg>';
 const roadMarkerKinds={
  stop:{icon:roadSignSVG('<path d="M13 4h14l9 9v14l-9 9H13l-9-9V13z" fill="#bd192c" stroke="#770b16"/><path d="M14 6h12l8 8v12l-8 8H14l-8-8V14z" fill="none" stroke="#fff" stroke-width="1.5"/><text x="20" y="23" fill="#fff" font-size="9" font-weight="900" text-anchor="middle" font-family="sans-serif">STOP</text>'),label:'Mapped stop sign · OpenStreetMap'},
- signals:{icon:roadSignSVG('<rect x="10.5" y="2" width="19" height="37" rx="4" fill="#171a1d" stroke="#fff" stroke-width="1.1"/><circle cx="20" cy="10" r="5" fill="#ff3b30"/><circle cx="20" cy="20.5" r="5" fill="#ffcc00"/><circle cx="20" cy="31" r="5" fill="#34c759"/>'),label:'Mapped traffic signals · OpenStreetMap'},
+ signals:{icon:'<svg viewBox="0 0 34 66" aria-hidden="true"><path d="M17 46V65" stroke="#515960" stroke-width="4"/><path d="M16.5 48V64" stroke="#bfc7cf" stroke-width="1.5"/><rect x="3" y="1.5" width="28" height="49" rx="5" fill="#171a1d" stroke="#fff" stroke-width="1.4"/><circle cx="17" cy="11" r="6.5" fill="#ff3b30"/><circle cx="17" cy="26" r="6.5" fill="#ffcc00"/><circle cx="17" cy="41" r="6.5" fill="#34c759"/></svg>',label:'Mapped traffic signals · OpenStreetMap'},
  rail_crossing:{icon:roadSignSVG('<circle cx="20" cy="20" r="17" fill="#ffd344" stroke="#20201b" stroke-width="1.4"/><path d="M12 12l16 16m0-16L12 28" stroke="#191915" stroke-width="2.8"/><text x="12" y="23" fill="#191915" font-size="7" font-weight="900" text-anchor="middle" font-family="sans-serif">R</text><text x="28" y="23" fill="#191915" font-size="7" font-weight="900" text-anchor="middle" font-family="sans-serif">R</text>'),label:'Mapped railroad crossing · OpenStreetMap'},
  speed:{icon:roadPointSVG('<path d="M3 7h5l2-3h5l2 3h4v14H3z"/><circle cx="12" cy="13" r="4"/>'),label:'Mapped speed camera · OpenStreetMap, coverage incomplete'},
  redlight:{icon:roadPointSVG('<rect x="3" y="7" width="18" height="14" rx="2"/><circle cx="12" cy="14" r="4"/><circle cx="5" cy="3" r="2" fill="#ec6262"/>'),label:'Mapped red-light camera · OpenStreetMap, coverage incomplete'},
@@ -138,7 +138,8 @@ function showRoadMapMarkers(points) {
     const element=document.createElement('span');
     element.className=className;
     element.dataset.roadSign=kind;
-    element.innerHTML=icon;
+    const region=kind==='rail_crossing'&&typeof regionAt==='function'?regionAt(coord)?.country:null;
+    element.innerHTML=region==='CA'?roadSignSVG('<image href="standard-signs/ca-rail.webp" x="3" y="3" width="34" height="34"/>'):icon;
     const marker=new maplibregl.Marker({element,anchor:pole?'bottom':'center'}).setLngLat(coord).addTo(visible);
     const node=marker.getElement?.();
     node?.setAttribute('title',label);

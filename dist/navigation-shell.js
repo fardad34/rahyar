@@ -277,7 +277,15 @@
   const widthLabel=node('label','nav-display-field','Route thickness');
   const width=node('input');width.type='range';width.min='4';width.max='16';width.value=String(routeLineWidth);
   widthLabel.append(width);routeColor.onchange=width.oninput=()=>setRouteLineStyle(routeColor.value,Number(width.value));
-  layersDialog.append(colorLabel,widthLabel);
+  const markerStyleLabel=node('label','nav-display-field','Roadside places');
+  const markerStyle=node('select');markerStyle.id='nav-roadside-marker-style';
+  markerStyle.append(new Option('Signs','signs'),new Option('Figures','figures'));
+  const syncMarkerStyle=()=>{markerStyle.value=window.RahyarPlaceGraphics?.markerStyle?.()||'signs';};
+  syncMarkerStyle();
+  layersDialog.addEventListener('toggle',syncMarkerStyle);
+  document.addEventListener('rahyar:auth',()=>{syncMarkerStyle();window.RahyarPlaceGraphics?.update();});
+  markerStyle.onchange=()=>window.RahyarPlaceGraphics?.setMarkerStyle(markerStyle.value);
+  markerStyleLabel.append(markerStyle);layersDialog.append(colorLabel,markerStyleLabel,widthLabel);
   const voiceControl=button('voice','Navigation sound',()=>{cycleNavigationAudio();refreshAudioControl();});voiceControl.id='nav-audio-toggle';const dimension=button('cube','Switch 2D or 3D map',()=>{ $('map-dimension').click(); });dimension.id='nav-dimension-toggle';dimension.hidden=true;
   const nightToggle=button('moon','Night Map',()=>$('map-night').click());nightToggle.id='nav-night-map';
   const fitRoute=button('fit','Fit Route',()=>{$('fit').click();});fitRoute.id='nav-fit-route';

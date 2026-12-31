@@ -1,0 +1,7 @@
+# Roadside sign artwork
+
+- Canadian warning sign examples are from the [British Columbia Catalogue of Standard Traffic Signs](https://www.gov.bc.ca/trafficsigns), including W-001, W-005, W-010, W-029, W-037 and R-122. They are used as the Canadian art set, not as confirmation that a province or road operator has posted a sign.
+- United States drawings are from FHWA [Standard Highway Signs](https://mutcd.fhwa.dot.gov/SHSe/), including W1-2, W1-5, W4-1, W7-1 and R5-2. The drawings in the app omit the engineering dimensions.
+- The German curve and truck restriction signs come from [StVO Anlage 1](https://www.gesetze-im-internet.de/stvo_2013/anlage_1.html) and [Anlage 2](https://www.gesetze-im-internet.de/stvo_2013/anlage_2.html), signs 103, 105 and 253.
+- The other triangular artwork set is from the UK Department for Transport [Traffic sign images](https://www.gov.uk/guidance/traffic-sign-images), including 508.1, 509.1, 512, 513, 523.1 and 524.1. The app uses these as representative triangular symbols elsewhere until country-specific assets are available. Contains public sector information licensed under the Open Government Licence v3.0.
+- Sample percentages are removed from grade artwork. If the route supplies a verified grade percentage, Rahyar renders it on a separate panel. When a US incline needs an uphill pictogram, the Canadian incline is used. A generic truck restriction without local artwork uses the no-truck pictogram without a sample weight.

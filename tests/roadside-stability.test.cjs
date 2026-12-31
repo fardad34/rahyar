@@ -81,3 +81,31 @@ test('a three-second marker hold opens editing and movement cancels the gesture'
  run(0);
  assert.equal(opened,1);
 });
+
+test('the mapped warning replaces the duplicate turn while nearby distinct warnings remain',()=>{
+ const source=fs.readFileSync('dist/place-graphics.js','utf8');
+ const context=vm.createContext({});
+ vm.runInContext(source.slice(source.indexOf(' function distinctRoadWarnings'),source.indexOf(' function markerStyle')),context);
+ const mapped={kind:'left',at:520,mapped:true},inferred={kind:'left',at:560};
+ const distinct={kind:'merge',at:545},later={kind:'left',at:940};
+ assert.deepEqual(Array.from(context.distinctRoadWarnings([inferred,mapped,distinct,later])),
+  [mapped,distinct,later]);
+});
+
+test('the figure selection is saved independently for each signed-in driver',()=>{
+ const storage=new Map();
+ const context=vm.createContext({
+  window:{RahyarCloud:{user:{id:'driver-a'}}},
+  localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
+  navigationReady:false
+ });
+ vm.runInContext(fs.readFileSync('dist/place-graphics.js','utf8'),context);
+ const {markerStyle,setMarkerStyle}=context.window.RahyarPlaceGraphics;
+ assert.equal(markerStyle(),'signs');
+ setMarkerStyle('figures');
+ assert.equal(markerStyle(),'figures');
+ context.window.RahyarCloud.user={id:'driver-b'};
+ assert.equal(markerStyle(),'signs');
+ context.window.RahyarCloud.user={id:'driver-a'};
+ assert.equal(markerStyle(),'figures');
+});

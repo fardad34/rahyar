@@ -1123,3 +1123,13 @@ body.navigation-redesign .nav-map-stage .map-panel,body.navigation-redesign .nav
 .route-stop-map-dot.route-stop-label-obscured span {visibility:hidden}
 
 .nav-app-version{margin-inline-start:auto;color:#b7d4e8;font-size:.75rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+.nav-road-speed-post > span {min-width:0;min-height:0;overflow:hidden}
+.nav-road-speed-post > span > svg {display:block;width:100%;height:100%;fill:currentColor}
+.nav-road-speed-post > span > svg > text {font-family:system-ui,sans-serif;font-weight:900}
+.nav-traffic-sign img {display:block;width:100%;height:auto;filter:drop-shadow(0 1px 2px #19150088)}
+.nav-traffic-sign small {padding:1px 4px;background:#faf9f5;color:#17140c;border:1px solid #17140c;border-radius:2px;text-shadow:none}
+
+#nav-shell :is(#hud-road-limit,#hud-next-limit)[data-digits=wide] {
+  font-size:clamp(16px, 2.55vw, 29px);font-variant-numeric:tabular-nums;letter-spacing:-.025em;
+}

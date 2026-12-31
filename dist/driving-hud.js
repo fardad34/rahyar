@@ -78,6 +78,10 @@ function flashSpeedWarning(level,message){
   sign.onanimationend=()=>sign.classList.remove('flash-warning','flash-danger');
   $('hud-announcement').textContent=message;
 }
+function setSpeedLimitValue(element,value){
+  element.textContent=value;
+  element.setAttribute?.('data-digits',String(value).length>=3?'wide':'standard');
+}
 function updateDrivingHud(){
   refreshFocusSummary(true);updateCockpitMapState();updateStationWarning();globalThis.RahyarPlaceGraphics?.update();
   if(!$('hud-car-speed'))return;
@@ -85,13 +89,13 @@ function updateDrivingHud(){
   const current=fresh&&accurate?context.current:null,next=fresh&&accurate?context.next:null;
   $('hud-car-speed').textContent=isDemo?limitDisplay(85):fresh&&Number.isFinite(lastSpeedMps)?integer(lastSpeedMps*(usesMiles(currentCountry)?2.2369362921:3.6)):'—';
   $('hud-car-unit').textContent=speedUnit();$('hud-limit-unit').textContent=speedUnit();$('hud-next-unit').textContent=speedUnit();
-  $('hud-road-limit').textContent=current?.limit?limitDisplay(current.limit):'—';
+  setSpeedLimitValue($('hud-road-limit'),current?.limit?limitDisplay(current.limit):'—');
   const tooFast=!isDemo&&fresh&&accurate&&current?.limit&&Number.isFinite(lastSpeedMps)&&lastSpeedMps*3.6>current.limit+3;
   $('hud-car-ring').classList.toggle('over-limit',!!tooFast);
   $('hud-driving-state').textContent=isDemo?'DEMO · SAMPLE SPEEDS':!fresh?'GPS NOT READY / STALE':!accurate?'GPS ACCURACY LOW':tooFast?'ABOVE MAPPED LIMIT':'LIVE GPS';
   $('hud-limit-source').textContent=isDemo?'Sample limit · Not live road data':speedLoadBusy?'Loading road-limit data…':!fresh?'Start live tracking for road limits':!accurate?'Alerts paused until GPS accuracy improves':speedError||(current?.limit?(typeof activeNavigationRoute!=='undefined'&&activeNavigationRoute?.provider==='tomtom'?'Mapped road limit · TomTom':'Mapped road limit · OSM / Valhalla'):'No mapped limit for this road');
   if(speedError&&!speedLoadBusy&&!current?.limit)$('hud-limit-source').textContent=speedError;
-  $('hud-next-limit').textContent=next?limitDisplay(next.limit):'—';$('hud-change-distance').textContent=next?nearDistance(context.distance)+' ahead':'No change ahead';
+  setSpeedLimitValue($('hud-next-limit'),next?limitDisplay(next.limit):'—');$('hud-change-distance').textContent=next?nearDistance(context.distance)+' ahead':'No change ahead';
   const active=next&&context.distance>0&&context.distance<=300;
   $('hud-upcoming').hidden=!active;$('hud-upcoming').classList.toggle('change-near',!!active);$('hud-upcoming').classList.toggle('change-imminent',!!active&&context.distance<=100);
   $('hud-change-label').textContent=active?'SPEED LIMIT CHANGING':'NEXT MAPPED LIMIT';

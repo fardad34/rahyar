@@ -131,14 +131,51 @@ function bindRahyarMarkerHold(node,open){
   for(const [id,marker] of brandPins)if(!visible.has(id)){marker.remove();brandPins.delete(id);}
  }
  const facilitySignKinds=new Set(['small-stop','truck','truck-fuel','rest','parking','parking-limit','parking-overnight','inspection','scale','fuel','police','arrival']);
- const trafficSymbols={
-  'traffic-left':'M37 54V36Q37 20 22 20H13M22 11L13 20L22 29',
-  'traffic-right':'M27 54V36Q27 20 42 20H51M42 11L51 20L42 29',
-  'traffic-winding':'M27 55V46C27 38 42 40 42 30S23 27 23 17V10M16 17L23 10L30 17',
-  'traffic-merge':'M32 55V11M24 19L32 11L40 19M50 53L32 33',
-  'traffic-grade':'M8 48L55 24V53H8Z M13 37L18 25L37 17L41 24L47 21L52 27L48 31L17 43Z',
-  'traffic-no-truck':'M13 39V26H36V30H45L51 38V44H13Z M15 14L49 50'
- };
+ const people={inspection:'inspection',scale:'inspection',truck:'truck','truck-fuel':'truck',
+  rest:'rest','small-stop':'rest',parking:'rest','parking-limit':'rest','parking-overnight':'rest',
+  fuel:'fuel',police:'police',arrival:'arrival'};
+ function warningSignArt(kind,label,coord){
+  const country=(typeof regionAt==='function'?regionAt(coord)?.country:null)||(typeof currentCountry==='string'?currentCountry:'CA');
+  const symbol=kind==='traffic-grade'?(label.includes('Climb')?'grade-up':'grade-down'):kind.slice(8);
+  // Unknown truck weight limits must never be illustrated with a fixed example tonnage.
+  const germanSymbol=['left','right','winding','no-truck'].includes(symbol);
+  const regional=country==='CA'||country==='US'&&symbol==='grade-up'?'ca':
+    country==='US'?'us':country==='DE'&&germanSymbol?'de':symbol==='no-truck'?'ca':'gb';
+  return 'standard-signs/'+regional+'-'+symbol+(regional==='us'?'.svg':'.webp');
+ }
+ function distinctRoadWarnings(warnings){
+  const kept=[];
+  for(const warning of [...warnings].sort((a,b)=>Number(!!b.mapped)-Number(!!a.mapped)||a.at-b.at)){
+   if(!kept.some(other=>other.kind===warning.kind&&Math.abs(other.at-warning.at)<=90))kept.push(warning);
+  }
+  return kept.sort((a,b)=>a.at-b.at);
+ }
+ function markerStyle(){
+  try{return localStorage.getItem('rahyar.map-marker-style.'+(window.RahyarCloud?.user?.id||'guest'))==='figures'?'figures':'signs';}
+  catch{return 'signs';}
+ }
+ function setMarkerStyle(value){
+  try{localStorage.setItem('rahyar.map-marker-style.'+(window.RahyarCloud?.user?.id||'guest'),value==='figures'?'figures':'signs');}catch{}
+  update();
+ }
+ function person(kind,label){
+  const node=document.createElement('div');
+  node.className='seelane-place-figure';node.setAttribute('role','img');node.setAttribute('aria-label',label);
+  node.dataset.character=people[kind];
+  const body=document.createElement('img');body.src='map-figures/'+people[kind]+'.webp';body.alt='';body.className='map-figure-body';
+  const hand=body.cloneNode();hand.className='map-figure-hand';hand.setAttribute('aria-hidden','true');
+  node.append(body,hand);
+  return node;
+ }
+ function speedSignNumeral(face,label){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),number=document.createElementNS(ns,'text');
+  svg.setAttribute('viewBox','0 0 64 64');svg.setAttribute('aria-hidden','true');
+  number.setAttribute('x','32');number.setAttribute('y','33');
+  number.setAttribute('text-anchor','middle');number.setAttribute('dominant-baseline','central');
+  number.setAttribute('font-size',label.length>=3?'26':'32');
+  if(label.length>=3){number.setAttribute('textLength','44');number.setAttribute('lengthAdjust','spacingAndGlyphs');}
+  number.textContent=label;svg.append(number);face.append(svg);
+ }
  const figures=new Map(),figureState=new Map(),passed=new Set();
  let figureSession,recentTruckStop;
  let arrivalMarker=null,arrivalTimer=null;
@@ -170,11 +207,12 @@ function bindRahyarMarkerHold(node,open){
   }
   return null;
  }
- function place(coord,kind,label,stop){
+ function place(coord,kind,label,stop,presentation=markerStyle()){
   const facility=facilitySignKinds.has(kind),warning=kind.startsWith('traffic-');
   const sign=facility||warning||kind==='speed'||kind==='city'||kind==='exit'||kind==='brake';
-  const node=document.createElement('div');
-  if(sign){
+  const figure=presentation==='figures'&&Object.hasOwn(people,kind);
+  const node=figure?person(kind,label):document.createElement('div');
+  if(sign&&!figure){
    if(kind==='speed')node.style.setProperty('--posted-speed-diameter',($('nav-shell')?.querySelector('.nav-current-speed')?.getBoundingClientRect().width||76)+'px');
    node.className='nav-posted-sign '+(facility?'nav-facility-sign':warning?'nav-traffic-sign':kind==='speed'?'nav-road-speed-post':kind==='exit'?'nav-city-post nav-exit-post':kind==='brake'?'nav-city-post nav-brake-post':'nav-city-post');
    node.setAttribute('role','img');node.setAttribute('aria-label',kind==='speed'?'Upcoming speed limit '+label+' '+speedUnit():kind==='exit'||kind==='brake'?label:'Entering '+label);
@@ -186,21 +224,14 @@ function bindRahyarMarkerHold(node,open){
      'small-stop':['▰','Emergency Stop Parking'],truck:['▰','Truck Stop'],'truck-fuel':['⛽','Truck Stop'],rest:['Ⓟ','Truck Parking · Rest Area'+(label.endsWith(' ←')?' ←':label.endsWith(' →')?' →':'')],
      parking:['Ⓟ','Truck Parking'],'parking-limit':['Ⓟ','Truck Parking · 24 HR Only'],'parking-overnight':['▰','Truck Parking · Overnight · 24 Hours'],inspection:['▰','Inspection Station'],scale:['▰','Truck Scale'],
      fuel:['⛽','Fuel'],police:['!','Police'],arrival:['⚑','Destination'],
-     'traffic-grade':[label.includes('Climb')?'◢':'◣',label],
+     'traffic-grade':[label.includes('Climb')?'◢':'◣',''],
      'traffic-left':['↶',''], 'traffic-right':['↷',''], 'traffic-winding':['↝',''], 'traffic-merge':['⤊',''], 'traffic-no-truck':['!','']
     };
-    const [art,caption]=signFaces[kind];
+    const [art,caption]=signFaces[kind]||['',''];
     symbol.textContent=art;symbol.setAttribute('aria-hidden','true');
-    if(warning&&document.createElementNS){
-     const ns='http://www.w3.org/2000/svg';
-     const panel=document.createElementNS(ns,'svg');panel.setAttribute('viewBox','0 0 64 64');
-     const outline=document.createElementNS(ns,'path');outline.setAttribute('d',kind==='traffic-no-truck'?'M32 5A27 27 0 1 1 32 59A27 27 0 0 1 32 5':'M32 3 L61 32 L32 61 L3 32 Z');
-     outline.setAttribute('fill',kind==='traffic-no-truck'?'white':'#ffcf40');
-     outline.setAttribute('stroke',kind==='traffic-no-truck'?'#ba1818':'#181818');outline.setAttribute('stroke-width','2');
-     const glyph=document.createElementNS(ns,'path');glyph.setAttribute('d',trafficSymbols[kind]);
-     glyph.setAttribute('fill',kind==='traffic-grade'?'#181818':'none');glyph.setAttribute('stroke','#181818');glyph.setAttribute('stroke-width','4');glyph.setAttribute('stroke-linejoin','round');
-     if(kind==='traffic-grade'&&label.includes('Descent'))glyph.setAttribute('transform','translate(64 0) scale(-1 1)');
-     panel.append(outline,glyph);symbol.replaceChildren(panel);
+    if(warning){
+     const image=document.createElement('img');image.alt='';image.src=warningSignArt(kind,label,coord);
+     symbol.replaceChildren(image);
     }
     if(facility&&['small-stop','truck','truck-fuel','rest','parking','parking-limit','parking-overnight'].includes(kind)&&document.createElementNS){
      const ns='http://www.w3.org/2000/svg';
@@ -213,7 +244,12 @@ function bindRahyarMarkerHold(node,open){
      else symbol.replaceChildren(truck);
     }
     face.append(symbol,caption);
-   }else face.textContent=label;
+    if(kind==='traffic-grade'){
+     const percent=label.match(/\b\d+(?:\.\d+)?%/)?.[0];
+     if(percent){const grade=document.createElement('small');grade.textContent=percent;face.append(grade);}
+    }
+   }else if(kind==='speed'&&document.createElementNS)speedSignNumeral(face,label);
+   else face.textContent=label;
    node.append(face);
   }
   if(stop?.confirmed)node.classList.add('nav-confirmed-truck-stop');
@@ -262,7 +298,8 @@ function bindRahyarMarkerHold(node,open){
   const visible=new Set();
   const editingStops=window.RahyarSharedPlaces?.editableTruckStops?.()??null;
   const reportedStops=window.RahyarSharedPlaces?.reportedTruckStops?.()||[];
-  const renderer=navigationReady?'3d':'2d';
+  const presentation=markerStyle();
+  const renderer=(navigationReady?'3d':'2d')+presentation;
   function show(coord,kind,label,stop,remaining=1000,identity=label){
    if(!coord)return;
    const id=[stop?.editing?'edit':'road',kind,stop?.id||identity].join(':');
@@ -286,7 +323,7 @@ function bindRahyarMarkerHold(node,open){
   function paint(id,state,remaining){
    if(state.renderer!==renderer){
     figures.get(id)?.remove();
-    figures.set(id,place(state.coord,state.kind,state.label,state.stop));
+    figures.set(id,place(state.coord,state.kind,state.label,state.stop,presentation));
     state.renderer=renderer;
    }
    if(state.kind!=='speed'&&!state.stop?.editing&&state.entryDistance>70){
@@ -300,23 +337,27 @@ function bindRahyarMarkerHold(node,open){
   const confirmation=recentTruckStop?.session===session&&recentTruckStop.until>Date.now()?recentTruckStop:null;
   if(navigationReady&&confirmation)show(confirmation.coord,'small-stop','Truck stop saved',confirmation,70);
   if(live){
+   const warnings=[];
    const grade=window.SeeLaneElevation?.roadsideAlert;
-   if(grade)show(roadsidePoint(grade.start),'traffic-grade',
-    (grade.downhill||grade.value<0?'Steep Descent':'Steep Climb')+(Number.isFinite(grade.value)?' · '+Math.abs(grade.value)+'%':''),
-    null,grade.start-progress,grade.id);
-   for(const step of typeof routeManeuvers==='undefined'?[]:routeManeuvers){
-    const distance=step.at-progress;
-    if(distance<=0||distance>1500)continue;
-    const type=step.speech?.type,modifier=step.speech?.modifier||'';
-    const kind=type==='merge'?'merge':type==='turn'&&modifier.includes('left')?'left':type==='turn'&&modifier.includes('right')?'right':null;
-    if(kind)show(roadsidePoint(step.at),'traffic-'+kind,'Upcoming '+kind,null,distance,step.at);
-   }
+   if(grade)warnings.push({at:grade.start,kind:'grade',
+    label:(grade.downhill||grade.value<0?'Steep Descent':'Steep Climb')+(Number.isFinite(grade.value)?' · '+Math.abs(grade.value)+'%':'')});
    for(const sign of typeof activeTrafficSigns==='undefined'?[]:activeTrafficSigns){
     const match=project(sign.coord),distance=match.along-progress;
     if(match.off>35||distance<=0||distance>1500)continue;
     const bearing=bearingBetween(pointOnRoute(match.along-25),pointOnRoute(match.along+25));
     if(!Number.isFinite(bearing)||Math.abs(((bearing-sign.bearing+540)%360)-180)>45)continue;
-    show(roadsidePoint(match.along),'traffic-'+sign.kind,sign.label,null,distance,sign.id);
+    warnings.push({at:match.along,kind:sign.kind,label:sign.label,mapped:true});
+   }
+   for(const step of typeof routeManeuvers==='undefined'?[]:routeManeuvers){
+    const distance=step.at-progress;
+    if(distance<=0||distance>1500)continue;
+    const type=step.speech?.type,modifier=step.speech?.modifier||'';
+    const kind=type==='merge'?(modifier.includes('left')?'merge-left':'merge'):
+      type==='turn'&&modifier.includes('left')?'left':type==='turn'&&modifier.includes('right')?'right':null;
+    if(kind)warnings.push({at:step.at,kind,label:'Upcoming '+kind});
+   }
+   for(const warning of distinctRoadWarnings(warnings)){
+    show(roadsidePoint(warning.at),'traffic-'+warning.kind,warning.label,null,warning.at-progress,Math.round(warning.at));
    }
    const brake=typeof nextBrakeCheck==='function'&&activeRouteVehicle==='truck'?nextBrakeCheck(2000):null;
    if(brake)show(roadsidePoint(brake.at),'brake','BRAKE CHECK',null,brake.at-progress,brake.sourceId||brake.osmId||brake.coord?.join(',')||brake.name||'brake');
@@ -373,7 +414,7 @@ function bindRahyarMarkerHold(node,open){
    }
    const removedStop=state.kind==='small-stop'&&!reportedStops.some(stop=>stop.id===state.stop?.id);
    const removedShared=state.stop?.shared&&!window.RahyarSharedPlaces?.figureActions?.(state.stop.id);
-   if(watch!==null&&state.kind!=='speed'&&!state.stop?.editing&&!(editingStops&&state.kind==='small-stop')&&!removedStop&&!removedShared&&coords.length>1){
+   if(watch!==null&&!(live&&state.kind.startsWith('traffic-'))&&state.kind!=='speed'&&!state.stop?.editing&&!(editingStops&&state.kind==='small-stop')&&!removedStop&&!removedShared&&coords.length>1){
     const point=project(state.coord);
     const remaining=point.along-progress;
     if(!live||point.off<600&&remaining>-Math.max(85,(lastAccuracyMeters||0)*2)&&remaining<3800){
@@ -384,14 +425,14 @@ function bindRahyarMarkerHold(node,open){
    }
    figures.get(id)?.remove();figures.delete(id);figureState.delete(id);
   }
-  alignRoadside();alignBrandPins();
+  alignRoadside();alignWarnings();alignBrandPins();
   if(navigationMap&&navigationMap!==collisionMap){collisionMap=navigationMap;collisionMap.on('move',scheduleAlignment);}
   if(map&&map!==collisionLeaflet){collisionLeaflet=map;map.on('move zoom',scheduleAlignment);}
  }
  let collisionMap=null,collisionLeaflet=null,alignmentFrame;
  function scheduleAlignment(){
   if(alignmentFrame)return;
-  alignmentFrame=requestAnimationFrame(()=>{alignmentFrame=null;alignRoadside();alignBrandPins();});
+  alignmentFrame=requestAnimationFrame(()=>{alignmentFrame=null;alignRoadside();alignWarnings();alignBrandPins();});
  }
  function truckStopSide(heading,direction){
   const bearings={Northbound:0,Eastbound:90,Southbound:180,Westbound:270};
@@ -433,6 +474,25 @@ function bindRahyarMarkerHold(node,open){
    anchor.style.translate=(nx*shift)+'px '+(ny*shift)+'px';
   }
  }
+ function alignWarnings(){
+  const placed=[];
+  for(const [id] of [...figureState].filter(([,state])=>state.kind.startsWith('traffic-')).sort((a,b)=>project(a[1].coord).along-project(b[1].coord).along)){
+   const anchor=figures.get(id)?.getElement?.();
+   const sign=anchor?.querySelector('.nav-posted-sign');
+   if(!sign)continue;
+   const bounds=sign.getBoundingClientRect();
+   let y=0;
+   for(const other of placed){
+    if(bounds.left<other.right+6&&bounds.right>other.left-6&&bounds.top+y<other.bottom+6&&bounds.bottom+y>other.top-6)y=other.top-bounds.bottom-6;
+   }
+   placed.push({left:bounds.left,right:bounds.right,top:bounds.top+y,bottom:bounds.bottom+y});
+   if(y){
+    const x=Number(anchor.dataset.roadOffset||0),offset=Number(anchor.dataset.roadOffsetY||0)+y;
+    anchor.dataset.roadOffsetY=String(offset);
+    anchor.style.translate=x+'px '+offset+'px';
+   }
+  }
+ }
  function alignBrandPins(){
   const obstacles=[...figures.values()].map(marker=>marker.getElement?.()?.querySelector('.nav-posted-sign')).filter(Boolean).map(node=>node.getBoundingClientRect());
   for(const marker of brandPins.values()){
@@ -469,7 +529,7 @@ function bindRahyarMarkerHold(node,open){
   recentTruckStop={id,coord,direction,confirmed:true,session,until:Date.now()+7000};
   update();
  }
- window.RahyarPlaceGraphics={update,arrival,confirmTruckStop,hasVisibleLogo,hasVisibleRoadsideSign(place){
+ window.RahyarPlaceGraphics={update,arrival,confirmTruckStop,markerStyle,setMarkerStyle,hasVisibleLogo,hasVisibleRoadsideSign(place){
   return [...figureState].some(([id,state])=>figures.has(id)&&hav(state.coord,place.coord)<25&&
    (state.kind===place.kind||fuelPlace(state)&&fuelPlace(place)));
  }};
