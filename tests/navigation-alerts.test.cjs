@@ -47,7 +47,7 @@ test('road map markers distinguish signals and the two enforcement camera types'
     {type:'node',id:3,lat:51,lon:-114},
     {type:'relation',tags:{enforcement:'traffic_signals'},members:[{type:'node',role:'device',ref:3}]},
   ]});
-  vm.runInContext(fs.readFileSync('dist/road-map-markers.js','utf8'),context);
+  vm.runInContext(fs.readFileSync('dist/road-control-topology.js','utf8'),context);vm.runInContext(fs.readFileSync('dist/road-map-markers.js','utf8'),context);
   assert.deepEqual(Array.from(vm.runInContext('mappedRoadPoints(elements)',context),point=>point.kind),['signals','speed','redlight']);
 });
 

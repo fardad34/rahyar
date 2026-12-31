@@ -75,3 +75,13 @@ test('stored OSM stop signs remain visible when the live source is unavailable',
   assert(result.points.some(point=>point.kind==='stop'&&point.id===id));
  }
 });
+
+test('reported highway signal locations retain approach geometry when live map inventory is down',async()=>{
+ const handler=createHandler({fetcher:async()=>({ok:false})});
+ const res={status(code){this.code=code;return this;},setHeader(){},json(value){return value;}};
+ const coord=[-99.9617119,49.886909],cell=coord.slice().reverse().map(value=>Math.floor(value/.014)).join(',');
+ const data=await handler({method:'GET',url:'/api/urban-signs?cell='+cell},res);
+ assert.equal(res.code,200);
+ assert.equal(data.osmStatus,'snapshot');
+ assert(data.points.find(point=>point.id===9406440525).approaches.some(approach=>approach.incoming&&approach.forward));
+});

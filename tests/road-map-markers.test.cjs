@@ -1,4 +1,4 @@
-const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');const c={};vm.createContext(c);vm.runInContext(fs.readFileSync('dist/road-map-markers.js','utf8'),c);
+const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');const c={};vm.createContext(c);vm.runInContext(fs.readFileSync('dist/road-control-topology.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/road-map-markers.js','utf8'),c);
 test('milestones require mapped distance, never infer kilometre number from a reference or trip distance',()=>{const rows=c.mappedMilestones([{type:'node',lat:49,lon:-86,tags:{highway:'milestone',ref:'station-900'}},{type:'node',lat:49,lon:-86,tags:{highway:'milestone',distance:'123.5'}},{type:'node',lat:49,lon:-86,tags:{highway:'milestone',distance:'70 mi'}}]);assert.equal(rows.length,2);assert.equal(rows[0].label,'km 123.5');assert.equal(rows[1].label,'70 mi');});
 test('camera relations distinguish red-light devices from ordinary traffic signals',()=>{const rows=c.mappedRoadPoints([{type:'relation',tags:{enforcement:'traffic_signals'},members:[{type:'node',role:'device',ref:10}]},{type:'node',id:10,lat:49,lon:-86,tags:{}},{type:'node',id:11,lat:49,lon:-86,tags:{highway:'traffic_signals'}}]);assert.equal(rows[0].kind,'redlight');assert.equal(rows[1].kind,'signals');});
 
@@ -51,4 +51,36 @@ test('roadside offset stays on the right for all four projected travel direction
     const actual=c.rightShoulderOffset(origin,{x,y},20);
     assert.ok(actual[0]===rightX&&actual[1]===rightY);
   }
+});
+
+test('both westbound Trans-Canada lights in Brandon survive without cross-street or eastbound lights',()=>{
+ const {points}=require('../api/data/osm-highway-signals.json');
+ // Highway 1 westbound coordinates from a routed OSM test across both intersections.
+ const route=[[-99.937995,49.886923],[-99.948772,49.886923],[-99.962041,49.886909],[-99.969,49.88691]];
+ const distance=(a,b)=>Math.hypot((a[0]-b[0])*71650,(a[1]-b[1])*111195);
+ const starts=[0];for(let i=1;i<route.length;i++)starts.push(starts.at(-1)+distance(route[i-1],route[i]));
+ const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+ const options={zoom:16,route:true,distance,length:starts.at(-1),locate:p=>{
+  let best={off:Infinity};
+  for(let i=1;i<route.length;i++){
+   const a=route[i-1],b=route[i],fraction=Math.max(0,Math.min(1,(p[0]-a[0])/(b[0]-a[0])));
+   const off=distance(p,mix(a,b,fraction));
+   if(off<best.off)best={off,along:starts[i-1]+fraction*(starts[i]-starts[i-1])};
+  }
+  return best;
+ },pointAt:along=>{
+  const i=Math.max(1,starts.findIndex(value=>value>=along));
+  return mix(route[i-1],route[i],(along-starts[i-1])/(starts[i]-starts[i-1]));
+ }};
+ const drawn=c.chooseRoadSigns(points,options);
+ assert.deepEqual(Array.from(drawn,p=>p.id),[9406440525,10250518638]);
+});
+
+test('a connected short incoming signal approach remains visible at a split intersection',()=>{
+ const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ const result=c.chooseRoadSigns([
+  {kind:'signals',lon:20,lat:0,approaches:[{path:[[12,0]],incoming:true}]},
+  {kind:'signals',lon:60,lat:0,approaches:[{path:[[60,8]],incoming:true}]}
+ ],{zoom:16,route:true,length:100,distance,locate:([along,off])=>({along,off:Math.abs(off)}),pointAt:x=>[x,0]});
+ assert.deepEqual(Array.from(result,p=>p.lon),[20]);
 });

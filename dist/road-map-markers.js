@@ -26,37 +26,11 @@ function mappedRoadPoints(elements) {
       if (member.type === 'node' && member.role === 'device') cameras.set(member.ref,kind);
     }
   }
-  const signs=new Set(elements.filter(node=>node.type==='node'&&['stop','traffic_signals'].includes(node.tags?.highway)).map(node=>node.id));
-  const approaches=new Map();
-  for(const way of elements){
-    if(way.type!=='way'||!way.nodes||!way.geometry||way.tags?.access==='private')continue;
-    const oneway=String(way.tags?.oneway||'');
-    way.nodes.forEach((id,index)=>{
-      if(!signs.has(id))return;
-      if(!approaches.has(id))approaches.set(id,new Map());
-      const node=way.geometry[index];
-      if(!node)return;
-      for(const step of [-1,1]){
-        const adjacent=way.nodes[index+step];
-        if(adjacent===undefined)continue;
-        const forward=step<0;
-        const incoming=oneway==='-1'?!forward:oneway==='yes'||oneway==='1'||oneway==='true'||way.tags?.junction==='roundabout'?forward:true;
-        const path=[];
-        for(let cursor=index+step;way.geometry[cursor]&&path.length<8;cursor+=step){
-          const point=way.geometry[cursor];
-          path.push([point.lon,point.lat]);
-          if(Math.hypot(point.lon-node.lon,point.lat-node.lat)>.00035)break;
-        }
-        const tagged=approaches.get(id);
-        const existing=tagged.get(adjacent);
-        if(!existing||incoming&&!existing.incoming)tagged.set(adjacent,{path,incoming,forward});
-      }
-    });
-  }
+  const approaches=roadControlApproaches(elements);
   return elements.filter(node => node.type === 'node' && Number.isFinite(node.lat) && Number.isFinite(node.lon)).flatMap(node => {
     const kind = cameras.get(node.id) || (node.tags?.railway==='level_crossing'?'rail_crossing':node.tags?.highway === 'speed_camera' ? 'speed' :
       node.tags?.highway === 'traffic_signals' ? 'signals' : node.tags?.highway === 'stop' ? 'stop' : null);
-    return kind?[{kind,lat:node.lat,lon:node.lon,direction:node.tags?.[kind==='signals'?'traffic_signals:direction':'stop:direction']||node.tags?.direction,stopType:node.tags?.stop,approaches:[...(approaches.get(node.id)?.values()||[])]}]:[];
+    return kind?[{id:node.id,kind,lat:node.lat,lon:node.lon,direction:node.tags?.[kind==='signals'?'traffic_signals:direction':'stop:direction']||node.tags?.direction,stopType:node.tags?.stop,approaches:[...(approaches.get(node.id)?.values()||[])]}]:[];
   });
 }
 
@@ -74,19 +48,24 @@ function controlAppliesToRoute(point,match,locate,distance){
  const coord=[point.lon,point.lat];
  return incoming.some(approach=>{
   if(relative&&approach.forward!==(direction==='FORWARD'))return false;
-  let previous=coord,remaining=16;
+  let previous=coord,travelled=0;
+  const minimum=point.kind==='signals'?6:16;
   for(const next of approach.path){
    const leg=distance(previous,next);
-   if(leg>=remaining){
-    const sample=previous.map((value,index)=>value+(next[index]-value)*remaining/leg);
+   if(!(leg>0))continue;
+   const travelledNext=travelled+leg;
+   if(travelledNext>=minimum){
+    const at=Math.min(travelledNext,16);
+    const sample=previous.map((value,index)=>value+(next[index]-value)*(at-travelled)/leg);
     if(Number.isFinite(bearing)&&bearing<360){
      const heading=bearingBetween(sample,coord);
      if(!Number.isFinite(heading)||Math.abs(((bearing-heading+540)%360)-180)>45)return false;
     }
-    const onRoute=locate(sample);
-    return onRoute.off<=7&&match.along-onRoute.along>=7&&match.along-onRoute.along<=28;
+    const onRoute=locate(sample),ahead=match.along-onRoute.along;
+    if(onRoute.off<=7&&ahead>=at*.7&&ahead<=at+12)return true;
+    if(at===16)return false;
    }
-   remaining-=leg;
+   travelled=travelledNext;
    previous=next;
   }
   return false;
@@ -280,9 +259,19 @@ function paintMunicipalAttribution(sources){
   municipalAttributions.add(source.name);
  }
 }
+function mergeRoadControlInventories(primary,secondary){
+ const points=[...primary];
+ for(const point of secondary){
+  const existing=points.findIndex(other=>other.kind===point.kind&&
+    (point.id!=null&&point.id===other.id||hav([point.lon,point.lat],[other.lon,other.lat])<=3));
+  if(existing<0)points.push(point);
+  else if(point.approaches?.length&&!points[existing].approaches?.length)points[existing]=point;
+ }
+ return points;
+}
 function paintRoadPoints(cell,lat,lng){
  const mapped=urbanSignCell?.cell===cell?urbanSignCell.points:null;
- const points=[...roadMarkerPoints,...(mapped||[]).filter(point=>!roadMarkerPoints.some(other=>other.kind===point.kind&&hav([point.lon,point.lat],[other.lon,other.lat])<=8))];
+ const points=mergeRoadControlInventories(roadMarkerPoints,mapped||[]);
  const zoom=activeRoadMarkerMap()?.getZoom()||0;
  const route=typeof coords!=='undefined'&&coords.length>1;
  const navigating=route&&typeof watch!=='undefined'&&watch!==null;
@@ -320,7 +309,7 @@ async function refreshRoadMapMarkers() {
   if(cell===activeRoadMarkerCell){const data=await roadMarkerCache.get(cell);if(data){activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[];mappedCoveredWays=data.coveredWays||[];activeGradeSigns=data.gradeSigns||[];activeTrafficSigns=data.trafficSigns||[];mappedRoadSurfaces=data.roadSurfaces||[];updateKilometreMarker(data.milestones);paintRoadPoints(cell,lat,lng);}return;}
   activeRoadMarkerCell = cell;roadMarkerPoints=[];
   const inventoryCell=Math.floor(lat/grid)+','+Math.floor(lng/grid);
-  const inventoryQuery='?cell='+encodeURIComponent(inventoryCell);
+  const inventoryQuery='?cell='+encodeURIComponent(inventoryCell)+'&v=approaches';
   void getJSON('/api/urban-signs'+inventoryQuery,{},18000).catch(error=>{
     if(error.status!==404)throw error;
     return getJSON('/.netlify/functions/urban-signs'+inventoryQuery,{},18000);
