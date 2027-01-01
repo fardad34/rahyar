@@ -35,7 +35,7 @@ module.exports=async(req,res)=>{
      method:'POST',headers:{apikey:key,Authorization:token,'Content-Type':'application/json'},
      body:'{}',signal:AbortSignal.timeout(7000)
     });
-    if(role.ok&&await role.json()===true)return res.status(200).json({allowed:true});
+    if(role.ok&&await role.json()===true)return res.status(200).json({allowed:true,verifiedAdministrator:true});
     if(role.status===401)return res.status(401).json({error:'Your sign-in expired. Sign in again.'});
     if(!role.ok)throw Error('Administrator verification unavailable');
    }

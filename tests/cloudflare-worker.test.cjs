@@ -13,6 +13,10 @@ test('the parallel Worker keeps beta admission, the existing truck profile, and 
     if (String(url).endsWith('/rest/v1/rpc/seelane_beta_check')) {
       return Response.json({enabled: true, allowed: JSON.parse(options.body).proof === proof});
     }
+    if (String(url).endsWith('/rest/v1/rpc/seelane_beta_enter')) return Response.json(false);
+    if (String(url).endsWith('/rest/v1/rpc/rahyar_claim_admin')) {
+      return Response.json(options.headers.Authorization === 'Bearer administrator');
+    }
     if (String(url).endsWith('/route')) {
       truckRequests++;
       const body = JSON.parse(options.body);
@@ -22,7 +26,7 @@ test('the parallel Worker keeps beta admission, the existing truck profile, and 
     }
     throw new Error('Unexpected upstream');
   };
-  const env = {ASSETS: {fetch: request => new Response(new URL(request.url).pathname)}};
+  const env = {RAHYAR_PARALLEL_ADMIN_SECRET: 'private-test-secret', ASSETS: {fetch: request => new Response(new URL(request.url).pathname)}};
   const send = (path, init) => worker.fetch(new Request('https://preview.example' + path, init), env);
   try {
     assert.equal(await (await send('/')).text(), '/index.html');
@@ -32,6 +36,18 @@ test('the parallel Worker keeps beta admission, the existing truck profile, and 
     assert.equal((await send('/.netlify/functions/route')).status, 403);
     assert.equal((await send('/road-test.html')).headers.get('location'), '/beta.html');
     assert.equal(truckRequests, 0);
+    const activate = token => send('/api/seelane-access', {
+      method: 'POST', headers: {authorization: 'Bearer ' + token}, body: '{}'
+    });
+    assert.equal((await activate('tester')).status, 403);
+    const admin = await activate('administrator');
+    const adminCookie = admin.headers.get('set-cookie').split(';')[0];
+    assert.match(admin.headers.get('set-cookie'), /Secure; HttpOnly; SameSite=Lax/);
+    const adminState = cookie => send('/api/seelane-access', {headers: {cookie}}).then(response => response.json());
+    assert.equal((await adminState(adminCookie)).allowed, true);
+    assert.equal((await adminState(adminCookie + 'a')).allowed, false);
+    assert.equal((await send('/road-test', {headers: {cookie: adminCookie}})).status, 200);
+
     const cookie = '__Host-seelane=' + proof;
     const route = await send('/api/route', {
       method: 'POST', headers: {cookie}, body: JSON.stringify({

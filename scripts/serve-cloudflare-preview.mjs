@@ -51,7 +51,7 @@ createServer(async (incoming, outgoing) => {
     const queryStart = incoming.url.indexOf('?');
     url.pathname = queryStart === -1 ? incoming.url : incoming.url.slice(0, queryStart);
     if (queryStart !== -1) url.search = incoming.url.slice(queryStart);
-    const response = await worker.fetch(new Request(url, options), {ASSETS});
+    const response = await worker.fetch(new Request(url, options), {ASSETS, RAHYAR_PARALLEL_ADMIN_SECRET: process.env.RAHYAR_PARALLEL_ADMIN_SECRET});
     for (const [name, value] of response.headers) {
       if (name !== 'set-cookie') outgoing.setHeader(name, value);
     }

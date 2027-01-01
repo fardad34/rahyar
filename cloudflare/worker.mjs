@@ -1,3 +1,4 @@
+import {createHmac, timingSafeEqual} from 'node:crypto';
 // Use the existing request/response handler contract on Workers.
 import adapter from '../netlify/lib/http-adapter.cjs';
 import ask from '../api/ask.js';
@@ -65,11 +66,41 @@ async function call(handler, request) {
   });
 }
 
-async function checkAccess(request) {
+const adminCookie = '__Host-rahyar-parallel-admin';
+const adminSessionSeconds = 12 * 3600;
+
+function adminProof(expires, key) {
+  return createHmac('sha256', key).update(adminCookie + ':' + expires).digest('hex');
+}
+
+function hasAdminSession(request, key) {
+  if (!key) return false;
+  const value = request.headers.get('cookie')?.split(/;\s*/).find(part => part.startsWith(adminCookie + '='));
+  const match = value?.slice(adminCookie.length + 1).match(/^(\d{10})\.([a-f0-9]{64})$/);
+  if (!match || Number(match[1]) <= Math.floor(Date.now() / 1000)) return false;
+  return timingSafeEqual(Buffer.from(match[2], 'hex'), Buffer.from(adminProof(match[1], key), 'hex'));
+}
+
+async function accessResponse(request, key) {
+  const response = await call(handlers['seelane-access'], request);
+  if (!response.ok || !key) return response;
+  const status = await response.clone().json();
+  if (request.method === 'GET' && status.enabled === true && hasAdminSession(request, key)) {
+    return noStoreJson({...status, allowed: true}, 200);
+  }
+  if (request.method === 'POST' && status.verifiedAdministrator === true) {
+    const expires = Math.floor(Date.now() / 1000) + adminSessionSeconds;
+    response.headers.set('Set-Cookie', adminCookie + '=' + expires + '.' + adminProof(expires, key)
+      + '; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=' + adminSessionSeconds);
+  }
+  return response;
+}
+
+async function checkAccess(request, key) {
   const check = new Request(new URL('/api/seelane-access', request.url), {
     headers: {cookie: request.headers.get('cookie') || ''}
   });
-  const result = await call(handlers['seelane-access'], check);
+  const result = await accessResponse(check, key);
   if (!result.ok) return null;
   const state = await result.json();
   return typeof state.enabled === 'boolean' && typeof state.allowed === 'boolean' ? state : null;
@@ -80,7 +111,7 @@ export default {
     const path = new URL(request.url).pathname;
     const endpoint = path.match(/^\/(?:api|\.netlify\/functions)\/([a-z-]+)\/?$/)?.[1];
     if (endpoint === 'route' || recoveryPaths.has(path)) {
-      const gate = await checkAccess(request);
+      const gate = await checkAccess(request, env.RAHYAR_PARALLEL_ADMIN_SECRET);
       if (!gate) return noStoreJson({error: 'Access verification unavailable'}, 503);
       if (gate.enabled && !gate.allowed) {
         if (endpoint) return noStoreJson({error: 'SeeLane beta activation required'}, 403);
@@ -93,6 +124,7 @@ export default {
       headers.set('Cache-Control', 'private, no-store');
       return new Response(asset.body, {status: asset.status, headers});
     }
+    if (endpoint === 'seelane-access') return accessResponse(request, env.RAHYAR_PARALLEL_ADMIN_SECRET);
     if (endpoint === 'urban-signs') return call(urbanHandler(env.RAHYAR_URBAN_CACHE), request);
     if (endpoint && Object.hasOwn(handlers, endpoint)) return call(handlers[endpoint], request);
     if (path.startsWith('/api/') || path.startsWith('/.netlify/functions/')) {
