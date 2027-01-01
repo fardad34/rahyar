@@ -4,7 +4,7 @@ const RahyarAddressSync = (() => {
   const legacyKey = 'rahyar.savedPlaces';
   const claimKey = legacyKey + '.importOwner';
   const claimOwner=()=>{try{return localStorage.getItem(claimKey);}catch{return null;}};
-  let current = null, render;
+  let current = null, render, renderStatus;
   const read = (key,fallback) => {
     try {return JSON.parse(localStorage.getItem(key)) ?? fallback;}
     catch {return fallback;}
@@ -54,10 +54,13 @@ const RahyarAddressSync = (() => {
   async function sync() {
     const state=current;
     const client=window.RahyarCloud?.client();
-    if(!state?.owner||!client||!navigator.onLine)return;
+    if(!state?.owner)return;
+    if(!navigator.onLine){renderStatus('offline');return;}
+    if(!client){renderStatus('retry');return;}
     if(state.busy){state.again=true;return;}
     state.busy=true;
     state.again=false;
+    if(!state.loaded)renderStatus('loading');
     const active=()=>current===state&&owner()===state.owner;
     try {
       await importLegacy(state);
@@ -92,11 +95,14 @@ const RahyarAddressSync = (() => {
         else merged.delete(id);
       }
       persist(state,[...merged.values()],pending);
+      state.loaded=true;
+      renderStatus('ready');
       if(JSON.stringify(state.lastPublished)!==JSON.stringify(state.items)){
         state.lastPublished=state.items;
         publish(state);
       }
     }catch {
+      if(active())renderStatus('retry');
       if(active()&&Object.keys(state.pending).length){
         const status=document.getElementById('saved-places-status');
         if(status)status.textContent='Saved locally. Account sync will retry.';
@@ -114,11 +120,13 @@ const RahyarAddressSync = (() => {
     const items=user?validItems(cached.items):validItems(read(key,[]));
     current={owner:user,key,items,pending:cached.pending||{},imported:cached.imported===true,lastPublished:items};
     publish(current);
+    renderStatus(user?'loading':'guest');
     void sync();
   }
   return {
-    init(onChange){
+    init(onChange,onStatus){
       render=onChange;
+      renderStatus=onStatus;
       switchAccount();
       window.addEventListener('rahyar:account-state',switchAccount);
       window.addEventListener('online',switchAccount);

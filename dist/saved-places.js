@@ -51,7 +51,25 @@ function refreshSavedPlaces() {
     return RahyarAddressSharing.row(item,button);
   }));
   RahyarAddressSharing.refreshActions();
-  $('saved-address-empty').hidden = Boolean(items.length);
+  refreshSavedAddressStatus();
+}
+
+let savedAddressStatus = 'guest';
+
+function refreshSavedAddressStatus(status = savedAddressStatus) {
+  savedAddressStatus = status;
+  const empty = $('saved-address-empty');
+  const action = $('saved-address-account-action');
+  empty.hidden = Boolean(savedPlaces.length) && status !== 'retry';
+  empty.textContent = {
+    guest: 'Sign in to see the addresses saved to your Rahyar account.',
+    offline: 'Connect to the internet to sync saved addresses.',
+    loading: 'Loading your saved addresses…',
+    retry: 'Saved addresses could not sync. Try again.',
+    ready: 'No saved addresses yet.'
+  }[status];
+  action.hidden = status !== 'guest' && status !== 'retry';
+  action.textContent = status === 'guest' ? 'Open account' : 'Retry sync';
 }
 
 function showSavedAddress(view, item = null, place = null) {
@@ -95,6 +113,14 @@ function openSavePlace(place, item = null) {
 
 function initSavedPlaces() {
   RahyarAddressSharing.setup();
+  $('saved-address-account-action').onclick = () => {
+    if(savedAddressStatus === 'guest'){
+      closeAppDialog($('save-place-dialog'));
+      $('open-account').click();
+      return;
+    }
+    void RahyarAddressSync.refresh();
+  };
   let addressOwner=window.RahyarCloud?.user?.id;
   RahyarAddressSync.init(items=>{
     const account=window.RahyarCloud?.user?.id;
@@ -106,7 +132,7 @@ function initSavedPlaces() {
     savedPlaces=items;
     refreshSavedPlaces();
     document.dispatchEvent(new Event('rahyar:saved-addresses'));
-  });
+  },refreshSavedAddressStatus);
   $('saved-places').onchange = () => {
     $('use-saved-place').disabled = !$('saved-places').value;
     $('remove-saved-place').disabled = !$('saved-places').value;
