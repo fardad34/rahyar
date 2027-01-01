@@ -1,7 +1,7 @@
 'use strict';
 (() => {
  if(window.rahyarMapFirst)return;
- if(!location.hostname.endsWith('.netlify.app'))return;
+ if(!['.netlify.app','.workers.dev','.preview.chatgpt.site'].some(domain=>location.hostname.endsWith(domain)))return;
  let checking=false;
  async function check(){
   if(checking||document.hidden||!navigator.onLine)return;

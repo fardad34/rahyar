@@ -28,3 +28,7 @@ dist/road-test.html
 
 /dist/vendor/hls.min.js
 /dist/vendor/hls-LICENSE
+
+.wrangler/
+.dev.vars
+.dev.vars.*

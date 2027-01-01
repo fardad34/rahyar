@@ -19,7 +19,10 @@
     "test:integration": "node --env-file-if-exists=.env.local tests/integration/reports.live.cjs",
     "test:browser": "node tests/integration/reports.browser.cjs",
     "test:roadtest": "node tests/integration/roadtest.browser.cjs",
-    "test:ui": "node tests/integration/navigation-ui.browser.cjs"
+    "test:ui": "node tests/integration/navigation-ui.browser.cjs",
+    "dev:cloudflare": "wrangler dev --local",
+    "deploy:cloudflare": "npm run build && wrangler deploy",
+    "preview:cloudflare": "node --use-env-proxy --env-file-if-exists=.dev.vars scripts/serve-cloudflare-preview.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "11.1.15",
@@ -31,6 +34,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "esbuild": "0.28.2",
-    "supabase": "3.2.0"
+    "supabase": "3.2.0",
+    "wrangler": "4.177.0"
   }
 }
