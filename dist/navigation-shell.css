@@ -9,7 +9,6 @@ body.navigation-redesign> :not(#nav-shell):not(#offline-banner):not(dialog):not(
 .nav-map-stage #navigation-map.ready{height:100%!important}
 .nav-map-stage .map-heading,.nav-map-stage .map-footer,.nav-map-stage .map-guidance-card,.nav-map-stage .map-settings-menu,.nav-map-stage #map-pin-help,.nav-map-stage .traffic-legend,.nav-map-stage #station-warning-notice{display:none!important}
 .nav-map-stage .leaflet-control-zoom{display:none}.nav-map-stage .leaflet-control-attribution,.nav-map-stage .maplibregl-ctrl-bottom-right{bottom:114px!important;font-size:9px}.nav-map-stage .maplibregl-ctrl-attrib{font-size:9px}
-.nav-shell::before{content:'';position:absolute;inset:0 0 auto;height:160px;background:linear-gradient(#08131dd9,transparent);pointer-events:none;z-index:2}
 .nav-header{position:absolute;z-index:5;top:max(16px,env(safe-area-inset-top));left:max(24px,env(safe-area-inset-left));right:max(24px,env(safe-area-inset-right));height:48px;display:flex;align-items:center;gap:20px;border:0;margin:0;padding:0;background:none;width:auto;max-width:none}
 .nav-brand{display:flex;gap:8px;align-items:center;color:white;text-decoration:none;flex-shrink:0}.nav-brand>svg{width:42px;height:38px}.nav-brand span{display:grid;line-height:1.05}.nav-brand b{font-size:19px;font-weight:700}.nav-brand strong{font-size:12px;letter-spacing:.4px;margin-top:3px}
 .nav-header-tools{display:flex;align-items:center;gap:10px;margin-left:auto;order:3}
