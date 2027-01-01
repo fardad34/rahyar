@@ -84,3 +84,42 @@ test('a connected short incoming signal approach remains visible at a split inte
  ],{zoom:16,route:true,length:100,distance,locate:([along,off])=>({along,off:Math.abs(off)}),pointAt:x=>[x,0]});
  assert.deepEqual(Array.from(result,p=>p.lon),[20]);
 });
+
+test('a signal beyond the crossing is placed before the junction in map coordinates',()=>{
+ const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ const options={zoom:16,route:true,length:100,distance,locate:([along,off])=>({along,off:Math.abs(off)}),pointAt:x=>[x,0]};
+ const signal={kind:'signals',lon:40,lat:0,approaches:[{incoming:true,path:[[17,0]],junction:[29,0]}]};
+ for(const zoom of [13,16,20]){
+  const [shown]=c.chooseRoadSigns([signal],{...options,zoom});
+  assert.deepEqual(Array.from(shown.anchor),[24,0]);
+  const base=c.geographicSignalPosition(shown.anchor,shown.before,shown.after);
+  assert.equal(base[0],24);
+  assert(base[1]<0);
+ }
+ assert.equal(c.chooseRoadSigns([signal],{...options,progress:36}).length,0);
+});
+
+test('Highway 1 replay through Redcliff and Medicine Hat retains five signals for the travelled carriageway',()=>{
+ const route=require('./fixtures/medicine-hat-redcliff-highway1.json').coordinates;
+ const {points}=require('../api/data/osm-highway-signals.json');
+ const distance=(a,b)=>Math.hypot((a[0]-b[0])*71500,(a[1]-b[1])*111320);
+ const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
+ const lengths=[0];for(let i=1;i<route.length;i++)lengths.push(lengths.at(-1)+distance(route[i-1],route[i]));
+ const locate=point=>{
+  let best={off:Infinity};
+  for(let i=1;i<route.length;i++){
+   const a=route[i-1],b=route[i],x=(b[0]-a[0])*71500,y=(b[1]-a[1])*111320;
+   const t=Math.max(0,Math.min(1,((point[0]-a[0])*71500*x+(point[1]-a[1])*111320*y)/(x*x+y*y||1)));
+   const off=distance(point,mix(a,b,t));
+   if(off<best.off)best={off,along:lengths[i-1]+(lengths[i]-lengths[i-1])*t};
+  }
+  return best;
+ };
+ const pointAt=at=>{
+  const i=Math.max(1,lengths.findIndex(value=>value>=at));
+  return mix(route[i-1],route[i],(at-lengths[i-1])/(lengths[i]-lengths[i-1]));
+ };
+ const drawn=c.chooseRoadSigns(points,{zoom:16,route:true,distance,locate,length:lengths.at(-1),pointAt});
+ assert.deepEqual(Array.from(drawn,p=>p.id).sort((a,b)=>a-b),[567247280,1119627508,2126661856,2126685506,14042135938]);
+ assert(drawn.every(p=>locate(p.anchor).along<locate([p.lon,p.lat]).along));
+});

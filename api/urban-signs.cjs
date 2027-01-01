@@ -61,7 +61,7 @@ function createHandler({store,fetcher=fetch,now=Date.now}={}){
   const [i,j]=value.split(',').map(Number),lat=i*grid,lon=j*grid;
   if(lat< -90||lat>90||lon< -180||lon>180)return res.status(400).json({error:'Invalid map cell'});
   const bounds=[Math.max(-90,lat-grid/2),Math.max(-180,lon-grid/2),Math.min(90,lat+grid*1.5),Math.min(180,lon+grid*1.5)];
-  const key='urban-sign-v3/'+i+'/'+j;
+  const key='urban-sign-v4/'+i+'/'+j;
   let entry;
   try{entry=await store?.get(key,{type:'json'});}catch{ /* Try the upstream inventory. */ }
   if(!entry||now()-entry.updatedAt>=maximumAge){

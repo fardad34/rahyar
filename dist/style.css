@@ -1135,8 +1135,8 @@ body.driving .cloud-panel { display:none; }
   aspect-ratio:2 / 3;
 }
 .roadside-map-sign[data-road-sign="signals"] {
-  width:clamp(54px, 7vw, 75px);
-  height:clamp(105px, 15vw, 146px);
+  width:clamp(72px, 9.3vw, 100px);
+  height:clamp(140px, 20vw, 195px);
 }
 
 .roadside-map-sign[data-road-sign="stop"] { width:clamp(78px, 11.4vw, 114px); }

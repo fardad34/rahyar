@@ -46,10 +46,11 @@ function controlAppliesToRoute(point,match,locate,distance){
  // A bidirectional or multi-arm stop needs an explicit approach or all-way tagging.
  if(point.kind==='stop'&&!explicit&&point.stopType!=='all'&&incoming.length!==1)return false;
  const coord=[point.lon,point.lat];
- return incoming.some(approach=>{
+ return incoming.find(approach=>{
   if(relative&&approach.forward!==(direction==='FORWARD'))return false;
   let previous=coord,travelled=0;
-  const minimum=point.kind==='signals'?6:16;
+  const signal=point.kind==='signals';
+  const minimum=signal?5:16;
   for(const next of approach.path){
    const leg=distance(previous,next);
    if(!(leg>0))continue;
@@ -62,7 +63,7 @@ function controlAppliesToRoute(point,match,locate,distance){
      if(!Number.isFinite(heading)||Math.abs(((bearing-heading+540)%360)-180)>45)return false;
     }
     const onRoute=locate(sample),ahead=match.along-onRoute.along;
-    if(onRoute.off<=7&&ahead>=at*.7&&ahead<=at+12)return true;
+    if(onRoute.off<=(signal?9:7)&&ahead>=at*.8&&ahead<=at+10)return true;
     if(at===16)return false;
    }
    travelled=travelledNext;
@@ -79,13 +80,21 @@ function chooseRoadSigns(points,{zoom,route,locate,pointAt,distance,length,progr
   if(!route){available.push(point);continue;}
   const match=locate([point.lon,point.lat]);
   if(!Number.isFinite(match.off)||match.off>25||!Number.isFinite(match.along))continue;
-  const before=pointAt(Math.max(0,match.along-6)),after=pointAt(Math.min(length,match.along+6));
-  const anchor=pointAt(match.along);
-  if(!anchor||!before||!after)continue;
+  let at=match.along;
   if(point.kind==='stop'||point.kind==='signals'){
-   if(match.off>9||match.along<progress-4||!controlAppliesToRoute(point,match,locate,distance))continue;
+   if(match.off>(point.kind==='signals'?12:9)||match.along<progress-4)continue;
+   const approach=controlAppliesToRoute(point,match,locate,distance);
+   if(!approach)continue;
+   if(point.kind==='signals'){
+    const junction=approach.junction&&locate(approach.junction);
+    if(junction&&junction.off<=9&&junction.along<=at&&at-junction.along<=35)at=junction.along;
+    if(at<progress-4)continue;
+    at=Math.max(0,at-5);
+   }
   }
-  available.push({...point,anchor,before,after});
+  const before=pointAt(Math.max(0,at-6)),after=pointAt(point.kind==='signals'?at:Math.min(length,at+6));
+  const anchor=pointAt(at);
+  if(anchor&&before&&after)available.push({...point,anchor,before,after});
  }
  const result=[];
  for(const point of available.sort((a,b)=>roadMarkerPriority[b.kind]-roadMarkerPriority[a.kind])){
@@ -98,6 +107,13 @@ function chooseRoadSigns(points,{zoom,route,locate,pointAt,distance,length,progr
 function rightShoulderOffset(before,after,gap){
  const dx=after.x-before.x,dy=after.y-before.y,length=Math.hypot(dx,dy);
  return length>0.01?[-dy*gap/length,dx*gap/length]:[0,0];
+}
+// Move the base a few metres to the right in geographic space. Zoom and pitch never change its coordinates.
+function geographicSignalPosition(anchor,before,after){
+ const lonScale=111320*Math.max(.1,Math.cos(anchor[1]*Math.PI/180));
+ const east=(after[0]-before[0])*lonScale,north=(after[1]-before[1])*111320;
+ const length=Math.hypot(east,north);
+ return length?[anchor[0]+north/length*5/lonScale,anchor[1]-east/length*5/111320]:anchor;
 }
 let roadsidePlacementFrame;
 function positionRoadsideSigns(){
@@ -134,17 +150,18 @@ function showRoadMapMarkers(points) {
     const {icon,label:defaultLabel}=roadMarkerKinds[kind];
     const label=source?defaultLabel.split(' · ')[0]+' · '+source:defaultLabel;
     const pole=poleSignKinds.has(kind),className=pole?'roadside-map-sign':'road-map-marker';
-    const coord=point.anchor||[lon,lat];
+    const coord=kind==='signals'&&point.anchor&&before&&after?
+      geographicSignalPosition(point.anchor,before,after):point.anchor||[lon,lat];
     const element=document.createElement('span');
     element.className=className;
     element.dataset.roadSign=kind;
     const region=kind==='rail_crossing'&&typeof regionAt==='function'?regionAt(coord)?.country:null;
     element.innerHTML=region==='CA'?roadSignSVG('<image href="standard-signs/ca-rail.webp" x="3" y="3" width="34" height="34"/>'):icon;
-    const marker=new maplibregl.Marker({element,anchor:pole?'bottom':'center'}).setLngLat(coord).addTo(visible);
+    const marker=new maplibregl.Marker({element,anchor:pole?'bottom':'center',pitchAlignment:'viewport',rotationAlignment:'viewport'}).setLngLat(coord).addTo(visible);
     const node=marker.getElement?.();
     node?.setAttribute('title',label);
     node?.setAttribute('aria-label',label);
-    roadMarkers.push({marker,before,after});
+    roadMarkers.push(kind==='signals'?{marker}:{marker,before,after});
   }
   positionRoadsideSigns();
 }
@@ -310,7 +327,7 @@ async function refreshRoadMapMarkers() {
   if(cell===activeRoadMarkerCell){const data=await roadMarkerCache.get(cell);if(data){activeCurveAdvisories=data.advisories||[];mappedLaneWays=data.laneWays||[];mappedCoveredWays=data.coveredWays||[];activeGradeSigns=data.gradeSigns||[];activeTrafficSigns=data.trafficSigns||[];mappedRoadSurfaces=data.roadSurfaces||[];updateKilometreMarker(data.milestones);paintRoadPoints(cell,lat,lng);}return;}
   activeRoadMarkerCell = cell;roadMarkerPoints=[];
   const inventoryCell=Math.floor(lat/grid)+','+Math.floor(lng/grid);
-  const inventoryQuery='?cell='+encodeURIComponent(inventoryCell)+'&v=approaches';
+  const inventoryQuery='?cell='+encodeURIComponent(inventoryCell)+'&v=anchored-signals';
   void getJSON('/api/urban-signs'+inventoryQuery,{},18000).catch(error=>{
     if(error.status!==404)throw error;
     return getJSON('/.netlify/functions/urban-signs'+inventoryQuery,{},18000);
