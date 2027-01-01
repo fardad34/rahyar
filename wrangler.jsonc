@@ -10,6 +10,6 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "html_handling": "none",
-    "run_worker_first": ["/", "/index","/api/*", "/.netlify/functions/*", "/road-test", "/road-test.html"]
+    "run_worker_first": ["/", "/index", "/regions-na.json", "/api/*", "/.netlify/functions/*", "/road-test", "/road-test.html"]
   }
 }

@@ -124,6 +124,15 @@ export default {
       headers.set('Cache-Control', 'private, no-store');
       return new Response(asset.body, {status: asset.status, headers});
     }
+    if (path === '/regions-na.json' && ['GET', 'HEAD'].includes(request.method)) {
+      const packed = await env.ASSETS.fetch(new Request(new URL('/regions-na.json.gz', request.url), {
+        method: request.method
+      }));
+      if (packed.ok) {
+        const headers = {'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600'};
+        return new Response(packed.body?.pipeThrough(new DecompressionStream('gzip')) ?? null, {headers});
+      }
+    }
     if (endpoint === 'seelane-access') return accessResponse(request, env.RAHYAR_PARALLEL_ADMIN_SECRET);
     if (endpoint === 'urban-signs') return call(urbanHandler(env.RAHYAR_URBAN_CACHE), request);
     if (endpoint && Object.hasOwn(handlers, endpoint)) return call(handlers[endpoint], request);
