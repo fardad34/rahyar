@@ -363,7 +363,8 @@
  async function reportPassingStop(mode){
   if(!window.RahyarCloud?.isAdmin)return;
   const reportStatus=(text,error=false)=>{
-   $('dashboard-report-status').textContent=text;message(text,error);
+   $('dashboard-report-status').textContent=text;
+   stopMessage.textContent=text;message(text,error);
    if(!error){
     const notice=$('message');notice.classList.add('truck-stop-notice');
     clearTimeout(stopStatusTimer);
@@ -451,19 +452,43 @@
  const choices=element('div');choices.className='truck-stop-report-options';
  choices.setAttribute('role','group');choices.setAttribute('aria-label','Truck stop direction');
  const reportButtons=$('report-dialog').querySelector('.report-buttons');
- for(const [mode,label,rotation] of [['forward','Your direction',0],['return','Opposite direction',180]]){
+ for(const [mode,label,rotation] of [['forward','Your direction',0],['return','Opposite direction',180],['both','Both directions',0]]){
   const button=element('button');button.type='button';button.className='secondary';
   button.innerHTML=truckIcon(rotation);
   button.append(element('span',label));
   button.onclick=()=>reportPassingStop(mode);
   choices.append(button);
  }
- const title=element('strong','Report a truck stop');
+ const title=element('strong','Report a small truck stop');
  title.className='truck-stop-report-title';
  const secondaryChoices=element('div');secondaryChoices.className='truck-stop-report-options report-other-options';
  secondaryChoices.prepend(contribute);
- reportButtons.append(title,choices,secondaryChoices);
- function updateReportControls(){title.hidden=choices.hidden=sync.hidden=!window.RahyarCloud?.isAdmin;}
+ reportButtons.append(secondaryChoices);
+ const stopDialog=element('dialog');stopDialog.className='nav-feature-dialog';
+ const stopMessage=element('p');stopMessage.setAttribute('role','status');
+ const stopAccount=element('button','Open account');stopAccount.type='button';stopAccount.className='secondary';
+ stopAccount.onclick=()=>{stopDialog.close();$('open-account').click();};
+ const stopClose=element('button','Close');stopClose.type='button';stopClose.className='secondary';
+ stopClose.onclick=()=>stopDialog.close();
+ stopDialog.append(title,choices,stopMessage,stopAccount,stopClose);
+ document.body.append(stopDialog);
+ const stopReport=element('button');stopReport.type='button';stopReport.id='report-small-truck-stop';
+ stopReport.className='nav-icon';stopReport.title='Report a small truck stop';
+ stopReport.setAttribute('aria-label','Report a small truck stop');
+ stopReport.innerHTML=truckIcon(0);
+ stopReport.onclick=()=>{updateReportControls();stopDialog.showModal();};
+ $('report-open').before(stopReport);
+ reportButtons.append(Object.assign(element('button','Small truck stop'),{
+  type:'button',className:'secondary',onclick:()=>{$('report-dialog').close();stopReport.click();}
+ }));
+ function updateReportControls(){
+  const cloud=window.RahyarCloud;
+  const admin=cloud?.isAdmin===true;
+  choices.hidden=sync.hidden=!admin;
+  stopAccount.hidden=!!cloud?.user;
+  stopMessage.textContent=admin?'Choose the direction that can access this stop.':
+   cloud?.user?'An administrator account is required to publish a roadside stop.':'Sign in with your administrator account to report a small truck stop.';
+ }
 
  const sync=element('button','Share truck stops saved on this device');sync.type='button';sync.className='secondary';
  sync.onclick=async()=>{
