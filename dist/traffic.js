@@ -15,6 +15,8 @@ const trafficEmptyTile = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB
 let trafficLimits = {daily: 500, monthly: 10000};
 let trafficUsage = {};
 let trafficLastRefresh = 0;
+let trafficLayerURL;
+const trafficRefreshMs = 300000;
 let trafficStorageWarning = false;
 
 let trafficMode = 'city';
@@ -48,8 +50,8 @@ function setTrafficEnabled(enabled) {
   if (enabled) {
     syncTrafficLayers();
     trafficTimer = setInterval(() => {
-      if (!document.hidden && trafficEnabled) syncTrafficLayers(true);
-    }, 300000);
+      refreshTrafficIfDue();
+    }, trafficRefreshMs);
   } else clearTrafficLayers();
   renderTrafficControls();
 }
@@ -162,16 +164,21 @@ function renderTrafficControls() {
   $('traffic-legend').hidden = !trafficEnabled;
 }
 
+function refreshTrafficIfDue() {
+  if (!document.hidden) syncTrafficLayers(Date.now() - trafficLastRefresh >= trafficRefreshMs);
+}
+
 function syncTrafficLayers(refresh = false) {
-  if (!trafficEnabled || !trafficKey) return;
-  if (refresh) clearTrafficLayers();
-  trafficLastRefresh = Date.now();
+  if (!trafficEnabled || !trafficKey || document.hidden) return;
   const tiles = trafficTileURL(trafficKey, navigationNight);
+  if (refresh || trafficLayerURL !== tiles) clearTrafficLayers();
+  trafficLayerURL = tiles;
   const incidents=tiles.replace('/traffic/flow/','/traffic/incidents/');
   if (navigationMap && navigationReady && !$('navigation-map').hidden) {
     if (trafficLeafletLayer && map) { map.removeLayer(trafficLeafletLayer); trafficLeafletLayer = null; }
     for(const [id,url,minzoom] of [['traffic-flow',tiles,0],['traffic-incidents',incidents,10]]){
       if(navigationMap.getSource(id))continue;
+      trafficLastRefresh = Date.now();
       navigationMap.addSource(id,{
         type:'raster',tiles:[url],tileSize:256,minzoom,maxzoom:22,
         attribution: 'Traffic © TomTom',
@@ -182,6 +189,7 @@ function syncTrafficLayers(refresh = false) {
       }, navigationMap.getLayer('journey-outline') ? 'journey-outline' : undefined);
     }
   } else if (map && !trafficLeafletLayer && window.L) {
+    trafficLastRefresh = Date.now();
     if (!map.getPane('traffic')) {
       map.createPane('traffic');
       map.getPane('traffic').style.zIndex = '350';
@@ -318,6 +326,7 @@ function initTraffic() {
       trafficSuspended = false;
       $('traffic-key').value = '';
       applyTrafficMode();
+      syncTrafficLayers();
       window.dispatchEvent?.(new Event('rahyar:routing-provider'));
       if (!stored) trafficStatus($('traffic-settings-status').textContent + ' Browser storage is unavailable; key is kept for this visit.');
     } catch (error) {
@@ -330,12 +339,9 @@ function initTraffic() {
     }
   };
   if (navigationMap) {
-    navigationMap.on('style.load', () => syncTrafficLayers(true));
+    navigationMap.on('style.load', () => syncTrafficLayers());
     navigationMap.on('error', event => { if (event.sourceId === 'traffic-flow') trafficFailed(); });
-    navigationMap.on('webglcontextlost', () => syncTrafficLayers(true));
   }
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && trafficEnabled && Date.now() - trafficLastRefresh >= 300000) syncTrafficLayers(true);
-  });
+  document.addEventListener('visibilitychange', refreshTrafficIfDue);
   renderTrafficControls();
 }

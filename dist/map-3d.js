@@ -320,7 +320,7 @@ function completeNavigationBasemap(event){
   if(typeof scheduleRoadMapMarkers==='function')scheduleRoadMapMarkers();
   window.RahyarSharedPlaces?.draw();
   window.RahyarMapPlaces?.draw();
-  window.RahyarRouteOptions?.render();if(typeof syncTrafficLayers==='function')syncTrafficLayers(true);
+  window.RahyarRouteOptions?.render();if(typeof syncTrafficLayers==='function')syncTrafficLayers();
 }
 
 let lastStyleRetry=0,styleRetryDelay=15000,graphicsRecovery=null,styleRequest=0;
