@@ -139,7 +139,15 @@ export default {
     if (path.startsWith('/api/') || path.startsWith('/.netlify/functions/')) {
       return noStoreJson({error: 'Endpoint not found'}, 404);
     }
-    const asset = path === '/' || path === '/index' ? new Request(new URL('/index.html', request.url), request) : request;
-    return env.ASSETS.fetch(asset);
+    const home = ['/', '/index', '/index.html'].includes(path);
+    if (home || path === '/sw.js') {
+      const url = new URL(request.url);
+      if (home) url.pathname = '/index.html';
+      const asset = await env.ASSETS.fetch(new Request(url, request));
+      const headers = new Headers(asset.headers);
+      headers.set('Cache-Control', 'no-cache, max-age=0, must-revalidate');
+      return new Response(asset.body, {status: asset.status, headers});
+    }
+    return env.ASSETS.fetch(request);
   }
 };
