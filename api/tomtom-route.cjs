@@ -82,13 +82,13 @@ async function handle(req,res,request){
    const code=detail?.detailedError?.code;
    const safeCode=typeof code==='string'&&/^[A-Z_]{3,45}$/.test(code)&&/^(BAD_|INVALID_|MAP_|NO_|POINT_|ROUTE_|UNSUPPORTED_)/.test(code)?code:'';
    if(r.status===429){const retry=r.headers?.get('retry-after');if(retry)res.setHeader?.('Retry-After',retry);}
-   const status=[400,401,403,422,429].includes(r.status)?r.status:503;return res.status(status).json({error:r.status===401||r.status===403?'TomTom key refused: enable Routing API and check domain restrictions.':r.status===429?'TomTom quota reached.':r.status===400?'TomTom rejected the route request'+(safeCode?' ('+safeCode+')':'')+'.':r.status===422?'TomTom found no route for the selected vehicle and points.':'TomTom routing service unavailable.'});}
+   const status=[400,401,403,422,429].includes(r.status)?r.status:503;return res.status(status).json({...(status===503?{code:'TomTomUnavailable'}:{}),error:r.status===401||r.status===403?'TomTom key refused: enable Routing API and check domain restrictions.':r.status===429?'TomTom quota reached.':r.status===400?'TomTom rejected the route request'+(safeCode?' ('+safeCode+')':'')+'.':r.status===422?'TomTom found no route for the selected vehicle and points.':'TomTom routing service unavailable.'});}
   const response=convert(await r.json());
   if(request.avoidTolls){
    response.routes=response.routes.filter(route=>!route.hasTolls);
    if(!response.routes.length)return res.status(422).json({error:'TomTom found no route without tolls for this vehicle.'});
   }
   return res.status(200).json(response);
- }catch(e){return res.status(e.status||(['TimeoutError','AbortError'].includes(e.name)?504:503)).json({error:e.status?e.message:'TomTom routing unavailable; your current trip is preserved.'});}
+ }catch(e){return res.status(e.status||(['TimeoutError','AbortError'].includes(e.name)?504:503)).json({...(e.status?{}:{code:'TomTomUnavailable'}),error:e.status?e.message:'TomTom routing unavailable; your current trip is preserved.'});}
 }
 module.exports={buildRequest,convert,maneuver,handle};

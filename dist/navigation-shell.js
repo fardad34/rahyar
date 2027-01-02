@@ -441,9 +441,10 @@
   connectionLight.setAttribute('role','img');
   destinationInfo.append(connectionLight);
   function updateConnectionLight(){
-   const status=window.RahyarNetworkGaps?.reachable;
-   connectionLight.dataset.connected=status===true?'yes':status===false?'no':'unknown';
-   connectionLight.setAttribute('aria-label',status===true?'Rahyar connected':status===false?'Rahyar offline':'Checking Rahyar connection');
+   const status=window.RahyarNetworkGaps?.status;
+   connectionLight.dataset.connected={connected:'yes',offline:'no',service:'service'}[status]||'unknown';
+   connectionLight.title={connected:'Rahyar connected',offline:'Device offline',service:'Rahyar server is not responding'}[status]||'Checking Rahyar connection';
+   connectionLight.setAttribute('aria-label',connectionLight.title);
    const row=destinationInfo.getBoundingClientRect(),badge=weatherBadge.getBoundingClientRect(),sheetBox=trip.getBoundingClientRect();
    const gap=sheetBox.right-badge.right;
    connectionLight.hidden=weatherBadge.hidden||trip.dataset.state!=='collapsed'||gap<8;

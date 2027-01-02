@@ -1,7 +1,7 @@
 'use strict';
 (() => {
  const interval=10000,maxAge=120*86400000;
- let trip,attempted=new Set(),inFlight,lastProbe=0,connection=null;
+ let trip,attempted=new Set(),inFlight,lastProbe=0,connection=null,connectionStatus=null;
  let community=[],communityOwner,lastCommunity=0,communityPending=false;
  const account=()=>window.RahyarCloud?.user?.id||null;
  const storageKey=owner=>'rahyar.networkGaps.v1.'+owner;
@@ -20,13 +20,14 @@
   const duplicate=all.find(gap=>hav(gap.start,start)<500&&hav(gap.end,end)<500);
   save(owner,[{start,end,at:Date.now()},...all.filter(item=>item!==duplicate)]);
  }
- async function online(){
-  if(!navigator.onLine)return false;
+ async function probeConnection(){
+  if(!navigator.onLine)return 'offline';
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),4500);
   try{
    const response=await fetch('/api/health?connectivity=1',{cache:'no-store',signal:controller.signal});
-   return navigator.onLine&&response.ok&&!response.redirected&&(await response.json()).service==='rahyar';
-  }catch{return false;}
+   if(!navigator.onLine)return 'offline';
+   return response.ok&&!response.redirected&&(await response.json()).service==='rahyar'?'connected':'service';
+  }catch{return navigator.onLine?'service':'offline';}
   finally{clearTimeout(timeout);}
  }
  function mapState(){
@@ -99,11 +100,12 @@
   if(!force&&Date.now()-lastProbe<interval)return;
   lastProbe=Date.now();
   inFlight=(async()=>{
-   const reachable=await online(),previous=connection;
-   connection=reachable;
-   if(previous!==reachable){
+   const next=await probeConnection(),previous=connection,previousStatus=connectionStatus;
+   const reachable=next==='connected';
+   connection=reachable;connectionStatus=next;
+   if(previousStatus!==next){
     window.dispatchEvent?.(new Event('rahyar:connection'));
-    if(previous!==null)report(reachable?'Connection restored':'Connection lost');
+    if(previousStatus!==null)report(reachable?'Rahyar service restored':next==='offline'?'Device offline':'Rahyar service unreachable');
    }
    if(reachable&&(previous===false||force))recover();
    const owner=account();
@@ -126,9 +128,12 @@
      void exchangeCoverage(owner,point);
      void prepareKnownGaps(owner,current);
     }
-   }else{
+   }else if(next==='offline'){
     current.passed=0;
     current.start??=point;current.lastOffline=point;current.failed++;
+   }else{
+    // A hosting outage or a failed service probe is not evidence of cellular coverage.
+    current.passed=0;current.failed=0;current.start=null;current.lastOffline=null;
    }
    return reachable;
   })().finally(()=>{inFlight=null;});
@@ -138,6 +143,6 @@
  window.addEventListener('online',()=>void sample(true));
  window.addEventListener('offline',()=>void sample(true));
  document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)void sample(true);});
- window.RahyarNetworkGaps={sample,report,mapState,get reachable(){return connection;}};
+ window.RahyarNetworkGaps={sample,report,mapState,get reachable(){return connection;},get status(){return connectionStatus;}};
  void sample();
 })();

@@ -197,13 +197,14 @@ function pauseTomTomQuota(credential,account,error,now=Date.now()){
 }
 async function requestTomTomWithQuota(settings,credential,account,request,timeout,purpose,body){
   const now=Date.now();
-  const fallback=()=>valhallaRoutingRequest(request,timeout,purpose,true).then(data=>({...data,rahProviderFallback:true}));
+  const fallback=(reason='TomTom quota')=>valhallaRoutingRequest(request,timeout,purpose,true).then(data=>({...data,rahProviderFallback:reason}));
   if(tomTomQuotaPaused(credential,account))return fallback();
   try{
     const key=settings.takeTomTomRequest(purpose);
     return await getJSON('/api/route',{method:'POST',headers:{'Content-Type':'application/json','X-Rahyar-TomTom-Key':key},body},timeout??32000);
   }catch(error){
     if(error.code==='TomTomOptionalBudget')return fallback();
+    if(error.code==='TomTomUnavailable'&&[503,504].includes(error.status))return fallback('TomTom unavailable');
     if(error.status!==429&&error.code!=='TomTomMonthlyBudget')throw error;
     pauseTomTomQuota(credential,account,error,now);
     return fallback();
@@ -348,7 +349,7 @@ async function fetchVehicleRoutes(points, alternatives, timeout, heading, {canad
     Number.isFinite(route.distance) && Number.isFinite(route.duration) &&
     route.geometry?.coordinates?.length >= 2 && route.legs?.some(leg => leg.steps?.length)
   ).slice(0, 6);
-  if(result.rahProviderFallback)for(const route of valid){route.provider='valhalla';route.providerFallback='TomTom quota';}
+  if(result.rahProviderFallback)for(const route of valid){route.provider='valhalla';route.providerFallback=result.rahProviderFallback;}
   if(requestPurpose!=='optional-route'&&typeof window!=='undefined'&&result.provider!=='tomtom'&&!result.rahProviderFallback&&points.length===2&&alternatives>0&&valid.length&&valid.length<3&&(!segmenting||valid.length===1||localWindow))return diversifyVehicleRoutes(request,valid,r=>vehicleRoutingRequest(r,Math.min(timeout??10000,10000),requestPurpose),reserveExtra,canadaOnly);
   return valid;
 }
@@ -367,7 +368,7 @@ function truckRouteErrorMessage(error) {
   }
   if (error.status === 429) return 'The routing service is busy. Wait briefly and retry.';
   if (error.name === 'TimeoutError') return 'The routing service timed out. Retry the route.';
-  if (error.status >= 500 || error.name === 'TypeError') return 'The routing service could not be reached. Check your connection and retry.';
+  if (error.status >= 500 || error.name === 'TypeError') return 'The routing service could not be reached. Your previous route is kept. Try again shortly.';
   return 'No ' + vehicleLabel(activeRouteVehicle) + ' route was returned. Try another destination or waypoint.';
 }
 

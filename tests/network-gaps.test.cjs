@@ -22,9 +22,12 @@ test('a later trip prepares a learned connectivity gap while still online',async
  vm.createContext(context);
  vm.runInContext(fs.readFileSync('dist/network-gaps.js','utf8'),context);
  const sample=async(x,connected)=>{
-  now+=10000;context.lastPos=[x,0];context.progress=x;reachable=connected;
+  now+=10000;context.lastPos=[x,0];context.progress=x;reachable=connected;context.navigator.onLine=connected;
   await context.window.RahyarNetworkGaps.sample();
  };
+ await context.window.RahyarNetworkGaps.sample();
+ assert.equal(context.window.RahyarNetworkGaps.status,'service');
+ assert.equal(storage.size,0);
  await sample(1000,false);
  await sample(1500,false);
  await sample(1700,true);
