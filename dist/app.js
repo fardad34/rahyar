@@ -603,7 +603,7 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
         if(overview&&watch!==null)window.RahyarTripExtras?.overview(routes,index,dest,token);
         return;
       }
-      ontarioFallback||=matching.length>0;
+      ontarioFallback||=matching.length>0||coords.length<2;
       if(!ontarioFallback)throw Object.assign(new Error('The preferred truck corridor could not be verified. Current route retained. Check posted restrictions and retry.'),{code:'OntarioTruckCorridorUnverified'});
       if(!via?.userStops&&!via?.coord)via=null;
     }
@@ -652,8 +652,12 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
       else if(repairDetour)return;
     }
     if(ontarioFallback){
-      const openRoutes=routes.filter(route=>!window.RahyarRouteOptions?.blocked?.(route));
-      routes.splice(0,routes.length,...openRoutes);
+      const openRoutes=routes.filter(route=>!window.RahyarRouteOptions?.blocked?.(route)&&!routeRetracesItself(route.geometry.coordinates));
+      const preferred=openRoutes.filter(route=>matchesOntarioTruckCorridor(route,ontarioPolicy,gap));
+      routes.splice(0,routes.length,...(preferred.length?preferred:openRoutes));
+      if(!routes.length)throw Object.assign(new Error(coords.length>1
+        ?'No alternative truck route was verified. Current route retained.'
+        :'No truck route could be verified. Retry or choose a waypoint.'),{code:'OntarioTruckCorridorUnverified'});
     }
     if(!routes.length&&!remembered?.length)throw directError||Error('No route returned');
     if(routes.length>1)routes.splice(1,routes.length-1,...distinctVehicleAlternatives(routes[0],routes.slice(1),5));
