@@ -85,3 +85,22 @@ test('reported highway signal locations retain approach geometry when live map i
  assert.equal(data.osmStatus,'snapshot');
  assert(data.points.find(point=>point.id===9406440525).approaches.some(approach=>approach.incoming&&approach.forward));
 });
+
+test('truck ranking keeps a major highway through unrelated regions when a secondary-road shortcut saves little',()=>{
+ const source=fs.readFileSync('dist/app.js','utf8');
+ const context=vm.createContext({window:{RahyarRouteOptions:{blocked:route=>route.blocked}},activeRouteVehicle:'truck'});
+ vm.runInContext(source.slice(source.indexOf('function leadingBypass'),source.indexOf('let detourRecoverySession')),context);
+ for(const [highway,minor] of [['PTH 1','PR 207'],['US 2','County Road 14'],['Highway 11','Regional Road 9']]){
+  const steps=names=>names.map(name=>({name,distance:6000}));
+  const shortcut={duration:3900,distance:60000,legs:[{steps:steps([highway,minor,highway])}]};
+  const through={duration:4010,distance:62000,legs:[{steps:steps([highway])}]};
+  assert.equal(context.highwayExcursionMeters(shortcut),6000);
+  assert.equal(context.preferredBypassIndex([shortcut,through]),1);
+  assert.equal(context.preferredBypassIndex([shortcut,{...through,blocked:true}]),0);
+  assert.equal(context.preferredBypassIndex([shortcut,{...through,duration:4400}]),0);
+  assert.equal(context.highwayExcursionMeters({legs:[{steps:steps([highway,minor])}]}),0);
+  context.activeRouteVehicle='auto';
+  assert.equal(context.preferredBypassIndex([shortcut,through]),0);
+  context.activeRouteVehicle='truck';
+ }
+});

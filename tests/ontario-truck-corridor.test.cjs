@@ -72,12 +72,3 @@ test('divided Highway 1 segment controls snap to the carriageway in the requeste
  assert.equal(west.required.find(point=>point[0]===-99.75)[1],49.889885);
  assert.equal(east.required.find(point=>point[0]===-99.75)[1],49.889073);
 });
-
-test('Winnipeg eastbound through routing stays on PTH 1 past the PR 207 exit',()=>{
- const c=testContext(),atDeacon=[-96.967,49.834],east=[-95.23,49.704];
- const policy=c.canadianTruckCorridor([atDeacon,east],gap);
- assert.deepEqual(Array.from(policy.precise,point=>point[0]),[-96.055692,-96.75,-96.8720034]);
- assert.deepEqual(Array.from(policy.points,point=>point[0]),[-96.967,-96.8720034,-96.75,-96.055692,-95.23]);
- const detour={geometry:{coordinates:[atDeacon,[-96.914,49.701],[-96.66,49.681],[-96.055692,49.661426],east]}};
- assert.equal(c.matchesOntarioTruckCorridor(detour,policy,gap),false);
-});

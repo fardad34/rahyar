@@ -386,11 +386,6 @@ function matchesOntarioTruckCorridor(route,corridor,gap){
 }
 // Map-verified points on Trans-Canada 1 east of Winnipeg, 101 north of Winnipeg and Highway 1 in Medicine Hat.
 const MANITOBA_HWY1=[-96.055692,49.661426], WINNIPEG_NORTH_101=[-97.14111,49.98991];
-// OSM one-way PTH 1 carriageways east of Deacon Road, ahead of the PR 207 shortcut.
-const MANITOBA_HWY1_EAST_CARRIAGEWAYS=[
-  {east:[-96.75,49.7422924],west:[-96.75,49.7427344]},
-  {east:[-96.8720034,49.7933697],west:[-96.8718132,49.793713]}
-];
 const PRAIRIE_HWY1_CARRIAGEWAYS=[
   [-99.75,49.889885,49.889073],
   [-104.34837,50.4477933,50.447497],
@@ -408,12 +403,7 @@ function canadianTruckCorridor(stops,gap){
   const northWinnipeg=west[0]>-97.45&&west[0]<-97.02&&west[1]>49.93&&west[1]<50.05;
   const calgary=west[0]<-112.7&&west[0]>-115.5&&west[1]>50.4&&west[1]<51.6&&east[0]>-110.65&&east[1]<51.7;
   const prairie=[];
-  if(manitoba){
-   prairie.push(MANITOBA_HWY1);
-   if(northWinnipeg)prairie.push(WINNIPEG_NORTH_101);
-   else prairie.push(...MANITOBA_HWY1_EAST_CARRIAGEWAYS.map(pair=>eastbound?pair.east:pair.west)
-    .filter(([lon])=>lon>west[0]+.012&&lon<east[0]-.012));
-  }
+  if(manitoba){prairie.push(MANITOBA_HWY1);if(northWinnipeg)prairie.push(WINNIPEG_NORTH_101);}
   if(calgary)prairie.push(...PRAIRIE_HWY1_CARRIAGEWAYS
    .filter(([lon])=>lon<east[0]-.04&&lon>west[0]+.04)
    .map(([lon,westLat,eastLat])=>[lon,eastbound?eastLat:westLat]));
@@ -499,6 +489,30 @@ function routeUsesUrbanStreets(route){
     return turns>=4;
   });
 }
+// Measure excursions that leave a major highway, use secondary roads, then return to it.
+function highwayExcursionMeters(route){
+  const sections=(route.legs||[]).flatMap(leg=>leg.steps||[]);
+  const lastHighway=new Map();
+  let position=0,secondary=0,excursions=0,coveredUntil=0;
+  for(const step of sections){
+    const distance=Number(step.distance);
+    if(!Number.isFinite(distance)||distance<=0)continue;
+    const names=[step.ref,step.name].filter(Boolean).join(';');
+    const local=/(?:\b(?:PR|RR|CR|county road|regional road)\s*[- ]?\d|\b(?:street|avenue)\b)/i.test(names);
+    const highway=local?null:names.match(/\b(?:PTH|Hwy|Highway|Autoroute|Interstate|US|I|ON|AB|SK|MB|BC|QC)\s*[- ]?\d+[A-Z]?\b/i)
+      ?.[0].toUpperCase().replace(/^(?:PTH|HWY|HIGHWAY)\s*[- ]?/,'HWY').replace(/[ -]/g,'');
+    if(highway){
+      const prior=lastHighway.get(highway);
+      if(prior&&prior.end>=coveredUntil&&position-prior.end<=60000&&secondary-prior.secondary>=1000){
+        excursions+=secondary-prior.secondary;
+        coveredUntil=position;
+      }
+      lastHighway.set(highway,{end:position+distance,secondary});
+    }else if(local)secondary+=distance;
+    position+=distance;
+  }
+  return excursions;
+}
 function fastestRouteIndex(routes){
   let index=0,best=Infinity;
   routes.forEach((route,i)=>{
@@ -516,10 +530,15 @@ function preferredBypassIndex(routes){
   if(activeRouteVehicle!=='truck')return fastest;
   const baseline=routes[fastest];
   const first=leadingBypass(baseline);
-  let index=fastest,best=first;
+  const baselineExcursion=highwayExcursionMeters(baseline);
+  let index=fastest,best=first,bestExcursion=baselineExcursion;
   for(let i=0;i<routes.length;i++){
     const route=routes[i];
-    if(!competitiveRoute(route,baseline)||route.distance>baseline.distance+10000||window.RahyarRouteOptions?.blocked?.(route))continue;
+    if(window.RahyarRouteOptions?.blocked?.(route)||route.distance>baseline.distance+10000)continue;
+    const excursion=highwayExcursionMeters(route);
+    const withinHighwayMargin=Number.isFinite(route.duration)&&route.duration<=baseline.duration+Math.min(180,baseline.duration*.05);
+    if(withinHighwayMargin&&excursion+1000<=bestExcursion){index=i;bestExcursion=excursion;best=leadingBypass(route);continue;}
+    if(!competitiveRoute(route,baseline)||excursion>bestExcursion)continue;
     const distance=leadingBypass(route);
     if(distance>=first+2500&&distance>best){index=i;best=distance;}
   }
@@ -588,7 +607,7 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
     const gap=window.RahyarRouteMemory?.gap;
     const policyPoints=[c,...(via?.userStops?via.points:via?.coord?[via.coord]:[]),dest.coord];
     const ontarioPolicy=canadaOnly&&activeRouteVehicle==='truck'?canadianTruckCorridor(policyPoints,gap):null;
-    let ontarioFallback=false;
+    let ontarioFallback=false,verifiedCorridorRoutes=[];
     if(ontarioPolicy){
       let candidates=[];
       try{
@@ -601,8 +620,10 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
       if(typeof avoidTollHighways==='function'&&tollPreference!==avoidTollHighways()){tollRouteRefresh=true;return;}
       const matching=candidates.filter(route=>matchesOntarioTruckCorridor(route,ontarioPolicy,gap));
       const allowed=matching.filter(route=>!window.RahyarRouteOptions?.blocked?.(route));
-      if(allowed.length){
-        const index=fastestRouteIndex(allowed);
+      if(allowed.length&&allowed.every(route=>highwayExcursionMeters(route)>=1000)&&!via?.coord&&!via?.userStops){
+        verifiedCorridorRoutes=allowed;
+      }else if(allowed.length){
+        const index=preferredBypassIndex(allowed);
         const routes=allowed.map(route=>({...window.RahyarRouteMemory.throughRoute(route),highwayName:ontarioPolicy.name,ontarioTruckPolicy:true,preferenceReason:'Verified truck corridor · '+ontarioPolicy.name}));
         const retainedVia=via?.userStops||via?.coord?via:null;
         window.RahyarJournal?.routeOptions(routes,index,heading);
@@ -629,12 +650,16 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
     const range=hav(c,dest.coord);
     window.RahyarJournal?.feedback?.('Route calculation',{trigger:guidanceOffRoute?'off-route':'start or refresh',provider:usingTomTom?'tomtom':'valhalla',learnedPassages:preference?.passages||0,learnedWaypoints:preference?.points?.length||0});
     const [routes,extra,remembered]=await Promise.all([
-      requestRoadRoutes(directPoints,range<=35000?5:undefined,undefined,heading,canadaOnly,{fresh:ontarioFallback}).catch(error=>{if(preference){directError=error;return [];}throw error;}),
+      requestRoadRoutes(directPoints,range<=35000?5:undefined,undefined,heading,canadaOnly,{fresh:ontarioFallback}).catch(error=>{
+        if(preference||verifiedCorridorRoutes.length){directError=error;return [];}
+        throw error;
+      }),
       suggested&&(!usingTomTom||!preference)?requestRoadRoutes([c,...suggested.points,dest.coord],0,15000,heading,canadaOnly,{through:true,optional:true}).catch(()=>[]):[],
       preference?requestRoadRoutes([c,...preference.points,dest.coord],0,undefined,heading,canadaOnly,{through:true,optional:true}).catch(()=>[]):[],
     ]);
     if(token!==session)return;
     if(typeof avoidTollHighways==='function'&&tollPreference!==avoidTollHighways()){tollRouteRefresh=true;return;}
+    routes.push(...verifiedCorridorRoutes);
     if(via?.points)for(const route of routes){route.highwayName=via.name;route.highwayVia=via}
     else if(via)for(const route of routes)route.cityVia=via;
     if(remembered?.length&&(window.RahyarRouteOptions?.blocked?.(remembered[0])||routeRetracesItself(remembered[0].geometry.coordinates)||preference.points.some(point=>gap?.(point,remembered[0].geometry.coordinates)>250)))remembered.length=0;
@@ -648,9 +673,10 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
       extra.push(...approach);
     }
     if(suggested||reachesBC17)markBC17Option(routes,extra,suggested||BC_17_OPTION);
-    if(usingTomTom&&eligibleForPreference&&range>35000&&!preference&&!suggested&&!reachesBC17&&
-       routes.length===1&&routeUsesUrbanStreets(routes[0])){
-      const additional=await requestRoadRoutes(points,5,12000,heading,canadaOnly,{optional:true}).catch(()=>[]);
+    if(!via&&activeRouteVehicle==='truck'&&range>35000&&routes.length&&
+       (routes.every(route=>highwayExcursionMeters(route)>=1000)||
+        routes.length===1&&usingTomTom&&eligibleForPreference&&!preference&&!suggested&&!reachesBC17&&routeUsesUrbanStreets(routes[0]))){
+      const additional=await requestRoadRoutes(directPoints,5,12000,heading,canadaOnly,{optional:true}).catch(()=>[]);
       if(token!==session)return;
       if(typeof avoidTollHighways==='function'&&tollPreference!==avoidTollHighways()){tollRouteRefresh=true;return;}
       routes.push(...additional);
@@ -677,12 +703,12 @@ async function calculate(c,token,heading,{repairDetour=false}={}) {
       routes.splice(0,routes.length,preferred,...distinctVehicleAlternatives(preferred,available,5));}
     const fastest=fastestRouteIndex(routes);
     let index=via||selectedAlternative?preferredRouteIndex(routes):preferredBypassIndex(routes);
-    if(remembered?.length&&competitiveRoute(routes[0],routes[fastest]))index=0;
+    if(remembered?.length&&competitiveRoute(routes[0],routes[fastest])&&highwayExcursionMeters(routes[0])<=highwayExcursionMeters(routes[index]))index=0;
     if(eligibleForPreference&&!remembered?.length&&routes.length>1&&window.RahyarJournal?.cohortChoice){
       const ranked=await Promise.race([window.RahyarJournal.cohortChoice(tripQuery,routes).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),2600))]);
       if(token!==session)return;
       if(typeof avoidTollHighways==='function'&&tollPreference!==avoidTollHighways()){tollRouteRefresh=true;return;}
-      if(ranked!==null&&competitiveRoute(routes[ranked],routes[fastest])&&!window.RahyarRouteOptions?.blocked?.(routes[ranked])){
+      if(ranked!==null&&highwayExcursionMeters(routes[ranked])<=highwayExcursionMeters(routes[index])&&competitiveRoute(routes[ranked],routes[fastest])&&!window.RahyarRouteOptions?.blocked?.(routes[ranked])){
         index=ranked;routes[index].preferred=true;routes[index].preferenceReason='Frequently driven by similar vehicles';
       }
     }
