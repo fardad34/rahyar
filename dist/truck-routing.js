@@ -197,7 +197,7 @@ function pauseTomTomQuota(credential,account,error,now=Date.now()){
 }
 async function requestTomTomWithQuota(settings,credential,account,request,timeout,purpose,body){
   const now=Date.now();
-  const fallback=(reason='TomTom quota')=>valhallaRoutingRequest(request,timeout,purpose,true).then(data=>({...data,rahProviderFallback:reason}));
+  const fallback=(reason='TomTom quota')=>valhallaRoutingRequest(request,timeout,purpose,true).then(data=>({...data,rahProviderFallback:true,providerFallbackReason:reason}));
   if(tomTomQuotaPaused(credential,account))return fallback();
   try{
     const key=settings.takeTomTomRequest(purpose);
@@ -349,7 +349,7 @@ async function fetchVehicleRoutes(points, alternatives, timeout, heading, {canad
     Number.isFinite(route.distance) && Number.isFinite(route.duration) &&
     route.geometry?.coordinates?.length >= 2 && route.legs?.some(leg => leg.steps?.length)
   ).slice(0, 6);
-  if(result.rahProviderFallback)for(const route of valid){route.provider='valhalla';route.providerFallback=result.rahProviderFallback;}
+  if(result.rahProviderFallback)for(const route of valid){route.provider='valhalla';route.providerFallback=result.providerFallbackReason||'TomTom quota';}
   if(requestPurpose!=='optional-route'&&typeof window!=='undefined'&&result.provider!=='tomtom'&&!result.rahProviderFallback&&points.length===2&&alternatives>0&&valid.length&&valid.length<3&&(!segmenting||valid.length===1||localWindow))return diversifyVehicleRoutes(request,valid,r=>vehicleRoutingRequest(r,Math.min(timeout??10000,10000),requestPurpose),reserveExtra,canadaOnly);
   return valid;
 }
