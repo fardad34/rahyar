@@ -1,5 +1,5 @@
 'use strict';
-let regionFeatures=[],regionPromise=null,currentRegion=null,currentCountry='CA',borderCrossings=[],cityTargets=[],roadFacilities=[],facilityLoadRevision=0,facilityScanBusy=false,mapScaleControl=null,lastSpeedMps=null,lastAccuracyMeters=null,facilityScanFailed=0,facilityCatalogLoaded=false;
+let regionFeatures=[],regionPromise=null,currentRegion=null,currentCountry='CA',borderCrossings=[],cityTargets=[],roadFacilities=[],facilityLoadRevision=0,facilityScanBusy=false,lastSpeedMps=null,lastAccuracyMeters=null,facilityScanFailed=0,facilityCatalogLoaded=false;
 const facilityKinds={brake:'Brake Check',weigh:'Weigh station',inspection:'Fixed inspection station',scale:'Public truck scale',truck:'Truck stop',rest:'Rest area',service:'Service area',diesel:'Commercial diesel / Cardlock'};
 function distanceUnit(){return usesMiles(currentCountry)?'mi':'km'}
 function roadDistance(meters){return Math.max(0,meters)/(usesMiles(currentCountry)?1609.344:1000)}
@@ -49,13 +49,7 @@ function updateUnits(){
 
 
   $('units-note').textContent=(countryName(currentCountry)||currentCountry)+' · '+distanceUnit()+' / '+speedUnit()+' / '+temperatureUnit();
-  if(typeof navigationMap!=='undefined'&&navigationMap){
-    const key=currentCountry;
-    if(mapScaleControl?.unitCountry!==key){if(mapScaleControl)navigationMap.removeControl(mapScaleControl);
-      mapScaleControl=new maplibregl.ScaleControl({unit:usesMiles(key)?'imperial':'metric'});
-      navigationMap.addControl(mapScaleControl,'bottom-right');
-      mapScaleControl.unitCountry=key}
-  }
+
 }
 function updateRegionPanel(){
   const found=regionAt(lastPos||pointOnRoute(progress));

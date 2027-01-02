@@ -472,14 +472,10 @@
  stopClose.onclick=()=>stopDialog.close();
  stopDialog.append(title,choices,stopMessage,stopAccount,stopClose);
  document.body.append(stopDialog);
- const stopReport=element('button');stopReport.type='button';stopReport.id='report-small-truck-stop';
- stopReport.className='nav-icon';stopReport.title='Report a small truck stop';
- stopReport.setAttribute('aria-label','Report a small truck stop');
- stopReport.innerHTML=truckIcon(0);
- stopReport.onclick=()=>{updateReportControls();stopDialog.showModal();};
- $('report-open').before(stopReport);
  reportButtons.append(Object.assign(element('button','Small truck stop'),{
-  type:'button',className:'secondary',onclick:()=>{$('report-dialog').close();stopReport.click();}
+  type:'button',className:'secondary',onclick:()=>{
+   $('report-dialog').close();updateReportControls();stopDialog.showModal();
+  }
  }));
  function updateReportControls(){
   const cloud=window.RahyarCloud;

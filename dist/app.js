@@ -386,6 +386,11 @@ function matchesOntarioTruckCorridor(route,corridor,gap){
 }
 // Map-verified points on Trans-Canada 1 east of Winnipeg, 101 north of Winnipeg and Highway 1 in Medicine Hat.
 const MANITOBA_HWY1=[-96.055692,49.661426], WINNIPEG_NORTH_101=[-97.14111,49.98991];
+// OSM one-way PTH 1 carriageways east of Deacon Road, ahead of the PR 207 shortcut.
+const MANITOBA_HWY1_EAST_CARRIAGEWAYS=[
+  {east:[-96.75,49.7422924],west:[-96.75,49.7427344]},
+  {east:[-96.8720034,49.7933697],west:[-96.8718132,49.793713]}
+];
 const PRAIRIE_HWY1_CARRIAGEWAYS=[
   [-99.75,49.889885,49.889073],
   [-104.34837,50.4477933,50.447497],
@@ -403,7 +408,12 @@ function canadianTruckCorridor(stops,gap){
   const northWinnipeg=west[0]>-97.45&&west[0]<-97.02&&west[1]>49.93&&west[1]<50.05;
   const calgary=west[0]<-112.7&&west[0]>-115.5&&west[1]>50.4&&west[1]<51.6&&east[0]>-110.65&&east[1]<51.7;
   const prairie=[];
-  if(manitoba){prairie.push(MANITOBA_HWY1);if(northWinnipeg)prairie.push(WINNIPEG_NORTH_101);}
+  if(manitoba){
+   prairie.push(MANITOBA_HWY1);
+   if(northWinnipeg)prairie.push(WINNIPEG_NORTH_101);
+   else prairie.push(...MANITOBA_HWY1_EAST_CARRIAGEWAYS.map(pair=>eastbound?pair.east:pair.west)
+    .filter(([lon])=>lon>west[0]+.012&&lon<east[0]-.012));
+  }
   if(calgary)prairie.push(...PRAIRIE_HWY1_CARRIAGEWAYS
    .filter(([lon])=>lon<east[0]-.04&&lon>west[0]+.04)
    .map(([lon,westLat,eastLat])=>[lon,eastbound?eastLat:westLat]));

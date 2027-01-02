@@ -21,7 +21,7 @@
     "test:roadtest": "node tests/integration/roadtest.browser.cjs",
     "test:ui": "node tests/integration/navigation-ui.browser.cjs",
     "dev:cloudflare": "wrangler dev --local",
-    "deploy:cloudflare": "npm run build -- --cloudflare && wrangler deploy",
+    "deploy:cloudflare": "node scripts/deploy-cloudflare.cjs",
     "preview:cloudflare": "node --use-env-proxy --env-file-if-exists=.dev.vars scripts/serve-cloudflare-preview.mjs"
   },
   "dependencies": {
